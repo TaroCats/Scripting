@@ -256,7 +256,7 @@ declare global {
     endTime: number
   }
 
-  /** Main App playback controller, iOS/iPadOS 17+. Dispose it when its owning page closes. */
+  /** Main App playback controller on iOS/iPadOS 17+ and macOS 14+. Dispose it when its owning page closes. */
   class VideoPlaybackController {
     constructor()
     readonly state: VideoPlaybackState
@@ -526,7 +526,7 @@ declare global {
   interface MediaReaderCapabilities {
     readonly av1: { readonly hardwareDecodeSupported: boolean; readonly softwareDecodeAvailable: boolean }
   }
-  /** Serialized raw sample reader. Main App, iOS 17+. */
+  /** Serialized raw sample reader. Main App, iOS 17+ and macOS 14+. */
   class MediaSampleReader {
     private constructor()
     /** decoded defaults to true; false preserves original compressed packets. */
@@ -775,6 +775,7 @@ declare global {
     interface Capabilities { host: string; engine: boolean; deviceInput: boolean; deviceOutput: boolean; manualOffline: boolean; manualRealtime: boolean; audioUnitHosting: boolean; audioUnitUI: boolean; realtimeSafeNativeBlocks: boolean; limits: { channelBytes: number; channelObjects: number; pendingOperations: number; pendingTickets: number; streamBytes: number; copyBytes: number }; unavailableReasons: Readonly<Record<string, string>> }
     interface Event { type: 'state' | 'configurationChanged' | 'interruption' | 'mediaServicesReset' | 'error'; state: Snapshot; error?: AVAudio.Error; shouldResume?: boolean }
   }
+  /** Available in the iOS and macOS main apps. On Mac, use the system audio devices without SharedAudioSession setup. */
   class AVAudioEngine {
     private constructor()
     static capabilities(): Promise<AVAudioEngine.Capabilities>
@@ -1014,7 +1015,7 @@ declare global {
     loadReverbPreset(preset: number): Promise<void>
   }
 
-  /** iOS/iPadOS 27+ screen capture in a live main App script. The system picker authorizes shared content. */
+  /** iOS/iPadOS 27+ and native macOS 27+ screen capture in a live main App script. The system picker authorizes shared content. On macOS 14â€“26, isSupported/isAvailable are false and operations reject with unsupportedOS. */
   namespace ScreenCapture {
     const isSupported: boolean
     const isAvailable: boolean
@@ -1025,12 +1026,14 @@ declare global {
     function presentRecordingEditor(filePath: string): Promise<void>
   }
 
+  /** Mac supports display/system; app scope is iOS/iPadOS only. */
   type ScreenCaptureScope = "system" | "display" | "app"
   type ScreenCaptureState = "ready" | "starting" | "running" | "stopping" | "stopped" | "failed"
   type ScreenCaptureFrameStatus = "complete" | "idle" | "blank" | "suspended" | "started" | "stopped" | "unknown"
 
   interface ScreenCaptureOptions {
     scope?: ScreenCaptureScope
+    /** Device controls are iOS/iPadOS only. On Mac, omit these fields or leave them false. */
     picker?: { showsMicrophoneControl?: boolean; showsCameraControl?: boolean }
     configuration?: ScreenCaptureConfiguration
     signal?: import("scripting").AbortSignal
@@ -1086,6 +1089,7 @@ declare global {
     addAudioOutput(options: ScreenCaptureAudioOutputOptions): Promise<ScreenCaptureAudioOutput>
     addRecordingOutput(options: ScreenCaptureRecordingOptions): Promise<ScreenCaptureRecording>
     addClipBufferingOutput(): Promise<ScreenCaptureClipBuffer>
+    /** iOS/iPadOS only; rejects with notSupported on Mac. */
     addVideoEffectOutput(cameraDevice: AVCaptureDevice): Promise<ScreenCaptureVideoEffect>
     getStatistics(): ScreenCaptureStatistics
   }
@@ -1600,7 +1604,11 @@ declare global {
    * Provides the information abouts the device, also some methods to use the capabilities of the device.
    *
    */
-  /** Public main-App script services and same-script entry/extension requests. Global; no import required. */
+  /**
+   * Public main-App script services and same-script entry/extension requests. Global; no import required.
+   * On macOS, a JavaScript or TypeScript index service can start without a window and later present one
+   * with Navigation.present. Widgets and control widgets can send requests to a session registered by the same script.
+   */
   namespace ScriptSession {
     type Value = null | boolean | number | string | Value[] | { [key: string]: Value }
     interface RequestInfo {
@@ -1613,11 +1621,11 @@ declare global {
     /** One public serial handler per script. Duplicate registration throws; replies keep the script alive. */
     function serve(handler: (message: Value, request: ServiceRequest) => Value | void | Promise<Value | void>): string
     /**
-     * Main-App JS only. A running server keeps its permissions. Cold startup follows the same call decisions as Script.run and waits up to 10 seconds for serve.
+     * Main app only. Accepts installed JavaScript, TypeScript and Python services on iPhone, iPad and Mac. A running server keeps its permissions. Cold startup follows the same call decisions as Script.run and waits up to 10 seconds for serve.
      * A blocked call rejects with code SCRIPT_INVOCATION_BLOCKED. Total timeout includes confirmation and defaults to 30000 ms, range 100...300000.
      */
     function call<T extends Value = Value>(options: { name: string; message: Value; timeout?: number }): Promise<T>
-    /** Registers only from the main App index/home_screen/camera_control. Returns a fresh ID; persist it for other entries. */
+    /** Registers from the main appâ€™s index.tsx. iOS and iPadOS also support the home screen and camera control entries. Returns a fresh ID for same-script requests. */
     function register(handler: (message: Value, request: RequestInfo) => Value | void | Promise<Value | void>): string
     /** No autolaunch, wake or keep-alive. 64 KiB JSON; timeout defaults to 10000 ms, range 100...30000, including sleep. */
     function request<T extends Value = Value>(sessionID: string, message: Value, options?: { timeout?: number }): Promise<T>
@@ -1766,6 +1774,8 @@ declare global {
     const systemName: string
     const isiPad: boolean
     const isiPhone: boolean
+    /** True in the native macOS app. For iPhone or iPad apps running on a Mac, check isiOSAppOnMac. */
+    const isMac: boolean
     const screen: {
       width: number
       height: number
@@ -1865,7 +1875,7 @@ declare global {
     var supportedInterfaceOrientations: InterfaceOrientation[]
 
     /**
-     * Enable or disable the wakelock. This method is only available in Scripting app.
+     * Enable or disable the wake lock in the Scripting app. On Mac it prevents idle display sleep.
      *
      * The lock is held per script: disabling it only drops your own script's
      * hold, and the screen keeps staying awake if another script or an app
@@ -1875,7 +1885,7 @@ declare global {
     function setWakeLockEnabled(enabled: boolean): void
 
     /**
-     * Add a battery state listener.
+     * Listen for changes in battery state. On Mac this monitors the internal battery.
      * @param callback The callback function to be called when the battery state changes.
      */
     function addBatteryStateListener(callback: (state: BatteryState) => void): void
@@ -1885,7 +1895,7 @@ declare global {
      */
     function removeBatteryStateListener(callback?: (state: BatteryState) => void): void
     /**
-     * Add a battery level listener. 
+     * Listen for changes in battery level. On Mac this monitors the internal battery.
      * @param callback The callback function to be called when the battery level changes.
      */
     function addBatteryLevelListener(callback: (level: number) => void): void
@@ -1979,6 +1989,8 @@ declare global {
      * The length of the data in bytes.
      */
     readonly size: number
+    /** Byte length, equivalent to size. */
+    readonly length: number
     /**
      * Sets a region of the data buffer to 0.
      * @param startIndex The start index of the region to reset.
@@ -2297,7 +2309,7 @@ declare global {
 
   type ShaderEffect = "colorEffect" | "layerEffect" | "distortionEffect"
   type ShaderArgumentKind = "float" | "float2" | "float3" | "float4" | "color" | "boundingRect" | "image"
-  type ShaderPlatform = "iphoneos" | "iphonesimulator"
+  type ShaderPlatform = "iphoneos" | "iphonesimulator" | "macosx"
   type BuiltInShaderName = "tint" | "variableBlur" | "wave" | "displacement"
 
   interface ShaderCapabilities {
@@ -2460,11 +2472,11 @@ declare global {
      */
     readonly scale: number
     /**
-     * The orientation of the image.
+     * The orientation of the image. Available on iOS and iPadOS.
      */
     readonly imageOrientation: "up" | "down" | "left" | "right" | "upMirrored" | "downMirrored" | "leftMirrored" | "rightMirrored" | "unknown"
     /**
-     * Whether the image is a SFSymbol image.
+     * Whether the image is a SFSymbol image. Available on iOS and iPadOS.
      */
     readonly isSymbolImage: boolean
     /**
@@ -2485,7 +2497,7 @@ declare global {
       right: number
     }
     /**
-     * Whether the image is flipped for right-to-left layout direction.
+     * Whether the image is flipped for right-to-left layout direction. Available on iOS and iPadOS.
      */
     readonly flipsForRightToLeftLayoutDirection: boolean
 
@@ -2514,7 +2526,7 @@ declare global {
     /**
      * Returns a new version of the image with a tint color that uses the specified rendering mode.
      * @param color The tint color to apply to the image.
-     * @param renderingMode The rendering mode to use when applying the tint color. The default value is "automatic".
+     * @param renderingMode The rendering mode to use when applying the tint color. When omitted, the image keeps its current mode.
      */
     withTintColor(color: Color, renderingMode?: "automatic" | "alwaysOriginal" | "alwaysTemplate"): UIImage | null
 
@@ -2641,6 +2653,10 @@ declare global {
      * @returns A blurred image, or null if the effect cannot be applied.
      */
     blurred(radius: number): UIImage | null
+    /** Blurs only the clipped rectangle in display points (top-left origin). The radius is in pixels. */
+    blurredIn(rect: Vision.Rect, radius: number): UIImage | null
+    /** Pixelates only the clipped rectangle in display points (top-left origin). The cell size is in pixels. */
+    pixelated(rect: Vision.Rect, cellSize: number): UIImage | null
     /**
      * Returns a grayscale (desaturated) copy of the image.
      * @returns A grayscale image, or null if the effect cannot be applied.
@@ -2949,6 +2965,7 @@ declare global {
 
   /**
    * Create previews of texts, images or files to use inside your script.
+   * On macOS, requires a visible script window. The fullscreen option applies on iOS.
    */
   namespace QuickLook {
     /**
@@ -3372,6 +3389,7 @@ declare global {
   }
 
   class HapticEngine {
+    /** In the Mac app, omit the argument or pass null for the native engine. */
     constructor(audioSession?: typeof SharedAudioSession | null)
     static readonly supportsHaptics: boolean
     static readonly supportsAudio: boolean
@@ -3664,6 +3682,19 @@ declare global {
      * - `"whenInUse"`: the app may only receive updates while in the foreground.
      */
     type AuthorizationMode = "always" | "whenInUse"
+
+    /** The current system location authorization for Scripting. */
+    type AuthorizationStatus = AuthorizationMode | "notDetermined" | "restricted" | "denied"
+
+    /**
+     * Observe system location authorization. The current status is delivered asynchronously,
+     * followed by changes. Requires script permission for Location and does not request
+     * system authorization. Registering the same function again has no effect.
+     */
+    function addAuthorizationStatusListener(listener: (status: AuthorizationStatus) => void): void
+
+    /** Remove a listener, or omit it to remove all authorization listeners for this script. */
+    function removeAuthorizationStatusListener(listener?: (status: AuthorizationStatus) => void): void
 
     /**
      * The result returned by `startUpdatingHeading` / `startUpdatingLocation` when they
@@ -4215,6 +4246,7 @@ declare global {
    * transit; this API does not â€” unsupported transit queries reject with
    * `directionsNotFound`. For broad coverage prefer `"automobile"` or `"walking"`.
    */
+  /** Available in the iPhone, iPad, and Mac apps. */
   namespace MapDirections {
     type TransportType = "automobile" | "walking" | "transit" | "any"
 
@@ -4330,6 +4362,7 @@ declare global {
    * `pointForCoordinate(...)`. Feed the base64 string into an `<Image>` view
    * via `data:image/png;base64,${snap.pngBase64}`.
    */
+  /** Available in the iPhone, iPad, and Mac apps. */
   namespace MapSnapshotter {
     /**
      * A geographic overlay drawn on top of the snapshot image. Feed a
@@ -4400,7 +4433,8 @@ declare global {
       size: { width: number; height: number }
       /**
        * Pixel scale factor. `1` = points = pixels, `2` = retina, `3` = super-retina.
-       * Defaults to the device's main screen scale.
+       * Defaults to the main display scale. On Mac it determines the output
+       * image resolution.
        */
       scale?: number
       /**
@@ -4439,7 +4473,7 @@ declare global {
     readonly image: UIImage
     /**
      * Convert a geographic coordinate to a point inside the snapshot
-     * (in points, matching `size`). Values can fall outside the snapshot
+     * (in points from the top-left corner, matching `size`). Values can fall outside the snapshot
      * bounds â€” callers should bounds-check if they need to gate overlay
      * rendering.
      */
@@ -4454,6 +4488,7 @@ declare global {
    * Combine with `<LookAroundPreview scene={...} />` from the views layer to
    * render the scene interactively.
    */
+  /** Available in the iPhone, iPad, and Mac apps. */
   namespace MapLookAround {
     function request(coordinate: MapCoordinate): Promise<MapLookAroundScene | null>
   }
@@ -4522,11 +4557,12 @@ declare global {
      */
     const isWebDAVAvailable: boolean
     /**
-     * Returns the path to WebDAV's `Documents` directory, you should check `isWebDAVAvailable` first.
+     * iOS only. Returns the WebDAV Documents path; check `isWebDAVAvailable` first.
      */
     const webDAVDocumentsDirectory: string
     /**
-     * Returns the path to Safari browser userscript data root directory.
+     * Returns the Safari extension data root on iOS and Mac. On Mac, the Safari directory getters
+     * throw if Safari data is configured for WebDAV and use local storage if iCloud is unavailable.
      * This directory follows the Safari Browser Data storage location configured in Settings.
      */
     const safariBrowserDirectory: string
@@ -4575,6 +4611,26 @@ declare global {
      * Returns the path to the temporary directory.
      */
     const temporaryDirectory: string
+    /** The Mac app container's Application Support directory. Undefined on iOS and iPadOS. */
+    const applicationSupportDirectory: string | undefined
+    /** The Mac app container's Caches directory. Undefined on iOS and iPadOS. */
+    const cachesDirectory: string | undefined
+    /**
+     * macOS Desktop path in the app's file-system view. Undefined on iOS and iPadOS.
+     * To access a desktop file outside the container, ask the user to select it with DocumentPicker.
+     */
+    const desktopDirectory: string | undefined
+    /**
+     * macOS Downloads path in the app's file-system view. Undefined on iOS and iPadOS.
+     * Use DocumentPicker to obtain access to a file or directory outside the container.
+     */
+    const downloadsDirectory: string | undefined
+    /** macOS Pictures path. External access requires user selection. Undefined on iOS and iPadOS. */
+    const picturesDirectory: string | undefined
+    /** macOS Music path. External access requires user selection. Undefined on iOS and iPadOS. */
+    const musicDirectory: string | undefined
+    /** macOS Movies path. External access requires user selection. Undefined on iOS and iPadOS. */
+    const moviesDirectory: string | undefined
     /**
      * Returns the mime type of the file.
      * @param path The path of the file
@@ -4833,6 +4889,8 @@ declare global {
    * in its associated app â€” presenting this menu and letting the user choose is the only supported way.
    *
    * On iPad the menu appears as a popover anchored to the center of the current page.
+   * Mac shows the associated applications in the script window. The full menu includes Quick Look,
+   * Show in Finder, and Share. The script must already be able to access the file.
    */
   namespace DocumentInteraction {
     /**
@@ -4890,7 +4948,8 @@ declare global {
     function generate(text: string): Promise<UIImage | null>
 
     /**
-     * Open the QRCode scan page and scan.
+     * Read a QR code from the camera. Returns null if the user closes the scanner without a result.
+     * On Mac, call from a visible script window and allow camera access when prompted.
      * @example
      * const result = await QRCode.scan()
      * if (result != null) {
@@ -4927,7 +4986,7 @@ declare global {
      * @param options.videoPath The path to the video file.
      * @param options.targetSize The target size of Live Photo to be returned. Pass null to obtain the requested Live Photo at its original size.
      * @param options.placeholderImage The placeholder image to use while the live photo loads.
-     * @param options.contentMode The content mode of the placeholder image.
+     * @param options.contentMode How the Live Photo content fits the target size.
      * @param options.onResult A callback to be called when image loading is complete, providing the
      * requested Live Photo or information about the status of the request. This callback will be called multiple times.
      * The block takes the following parameters:
@@ -4964,6 +5023,10 @@ declare global {
      * The source video is trimmed around `stillTime`, its orientation is preserved, and both
      * output files are written to the temporary directory unless you pass explicit paths.
      *
+     * Available on iOS, iPadOS, and macOS 14 or later. On macOS, the source and explicit
+     * output paths must already be accessible to the script. Creating the pair only writes
+     * local files; saving it with `Photos.saveLivePhoto` separately needs photo library access.
+     *
      * @example
      * const pair = await LivePhoto.createFromVideo({ videoPath })
      * await Photos.saveLivePhoto({
@@ -4993,7 +5056,7 @@ declare global {
        * There is no upper limit other than the source video itself â€” pass a larger number,
        * or `Infinity`, to keep the whole thing. Bear in mind that a very long Live Photo is
        * still stored as one item in the photo library, and how the library plays it back is
-       * up to iOS.
+       * up to the system photo library.
        */
       maxDuration?: number
       /** Still image format. Defaults to `"jpeg"`. */
@@ -5066,6 +5129,7 @@ declare global {
 
     /**
      * Reads the result as a live photo, if this result can be read as a live photo, returns a promise that resolves to the live photo, otherwise returns null, or rejects with an error.
+     * On macOS this method rejects because the native item provider cannot load a PHLivePhoto.
      */
     livePhoto(): Promise<LivePhoto | null>
 
@@ -5633,7 +5697,7 @@ declare global {
      */
     canLoadUIImage(): boolean
     /**
-     * Checks whether the item provider can load a LivePhoto object.
+     * Checks whether the item provider can load a LivePhoto object. iOS only.
      */
     canLoadLivePhoto(): boolean
 
@@ -5642,7 +5706,7 @@ declare global {
      */
     loadUIImage(): Promise<UIImage | null>
     /**
-     * Loads a PHLivePhoto object from the item provider.
+     * Loads a PHLivePhoto object from the item provider. iOS only.
      */
     loadLivePhoto(): Promise<LivePhoto | null>
     /**
@@ -6043,7 +6107,7 @@ declare global {
   namespace FontPicker {
 
     /**
-     * Pick a font.
+     * Pick an installed font. On macOS, requires a visible script window.
      * @example
      * ```ts
      * const fontPostscriptName = await FontPicker.pickFont()
@@ -6123,11 +6187,8 @@ declare global {
   /**
    * An iCloud-backed shared data store you can collaborate on with other users.
    *
-   * Construct one with a store **UUID** that you obtained either by creating a store in
-   * Settings â†’ iCloud Shared Data, or from a share someone sent you. Scripts are pure
-   * consumers: they read, write, and can share a store, but **cannot create or list**
-   * stores â€” create them in the management page (or ask the assistant), then paste the
-   * store UUID into your script.
+   * Construct one with a store UUID returned by `presentStorePicker`, copied from
+   * iCloud Shared Data settings, or obtained from an accepted invitation.
    *
    * The first time a script touches a given store, the user is asked to grant access for
    * that script + store; denying makes all calls for that store fail. Across users, a person
@@ -6144,9 +6205,28 @@ declare global {
    */
   class CloudSharedData {
     /**
-     * @param storeId A store UUID created in Settings â†’ iCloud Shared Data, or shared with you.
+     * Choose or create a store in the foreground iPhone, iPad, or Mac app. On Mac, present from the script window.
+     * Confirming grants the current script access to the chosen store.
+     * Returns null if the picker is cancelled. The script decides where to save the ID.
+     */
+    static presentStorePicker(options?: CloudSharedData.StorePickerOptions): Promise<CloudSharedData.StoreSummary | null>
+
+    /**
+     * Read a store's summary using the current script's store authorization.
+     * Returns null if the store is absent or no longer shared with the account.
+     * An already authorized store can also be read from supported extensions.
+     */
+    static storeInfo(storeId: string): Promise<CloudSharedData.StoreSummary | null>
+
+    /**
+     * @param storeId A store UUID from the picker, settings, or an accepted invitation.
      */
     constructor(storeId: string)
+
+    /** Read effective script authorization locally, without prompting or checking iCloud. */
+    accessStatus(): Promise<CloudSharedData.AccessStatus>
+    /** Request script authorization for this store. Returns false when access is denied. */
+    requestAccess(): Promise<boolean>
 
     /**
      * Write (upsert) an entry. Creates the store on first write (if you own it).
@@ -6155,18 +6235,26 @@ declare global {
      * @param blob Optional binary attachment.
      */
     put(key: string, value: any, blob?: Data): Promise<void>
+    /** Upsert entries in batches. Results are in input order. Duplicate keys are rejected. */
+    putMany(items: CloudSharedData.PutItem[]): Promise<CloudSharedData.PutResult[]>
     /**
-     * Read an entry. Returns null if the store or key does not exist.
+     * Read an entry with its attachment and CloudKit metadata.
+     * Returns null if the store or key does not exist.
      */
-    get(key: string): Promise<{ value: any; blob: Data | null } | null>
+    get(key: string): Promise<CloudSharedData.EntryValue | null>
     /**
      * Remove an entry (no-op if it does not exist).
      */
     remove(key: string): Promise<void>
     /**
-     * List all entries (binary blobs are not loaded; use `get`).
+     * List all entries with CloudKit metadata and `hasBlob`. Use `get` to retrieve an attachment.
      */
     entries(): Promise<CloudSharedData.EntryInfo[]>
+    /**
+     * Get the current iCloud user's record ID in this CloudKit container environment.
+     * Returns null when the iCloud account is unavailable.
+     */
+    currentUserRecordId(): Promise<string | null>
     /**
      * Overwrite the store's single-file data (independent of entries).
      */
@@ -6181,10 +6269,11 @@ declare global {
      * Poll this and call `entries`/`get` again when it returns true.
      */
     refresh(): Promise<boolean>
+    /** Fetch a page of entry changes. Omit the token to start a new snapshot. */
+    changes(since?: string): Promise<CloudSharedData.ChangePage>
     /**
-     * Register a callback fired when the store changes remotely (push-driven).
-     * Returns a function that unregisters the callback â€” call it when no longer needed.
-     * Inside the callback, call `entries`/`get` to read the latest data.
+     * Register a best-effort signal that the store may have changed remotely.
+     * Use `changes` to fetch updates, and call the returned function to unsubscribe.
      */
     onChange(callback: () => void): () => void
     /**
@@ -6197,11 +6286,23 @@ declare global {
      * Available where a presentation context exists (main app, Share/Translation UI extensions);
      * elsewhere it rejects â€” use `share` to get a link instead. Only the owner can share.
      */
-    presentShareSheet(options?: { permission?: "readOnly" | "readWrite" }): Promise<void>
+    presentShareSheet(options: CloudSharedData.ShareSheetOptions & { waitForDismissal: true }): Promise<CloudSharedData.ShareSheetResult>
+    presentShareSheet(options?: CloudSharedData.ShareSheetOptions & { waitForDismissal?: false }): Promise<void>
+    presentShareSheet(options: CloudSharedData.ShareSheetOptions): Promise<CloudSharedData.ShareSheetResult | void>
     /**
      * Get the current share info of the store, or null if it is not shared.
      */
     shareInfo(): Promise<CloudSharedData.ShareInfo | null>
+    /**
+     * List visible participants with user record IDs in the current share.
+     * Returns an empty array if the store is missing or not shared.
+     */
+    participants(): Promise<CloudSharedData.ParticipantInfo[]>
+    /**
+     * Look up a visible participant by user record ID in the current share.
+     * Returns null if the participant isn't visible. A visible participant may have a null display name.
+     */
+    resolveUser(userRecordId: string): Promise<{ displayName: string | null } | null>
     /**
      * Stop sharing the store. Only the owner can do this.
      */
@@ -6209,13 +6310,103 @@ declare global {
   }
 
   namespace CloudSharedData {
-    type EntryInfo = {
+    type AccessStatus = "granted" | "denied" | "notDetermined"
+
+    type ErrorCode =
+      | "PERMISSION_DENIED"
+      | "ACCESS_NOT_DETERMINED"
+      | "CLOUD_PERMISSION_DENIED"
+      | "NOT_OWNER"
+      | "ICLOUD_UNAVAILABLE"
+      | "STORE_NOT_FOUND"
+      | "NETWORK"
+      | "NO_UI_CONTEXT"
+      | "INVALID_ARGUMENT"
+      | "CHANGE_TOKEN_EXPIRED"
+      | "UNKNOWN"
+
+    type PutItem = { key: string; value: any; blob?: Data }
+    type PutResult =
+      | { key: string; status: "saved" }
+      | { key: string; status: "failed" | "unknown"; code: ErrorCode; message: string }
+
+    type ChangePage = {
+      entries: (EntryInfo & { entryId: string })[]
+      deletedEntryIds: string[]
+      /** Opaque cursor for this store and iCloud account. Save after applying the page. */
+      token: string
+      hasMore: boolean
+    }
+
+    type ShareSheetOptions = {
+      permission?: "readOnly" | "readWrite"
+      /** Resolve after the sheet closes. Defaults to false, which resolves on presentation. */
+      waitForDismissal?: boolean
+    }
+
+    type ShareSheetResult = {
+      status: "unchanged" | "saved" | "stopped"
+      shareInfo: ShareInfo | null
+    }
+
+    type StoreSummary = {
+      /** The UUID to pass to `new CloudSharedData(id)`. */
+      id: string
+      name: string
+      isOwner: boolean
+      /** The current user's access, or null if unavailable. */
+      permission: "readOnly" | "readWrite" | null
+      /** Visible joined participants including the owner. Unshared stores have one. */
+      participantCount: number | null
+    }
+
+    type StorePickerOptions = {
+      prompt?: string
+      defaultName?: string
+      /** Highlight this store when it is available. */
+      currentStoreId?: string
+      /** Show the create-store controls. Defaults to true. */
+      allowCreate?: boolean
+      /** Open the system invitation sheet after creation. Defaults to true. */
+      inviteAfterCreate?: boolean
+    }
+
+    /** CloudKit metadata for the whole entry at a key. Unavailable fields are null. Older app versions may omit them. */
+    type EntryMetadata = {
+      /** The server time when CloudKit first saved this entry. */
+      createdAt?: Date | null
+      /** The server time when CloudKit last saved this entry. */
+      updatedAt?: Date | null
+      /** The creator's opaque user record ID in this CloudKit container environment. */
+      creatorUserRecordId?: string | null
+      /** The last modifier's opaque user record ID in this CloudKit container environment. */
+      lastModifiedUserRecordId?: string | null
+      /** The creator's localized display name when visible in the current share. */
+      creatorDisplayName?: string | null
+    }
+    type EntryValue = EntryMetadata & {
+      /** The decoded JSON value. */
+      value: any
+      /** The attached binary blob, or null. */
+      blob: Data | null
+    }
+    type EntryInfo = EntryMetadata & {
       /** The entry key. */
       key: string
       /** The decoded JSON value. */
       value: any
       /** Whether this entry has an attached binary blob (fetch it with `get`). */
       hasBlob: boolean
+    }
+    type ParticipantInfo = {
+      /** The opaque user record ID in this CloudKit container environment. */
+      userRecordId: string
+      /** The participant's localized display name, when visible. */
+      displayName: string | null
+      /** Whether this participant is the signed-in iCloud user. */
+      isCurrentUser: boolean
+      /** Whether this participant owns the share. */
+      isOwner: boolean
     }
     type ShareInfo = {
       /** The permission granted via the share. */
@@ -6248,22 +6439,29 @@ declare global {
   }
   /** Settings that can change without recreating the webpage. */
   interface WebViewSettings {
-    /** iOS 17+. Offscreen task scheduling. Omitted values use the current platform default. */
+    /** iOS 17+ or macOS 14+. Offscreen task scheduling. Omitted values use the current platform default. */
     inactiveSchedulingPolicy: "suspend" | "throttle" | "none"
     customUserAgent: string | null
     allowsBackForwardNavigationGestures: boolean
     allowsLinkPreview: boolean
-    isScrollEnabled: boolean
-    bounces: boolean
-    showsHorizontalScrollIndicator: boolean
-    showsVerticalScrollIndicator: boolean
+    /** iOS. Omitted from the settings snapshot on macOS. */
+    isScrollEnabled?: boolean
+    /** iOS. Omitted from the settings snapshot on macOS. */
+    bounces?: boolean
+    /** iOS. Omitted from the settings snapshot on macOS. */
+    showsHorizontalScrollIndicator?: boolean
+    /** iOS. Omitted from the settings snapshot on macOS. */
+    showsVerticalScrollIndicator?: boolean
     /** Finite positive scale; 1 is the normal page size. */
     pageZoom: number
-    isOpaque: boolean
+    /** iOS. Omitted from the settings snapshot on macOS. */
+    isOpaque?: boolean
     isInspectable: boolean
-    isFindInteractionEnabled: boolean
+    /** iOS. Omitted from the settings snapshot on macOS. */
+    isFindInteractionEnabled?: boolean
     /** Supported SDK color string, or null to restore the system background. Readback uses rgba(r,g,b,a). */
-    backgroundColor: string | null
+    /** iOS. Omitted from the settings snapshot on macOS. */
+    backgroundColor?: string | null
     underPageBackgroundColor: string | null
   }
   type WebViewMediaCaptureDecision = "prompt" | "grant" | "deny"
@@ -6530,7 +6728,7 @@ declare global {
     addScriptMessageHandler<P = any, R = any>(name: string, handler: (params: P, info?: WebViewMessageInfo) => R | Promise<R>, options?: WebViewMessageOptions): Promise<void>
     /**
      * Present the WebView, returns a Promise that is resolved after the WebView is dismissed. If this WebViewController is used for the WebView view, this operation will be failure. And if this controller is presented, it can no longer use for WebView view.
-     * @param fullscreen Whether present the WebView in fullscreen. Defaults to false.
+     * @param fullscreen Set to true for full-screen presentation on iPhone or iPad. On Mac, omit this option or pass false to present a sheet in the script window.
      * @param navigationTitle Set the navigation title.
      */
     present(options?: {
@@ -6636,7 +6834,7 @@ declare global {
   }
 
   /**
-   * A lightweight scraper service.
+   * A WebKit scraper service in the iPhone, iPad, and Mac apps.
    */
   namespace WebScraper {
 
@@ -7460,6 +7658,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
    */
   /** Media routing in the foreground main App; globals are provided by the native host. */
   type ExternalDisplayState = "waiting" | "presenting" | "suspended" | "disposed"
+  /** Non-interactive external display scenes on iOS and iPadOS. Mac scripts can present a window using Navigation.present(). */
   namespace ExternalDisplay {
     /** Registers external-display content for a visible UI owned by this main App script.
      * Resolves without waiting for a display. A competing owner rejects. User connects AirPlay
@@ -7486,11 +7685,13 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
      * Resolves when the panel closes, not when routing or playback succeeds.
      * Rejects in unsupported environments, without a foreground host, or while another panel is open.
      * Does not change the shared audio configuration or start playback.
+     * On Mac, opens a sheet in the script window. The system orders destinations;
+     * prioritizesVideoDevices applies on iPhone and iPad.
      */
     function presentRoutePicker(options?: { prioritizesVideoDevices?: boolean }): Promise<void>
   }
 
-  /** Reports additional playback routes, not a list of AirPlay devices. Main App only. */
+  /** Reports additional playback routes. Main App only. On Mac, enabling requires a visible script window. */
   class AVRouteDetector {
     constructor()
     /** Defaults to false. Detection consumes power; disable it when no longer needed.
@@ -7507,6 +7708,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
 
   type AudioSessionRouteSharingPolicy = "default" | "longFormAudio" | "longFormVideo" | "independent" | "unknown"
 
+  /** iOS only. The native macOS app does not expose AVAudioSession. */
   namespace SharedAudioSession {
     /** Current process-wide policy. independent is system-managed. Main App only. */
     const routeSharingPolicy: Promise<AudioSessionRouteSharingPolicy>
@@ -8084,8 +8286,9 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
        *   connected. Combined with the default audio session settings, this lets you keep wireless
        *   headphones for playback while recording from the built-in mic for better input quality.
        *
-       * The preference is applied after the audio session is activated. If `builtInMic` is not
-       * available on the device, the call still succeeds but the input falls back to the system default.
+       * On iPhone and iPad, the preference is applied after activating the audio session.
+       * On Mac, the selection applies to this recognition session only. When no built-in microphone
+       * is available, speech recognition uses the system-selected input.
        */
       preferredInput?: 'auto' | 'builtInMic'
       /**
@@ -8671,6 +8874,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
    *   })
    * }
    * ```
+   * Available in the iPhone, iPad, and Mac apps with supported headphones.
    */
   namespace HeadphoneMotionManager {
     /**
@@ -8724,6 +8928,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
 
   /**
    * This interface is used to interact with NowPlayingCenter, display NowPlayingInfo and register commands and related handlers.
+   * In the native Mac app this is available in the main app, and commandHandler is released when its script ends.
    */
   namespace MediaPlayer {
     /**
@@ -8755,6 +8960,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
       | null
   }
 
+  /** iPhone and iPad only. */
   namespace SystemMusicPlayer {
     type PlaybackState =
       | "stopped"
@@ -9043,7 +9249,8 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   }
 
   /**
-   * Represents a media asset (audio / video) backed by an iOS `AVURLAsset`.
+   * Represents audio or video backed by the systemâ€™s `AVURLAsset`.
+   * Available on iPhone, iPad, and Mac. Use a local path the script can read.
    *
    * `AVAsset` is a heavyweight handle. Call `dispose()` when you are done, or rely on the
    * automatic cleanup that fires when the script finishes.
@@ -9058,12 +9265,12 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     /**
      * @param filePathOrURL Local file path or `http(s)://` URL.
      * @param options.headers HTTP headers used when `filePathOrURL` is remote.
-     * @param options.preferPreciseDuration Whether iOS should scan the file to get a precise
+     * @param options.preferPreciseDuration Whether the system should scan the file to get a precise
      *   duration. Defaults to `true`. Required for VBR formats like mp3 â€” without it,
      *   `loadDuration()` may return a `MediaTime` whose `seconds` is `NaN`. Setting `false`
      *   speeds up remote asset loading at the cost of accuracy for those formats.
      *
-     * Note on remote VBR audio (mp3): even with `preferPreciseDuration: true`, iOS computes
+     * Note on remote VBR audio (mp3): even with `preferPreciseDuration: true`, the system computes
      * mp3 duration by scanning frames via byte-range HTTP requests. If the remote server
      * does not advertise `Accept-Ranges: bytes` and respond `206 Partial Content` to
      * `Range:` requests, `loadDuration()` will resolve with an indefinite `MediaTime`
@@ -9222,7 +9429,8 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   type AVAssetExportStatus = 'unknown' | 'exporting' | 'completed' | 'failed' | 'cancelled'
 
   /**
-   * High-level transcode / re-encode of an existing `AVAsset`. Wraps iOS `AVAssetExportSession`.
+   * Transcodes an existing `AVAsset` with the systemâ€™s `AVAssetExportSession`.
+   * On Mac, use a destination the script can write to.
    *
    * Typical usage:
    * ```ts
@@ -9455,6 +9663,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     whenReady(): Promise<void>
   }
 
+  /** Available in the iOS and macOS main apps. On Mac, composition inputs and outputs require script file access. */
   namespace MediaComposer {
     /**
      * Represents a time range.
@@ -9665,7 +9874,10 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     }>
   }
 
-  /** Bind to a mounted AVPlayerView with renderingMode="layer". Keep the source view and player alive. */
+  /**
+   * Bind to a mounted AVPlayerView with renderingMode="layer". Keep the source view and player alive.
+   * Available in the macOS main app.
+   */
   class VideoPictureInPictureController {
     constructor()
     static isSupported(): boolean
@@ -9684,17 +9896,19 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
 
   /**
    * Use for playing audio or video.
+   *
+   * In the macOS main app, setSource accepts a local file path, an HTTP(S) URL, or an AVAsset.
    */
   class AVPlayer {
-    /** Allows external video playback; defaults to true. Does not disconnect AirPlay audio.
+    /** Allows external video playback. Defaults to false on Mac and true on iPhone and iPad. Does not disconnect AirPlay audio.
      * May be set before setSource. External-playback controls require the main App script context.
      */
     allowsExternalPlayback: boolean
     /** Whether this player is in external video playback mode, independently of the audio route. */
     readonly isExternalPlaybackActive: boolean
-    /** Automatically use external video playback while an external screen is active. Defaults to false. */
+    /** iPhone and iPad only. Automatically use external video playback while an external screen is active. Defaults to false. */
     usesExternalPlaybackWhileExternalScreenIsActive: boolean
-    /** External-video scaling. Defaults to resizeAspect. Settings persist across source changes. */
+    /** iPhone and iPad only. External-video scaling. Defaults to resizeAspect. Settings persist across source changes. */
     externalPlaybackVideoGravity: "resize" | "resizeAspect" | "resizeAspectFill"
     /** Changes only; no initial callback. Cleared by dispose. */
     onExternalPlaybackActiveChanged: ((active: boolean) => void) | null | undefined
@@ -10011,6 +10225,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
        * Optional file system path. When set, raw PCM is written to this file
        * as a 32-bit float WAV (matches the hardware format to avoid
        * conversion). Omit to discard captured audio after analysis.
+       * On Mac, use a path the script can write to.
        *
        * For final-quality encoded recordings (m4a / aac / mp3 / flac / opus),
        * use `AudioRecorder` instead.
@@ -10087,10 +10302,13 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
    * meters), `AudioCapture` taps the input node and streams raw PCM
    * samples, RMS / peak levels, and YIN-based pitch estimates.
    *
-   * Setup the audio session first, e.g.:
+   * On iPhone and iPad, configure and activate the shared audio session.
+   * On Mac, capture uses the system audio input directly.
    * ```ts
-   * await SharedAudioSession.setActive(true)
-   * await SharedAudioSession.setCategory("playAndRecord", ["defaultToSpeaker"])
+   * if (!Device.isMac) {
+   *   await SharedAudioSession.setCategory("playAndRecord", ["defaultToSpeaker"])
+   *   await SharedAudioSession.setActive(true)
+   * }
    * ```
    *
    * `AudioCapture` is a superset of `AudioRecorder`'s capabilities for
@@ -10582,6 +10800,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     orientation?: AVCaptureImageOrientation;
   }
 
+  /** iPhone and iPad only. */
   class AVCaptureDepthFrame {
     private constructor();
     readonly info: AVCaptureDepthFrameInfo;
@@ -10628,6 +10847,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     readonly depth: AVCaptureSynchronizedDepthMemberInfo;
   }
 
+  /** iPhone and iPad only. */
   class AVCaptureSynchronizedFrame {
     private constructor();
     readonly info: AVCaptureSynchronizedFrameInfo;
@@ -10654,6 +10874,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   }
 
   /** Adds synchronized video and depth from one camera to a script-owned capture session. */
+  /** iPhone and iPad only. Use AVCaptureVideoDataOutput for individual video frames on Mac. */
   class AVCaptureSynchronizedVideoDepthOutput extends AVCaptureOutput {
     constructor(options?: AVCaptureSynchronizedVideoDepthOutputOptions);
     readonly frameStats: AVCaptureSynchronizedVideoDepthStats;
@@ -10750,6 +10971,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
      */
     readonly availablePhotoCodecTypes: string[]
     /** Live Photo video codecs available, as native raw values. */
+    /** Always empty on macOS. */
     readonly availableLivePhotoVideoCodecTypes: string[]
     /** Flash modes supported by the active device. */
     readonly supportedFlashModes: ("off" | "on" | "auto")[]
@@ -10952,7 +11174,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
    *
    * `localizedValueFormat` lets you render values like "Æ’%.1f".
    *
-   * @available iOS 18.0+
+   * @available iOS 18.0+, macOS 15.0+
    */
   class AVCaptureSlider extends AVCaptureControl {
     constructor(
@@ -10976,7 +11198,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   /**
    * Index picker control: choose one of a set of localized titles.
    *
-   * @available iOS 18.0+
+   * @available iOS 18.0+, macOS 15.0+
    */
   class AVCaptureIndexPicker extends AVCaptureControl {
     constructor(
@@ -10992,12 +11214,12 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     setActionHandler(handler: ((index: number) => void) | null): void
   }
 
-  /** System-provided zoom slider bound to a device. @available iOS 18.0+ */
+  /** System-provided zoom slider bound to a device. @available iOS 18.0+, macOS 15.0+ */
   class AVCaptureSystemZoomSlider extends AVCaptureControl {
     constructor(device: AVCaptureDevice, action?: (zoom: number) => void)
   }
 
-  /** System-provided exposure-bias slider bound to a device. @available iOS 18.0+ */
+  /** System-provided exposure-bias slider bound to a device. @available iOS 18.0+, macOS 15.0+ */
   class AVCaptureSystemExposureBiasSlider extends AVCaptureControl {
     constructor(device: AVCaptureDevice, action?: (bias: number) => void)
   }
@@ -11010,6 +11232,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
    *
    * @available iOS 18.0+
    */
+  /** Hardware Camera Control event interaction on iPhone. */
   class AVCaptureEventInteraction {
     constructor(handler: (phase: "began" | "ended" | "cancelled", kind: "primary" | "secondary") => void)
     isEnabled: boolean
@@ -11031,6 +11254,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   }
 
   /**
+   * On macOS 14 and later, supports native capture devices and outputs.
    * Configures camera capture and coordinates the flow of data between
    * inputs and outputs. Construct with `new AVCaptureSession()`, attach
    * `AVCaptureDeviceInput` + outputs, then call `startRunning()`.
@@ -11043,13 +11267,14 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     canSetSessionPreset(preset: AVCaptureSessionPreset): boolean
 
     readonly isRunning: boolean
+    /** Always false on macOS, which does not expose this session state. */
     readonly isInterrupted: boolean
     readonly inputs: AVCaptureDeviceInput[]
     readonly outputs: AVCaptureOutput[]
 
     canAddInput(input: AVCaptureDeviceInput): boolean
     addInput(input: AVCaptureDeviceInput): void
-    /** Selects a compatible depth format for a camera input already attached to this session. */
+    /** Selects a compatible depth format for an attached camera input. iPhone and iPad only. */
     setActiveDepthDataFormat(input: AVCaptureDeviceInput, format: AVCaptureDeviceFormat): void
     removeInput(input: AVCaptureDeviceInput): void
 
@@ -11072,7 +11297,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     removeInterruptionListener(listener?: (event: "began" | "ended", reason: string) => void): void
 
     // ===== Camera Control =====
-    /** `false` on devices without iPhone 16-style Camera Control. */
+    /** Checks native capture controls for this session. On Mac, available from macOS 15. */
     readonly supportsControls: boolean
     readonly maxControlsCount: number
     readonly controls: AVCaptureControl[]
@@ -11102,6 +11327,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     masksToBounds?: boolean
   }
 
+  /** Main App on iOS and macOS. macOS camera zoom factors are fixed at 1. */
   namespace VideoRecorder {
 
     /**
@@ -11132,7 +11358,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
      * - `videoBitRate`: The video bit rate to use for the recording. Defaults to 5000000.
      * - `orientation`: The orientation to use for the recording. Defaults to "portrait".
      * - `mirrorFrontCamera`: A boolean value that indicates whether the front camera should be mirrored. Defaults to false.
-     * - `autoConfigAppAudioSession`: A boolean value that indicates whether the capture session automatically changes settings in the SharedAudioSession. The value of this property defaults to true, causing the capture session to automatically configure the SharedAudioSession for optimal recording. For example, if the capture session uses a deviceâ€™s rear-facing camera, the system sets the audio sessionâ€™s microphone and polar pattern for optimal recording of sound from that direction. The audio sessionâ€™s original state isnâ€™t restored after capture finishes.If you set value to false, your app is responsible for selecting appropriate audio session settings. Recording may fail if the audio sessionâ€™s settings are incompatible with the capture session.
+     * - `autoConfigAppAudioSession`: A boolean value that indicates whether the capture session automatically changes settings in the SharedAudioSession. The value of this property defaults to true, causing the capture session to automatically configure the SharedAudioSession for optimal recording. For example, if the capture session uses a deviceâ€™s rear-facing camera, the system sets the audio sessionâ€™s microphone and polar pattern for optimal recording of sound from that direction. The audio sessionâ€™s original state isnâ€™t restored after capture finishes.If you set value to false, your app is responsible for selecting appropriate audio session settings. Recording may fail if the audio sessionâ€™s settings are incompatible with the capture session. iOS and iPadOS only.
      */
     type Configuration = {
       camera?: {
@@ -11692,6 +11918,8 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   /**
    * Represents an SSH client that allows you to connect to an SSH server and execute commands.
    * This class provides methods for connecting to the server, executing commands, and managing the SSH session.
+   * Native Mac main App scripts support direct SSH connections. Tailscale options require the iOS App.
+   * Interactive withPTY/withTTY sessions require macOS 15 or later.
    */
   class SSHClient {
     private constructor()
@@ -11705,14 +11933,14 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
      * @param options.reconnect An optional string that specifies the reconnection behavior. Can be "never", "always", or "once". Defaults to "never".
      * @returns A promise that resolves to an SSHClient instance if the connection is successful, or rejects with an error if the connection fails.
      */
-    /** Connects using native authentication saved in the selected App Tailscale connection. */
+    /** iOS App only. Connects using native authentication saved in the selected App Tailscale connection. */
     static connect(options: { tailscale: Tailscale.Session; serviceId: string; reconnect?: "never" }): Promise<SSHClient>
     static connect(options: {
       host: string
       port?: number
       authenticationMethod: SSHAuthenticationMethod
       trustedHostKeys?: string[]
-      /** Uses an App Tailscale session. Requires trustedHostKeys and reconnect: "never". */
+      /** iOS App only. Uses an App Tailscale session. Requires trustedHostKeys and reconnect: "never". */
       tailscale?: Tailscale.Session
       reconnect?: "never" | "always" | "once"
     }): Promise<SSHClient>
@@ -11780,6 +12008,8 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
      * Note: `onOutput` runs on the JavaScript main thread. Keep it fast â€” heavy work
      * inside the callback will block UI updates and slow down stream consumption.
      *
+     * Native Mac requires macOS 15 or later.
+     *
      * @param options An object containing options for the PTY session.
      * @param options.wantReply A boolean value that indicates whether to wait for a reply from the server. Defaults to true.
      * @param options.term The terminal type to use for the PTY session. Defaults to "xterm".
@@ -11811,6 +12041,8 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
      *
      * Note: `onOutput` runs on the JavaScript main thread. Keep it fast â€” heavy work
      * inside the callback will block UI updates and slow down stream consumption.
+     *
+     * Native Mac requires macOS 15 or later.
      *
      * @param options An object containing options for the TTY session.
      * @param options.onOutput A callback function that is called for each chunk of output from the TTY session. The function receives the output data and a boolean indicating whether it is standard error output. Return `true` to continue receiving output, or `false` to stop the stream.
@@ -12469,6 +12701,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
 
   /**
    * This interface allows you to create an editor controller, access and set editor content, listen for content changes, and display an editor or render it through an `Editor` view.
+   * The Mac app uses Monaco and presents the editor from a visible script window.
    */
   class EditorController {
     constructor(options?: EditorControllerOptions)
@@ -12582,7 +12815,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   }
 
   /**
-   * This interface provides tools to interact with the software keyboard. You can check the visibility of the keyboard, hide it, and listen for changes in its visibility.
+   * iOS only. Check, hide, and observe the software keyboard.
    */
   namespace Keyboard {
     /**
@@ -12876,7 +13109,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     symbolName: string
     /**
      * 
-     * (iOS 18.0+ only) The percentage of the sky covered with low-altitude, middle altitude and high-altitude clouds during the period.
+     * (iOS/iPadOS 18 or macOS 15 and later) The percentage of the sky covered with low-altitude, middle altitude and high-altitude clouds during the period.
      */
     cloudCoverByAltitude?: CloudCoverByAltitude
     /**
@@ -13043,47 +13276,47 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     symbolName: string
 
     /**
-     * (iOS 18.0+only) The weather forecast from 7AM - 7PM on this day.
+     * (iOS/iPadOS 18 or macOS 15 and later) The weather forecast from 7AM - 7PM on this day.
      */
     daytimeForecast?: DayPartForecast
     /**
-     * (iOS 18.0+only) The time at which the high temperature occurs on this day.
+     * (iOS/iPadOS 18 or macOS 15 and later) The time at which the high temperature occurs on this day.
      */
     highTemperatureTime?: number
     /**
-     * (iOS 18.0+only) The maximum sustained wind speed.
+     * (iOS/iPadOS 18 or macOS 15 and later) The maximum sustained wind speed.
      */
     highWindSpeed?: UnitSpeed
     /**
-     * (iOS 18.0+only) The maximum amount of water vapor in the air for the day.
+     * (iOS/iPadOS 18 or macOS 15 and later) The maximum amount of water vapor in the air for the day.
      */
     maximumHumidity?: number
     /**
-     * (iOS 18.0+only) The maximum distance at which terrain is visible for the day.
+     * (iOS/iPadOS 18 or macOS 15 and later) The maximum distance at which terrain is visible for the day.
      */
     maximumVisibility?: number
     /**
-     * (iOS 18.0+only) The minimum amount of water vapor in the air for the day.
+     * (iOS/iPadOS 18 or macOS 15 and later) The minimum amount of water vapor in the air for the day.
      */
     minimumHumidity?: number
     /**
-     * (iOS 18.0+only) The minimum distance at which terrain is visible for the day.
+     * (iOS/iPadOS 18 or macOS 15 and later) The minimum distance at which terrain is visible for the day.
      */
     minimumVisibility?: number
     /**
-     * (iOS 18.0+only) The time at which the low temperature occurs on this day.
+     * (iOS/iPadOS 18 or macOS 15 and later) The time at which the low temperature occurs on this day.
      */
     lowTemperatureTime?: number
     /**
-     * (iOS 18.0+only) A breakdown of amounts of all forms of precipitation forecasted for the day.
+     * (iOS/iPadOS 18 or macOS 15 and later) A breakdown of amounts of all forms of precipitation forecasted for the day.
      */
     precipitationAmountByType?: PrecipitationAmountByType
     /**
-     * (iOS 18.0+only) The weather forecast for 7PM on this day until 7AM the following day.
+     * (iOS/iPadOS 18 or macOS 15 and later) The weather forecast for 7PM on this day until 7AM the following day.
      */
     overnightForecast?: DayPartForecast
     /**
-     * (iOS 18.0+only) The forecast from now until midnight local time.
+     * (iOS/iPadOS 18 or macOS 15 and later) The forecast from now until midnight local time.
      */
     restOfDayForecast?: DayPartForecast
   }
@@ -13158,11 +13391,11 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
      */
     precipitationAmount: UnitLength
     /**
-     * (iOS 18.0+only) The percentage of the sky covered with low altitude, middle altitude and high altitude clouds during the period.
+     * (iOS/iPadOS 18 or macOS 15 and later) The percentage of the sky covered with low altitude, middle altitude and high altitude clouds during the period.
      */
     cloudCoverByAltitude?: CloudCoverByAltitude
     /**
-     * (iOS 18.0+only) The amount of snowfall for the hour.
+     * (iOS/iPadOS 18 or macOS 15 and later) The amount of snowfall for the hour.
      */
     snowfallAmount?: UnitLength
   }
@@ -13178,7 +13411,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   }
 
   /**
-   * Provides an interface for obtaining weather data.
+   * Provides Apple WeatherKit data in the iPhone, iPad, and Mac apps.
    */
   namespace Weather {
     type Location = {
@@ -13236,15 +13469,19 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   }
 
   type JSONSchemaPrimitive = {
-    type: "string" | "number" | "boolean"
     required?: boolean
     description: string
-  }
+  } & (
+    | { type: "string"; enum?: readonly string[] }
+    | { type: "number"; enum?: readonly number[] }
+    | { type: "boolean"; enum?: never }
+  )
 
   type JSONSchemaType = JSONSchemaPrimitive | JSONSchemaArray | JSONSchemaObject
 
   /**
-   * Manage Agent resources and chats from installed index, home_screen, keyboard, and intent entries.
+   * Manage Agent resources and chats from an installed script. On Mac, use the foreground index.tsx entry.
+   * On iPhone and iPad, the home screen, keyboard, and intent entries also expose this API.
    * Keyboard page operations hand off to Scripting and return an accepted session ID before the App opens.
    * Other operations run while the script remains active. Keyboard requires Full Access.
    */
@@ -13346,6 +13583,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     } | null
   }
 
+  /** On macOS, the provider list, script-local model picker, and request APIs use the shared provider directory. The legacy conversation UI is available only on iOS and iPadOS. */
   namespace Assistant {
 
     /**
@@ -13612,7 +13850,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
      * @param options.provider A legacy provider selector; a built-in type uses its first configured account.
      * @param options.providerID The exact configured account ID. User can change the account in the assistant chat page.
      * @returns A promise that resolves when the conversation is created, or throws an error if the operation fails.
-     * @deprecated Use ScriptingAgent.openNewChat or ScriptingAgent.openSession for Agent chat.
+     * @deprecated On native macOS this method rejects. Use ScriptingAgent.openNewChat or ScriptingAgent.openSession for Agent chat.
      */
     function startConversation(options: {
       message: string
@@ -13627,23 +13865,23 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     /**
      * Stops the conversation with the assistant. This will dismiss the assistant chat page.
      * @returns A promise that resolves when the conversation is stopped, or throws an error if the operation fails.
-     * @deprecated Use ScriptingAgent.openNewChat or ScriptingAgent.openSession for Agent chat.
+     * @deprecated On native macOS this method rejects. Use ScriptingAgent.openNewChat or ScriptingAgent.openSession for Agent chat.
      */
     function stopConversation(): Promise<void>
 
     /**
      * Presents the assistant chat page. You can call this method after `startConversation` to present the assistant chat page, or represent the conversation after `dismiss` is called.
      * @returns A promise that resolves when the assistant chat page is dismissed, or throws an error if the operation fails.
-     * @deprecated Use ScriptingAgent.openNewChat or ScriptingAgent.openSession for Agent chat.
+     * @deprecated On native macOS this method rejects. Use ScriptingAgent.openNewChat or ScriptingAgent.openSession for Agent chat.
      */
     function present(): Promise<void>
 
     /**
      * Dismisses the assistant chat page. If `stopConversation` is called, this method will be called automatically.
-     * @returns A promise that resolves when the assistant chat page is dismissed, or throws an error if the operation fails.
-     * @deprecated Use ScriptingAgent.openNewChat or ScriptingAgent.openSession for Agent chat.
+     * @returns A promise resolving to true after dismissing a presented legacy chat page, or false when no page is presented.
+     * @deprecated On native macOS this method rejects. Use ScriptingAgent.openNewChat or ScriptingAgent.openSession for Agent chat.
      */
-    function dismiss(): Promise<void>
+    function dismiss(): Promise<boolean>
   }
 
   /**
@@ -14033,7 +14271,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   }
 
   /**
-   * This interface allows you present a mail compose view.
+   * iOS only. Presents the system in-app mail composer.
    * @deprecated
    * Use MailUI instead.
    */
@@ -14072,7 +14310,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   }
 
   /**
-   * This interface allows you present a mail compose view.
+   * iOS only. Presents the system in-app mail composer.
    */
   namespace MailUI {
     const isAvailable: boolean
@@ -14109,7 +14347,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   }
 
   /**
-   * This interface allows you to present a message compose view.
+   * iOS only. Presents the system in-app message composer.
    */
   namespace MessageUI {
     /**
@@ -14519,7 +14757,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   /**
    * A block of recognized text.
    */
-  type RecognizedText = {
+  type RecognizedTextCandidate = {
     /**
      * The recognized text.
      */
@@ -14529,7 +14767,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
      */
     confidence: number
     /**
-     * The bounding box of the recognized text.
+     * The normalized bounding box in displayed image coordinates, with a bottom-left origin.
      */
     boundingBox: {
       x: number
@@ -14537,12 +14775,23 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
       width: number
       height: number
     }
+    /** Returns approximate geometry for a nonempty UTF-16 range aligned to character boundaries. */
+    boundingBoxForRange?(range: Vision.TextRange): Vision.Quadrilateral | null
+  }
+
+  type RecognizedText = RecognizedTextCandidate & {
+    /** Remaining candidates ordered by confidence when maxCandidates is greater than 1. */
+    alternatives?: RecognizedTextCandidate[]
   }
 
   /**
    * Options for text recognition.
    */
   type RecognizeTextOptions = {
+    /** Ask Vision for up to this many alternatives per line, including the best match. Defaults to 1. Range: 1â€“10. */
+    maxCandidates?: number
+    /** Adds boundingBoxForRange to each candidate. Defaults to false. */
+    includeRangeGeometry?: boolean
     /**
      * A value that determines whether the request prioritizes accuracy or speed in text recognition.
      * The default value is "accurate".
@@ -14576,6 +14825,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     customWords?: string[]
   }
 
+  /** iOS only. The native macOS SDK does not provide the ARSession used here. */
   namespace ARKit {
     type BodySkeletonKind = "body3D" | "body2D";
 
@@ -14920,7 +15170,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     function createWorldTrackingSession(options?: WorldTrackingOptions): WorldTrackingSession;
   }
 
-  /** Recognize text in static images from a foreground Scripting app script. */
+  /** Recognize text in static images in a foreground app script on compatible iOS 17+ and macOS 14+ devices. */
   namespace LiveText {
     type AnalyzeOptions = {
       /** Recognition languages in priority order. Omit or pass an empty list for the system default. */
@@ -14943,7 +15193,31 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     type Point = { x: number; y: number }
     type Rect = Point & { width: number; height: number }
     type Size = { width: number; height: number }
-    type RequestKind = 'faces' | 'faceLandmarks' | 'bodyPose' | 'bodyPose3D' | 'handPose' | 'coreML'
+    type RequestKind = 'faces' | 'faceLandmarks' | 'bodyPose' | 'bodyPose3D' | 'handPose' | 'coreML' | 'barcodes' | 'text'
+    type TextRange = { location: number; length: number }
+    /** Normalized full-image coordinates, with a bottom-left origin. */
+    type Quadrilateral = {
+      boundingBox: Rect
+      corners: { topLeft: Point; topRight: Point; bottomRight: Point; bottomLeft: Point }
+    }
+    type BarcodeSymbology =
+      | 'qr' | 'aztec' | 'pdf417' | 'dataMatrix' | 'ean8' | 'ean13' | 'upce'
+      | 'code39' | 'code39Checksum' | 'code39FullASCII' | 'code39FullASCIIChecksum'
+      | 'code93' | 'code93i' | 'code128' | 'i2of5' | 'i2of5Checksum' | 'itf14'
+      | 'codabar' | 'gs1DataBar' | 'gs1DataBarExpanded' | 'gs1DataBarLimited'
+      | 'microPDF417' | 'microQR' | 'msiPlessey' | (string & {})
+    interface BarcodeObservation extends Quadrilateral {
+      id: string
+      revision: number
+      confidence: number
+      symbology: BarcodeSymbology
+      /** May be null even when the barcode was located. */
+      payload: string | null
+    }
+    interface BarcodeRequestOptions extends ImageRequestOptions {
+      /** Defaults to all symbologies supported by the selected revision. */
+      symbologies?: BarcodeSymbology[]
+    }
     type FrameOrientation = AVCaptureImageOrientation
     interface FrameAnalysisOptions {
       /** EXIF orientation of the delivered pixels. Defaults to up. */
@@ -15260,6 +15534,8 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
       bodyPose3D: BodyPose3DObservation[]
       handPose: HandPoseObservation[]
       coreML: CoreMLObservation[]
+      barcodes: BarcodeObservation[]
+      text: RecognizedText[]
     }
     interface ImageRequest<K extends RequestKind = RequestKind> {
       readonly kind: K
@@ -15273,6 +15549,8 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
       function bodyPose3D(options?: Omit<ImageRequestOptions, 'signal'>): ImageRequest<'bodyPose3D'>
       function handPose(options?: Omit<HandPoseOptions, 'signal'>): ImageRequest<'handPose'>
       function coreML(model: CoreML.Model, options?: CoreMLRequestOptions): ImageRequest<'coreML'>
+      function barcodes(options?: Omit<BarcodeRequestOptions, 'signal'>): ImageRequest<'barcodes'>
+      function text(options?: RecognizeTextOptions & Omit<ImageRequestOptions, 'signal'>): ImageRequest<'text'>
     }
     type RequestResult<K extends RequestKind = RequestKind> = K extends RequestKind ? {
       kind: K
@@ -15286,6 +15564,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
       defaultRevision: number
       minimumIOSVersion: string
       constellationsByRevision?: Record<string, Array<'points65' | 'points76'>>
+      symbologiesByRevision?: Record<string, BarcodeSymbology[]>
       jointNames?: string[]
       jointGroups?: string[]
     }
@@ -15298,6 +15577,9 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     }
     /** Static detection runs natively off the main thread; invoke from the main script executor. */
     function detectFaces(source: UIImage | AVCaptureVideoFrame, options?: ImageRequestOptions): Promise<FaceObservation[]>
+    /** Locates codes in display-oriented image coordinates (normalized, bottom-left origin). */
+    function detectBarcodes(source: UIImage | AVCaptureVideoFrame, options?: BarcodeRequestOptions): Promise<BarcodeObservation[]>
+    function detectBarcodes(frame: AVCaptureVideoFrame, options?: BarcodeRequestOptions & FrameAnalysisOptions): Promise<BarcodeObservation[]>
     function detectFaces(frame: AVCaptureVideoFrame, options?: ImageRequestOptions & FrameAnalysisOptions): Promise<FaceObservation[]>
     function detectFaceLandmarks(source: UIImage | AVCaptureVideoFrame, options?: FaceLandmarkOptions): Promise<FaceObservation[]>
     function detectFaceLandmarks(frame: AVCaptureVideoFrame, options?: FaceLandmarkOptions & FrameAnalysisOptions): Promise<FaceObservation[]>
@@ -15341,11 +15623,11 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     }>
 
     /**
-     * Recognizes text in the camera input.
+     * Scans a document using the camera on iOS. On macOS, rejects with `unsupported`.
      * @param options An optional object containing various options for text recognition.
      * @returns A promise that resolves with an array of recognized texts. If the user cancels the operation, the promise rejects with an error.
      */
-    function scanDocument(options?: RecognizeTextOptions): Promise<string[]>
+    function scanDocument(options?: Omit<RecognizeTextOptions, 'maxCandidates' | 'includeRangeGeometry'>): Promise<string[]>
   }
 
   /**
@@ -15355,8 +15637,21 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
    * contextual embeddings.
    *
    * All synchronous functions on this namespace return their result directly â€”
-   * the work is local, free, and typically completes in milliseconds.
+   * the work runs locally and typically completes in milliseconds.
    */
+  namespace TextChecking {
+    type MatchType = 'address' | 'phoneNumber' | 'date' | 'link' | 'transitInformation'
+    interface Match {
+      type: MatchType
+      text: string
+      /** UTF-16 range into the input text. */
+      range: Vision.TextRange
+    }
+    /** Finds data in natural language text. Omitting types checks all supported types. */
+    function detect(text: string, types?: readonly MatchType[]): Match[]
+  }
+
+  /** Local text analysis in the iPhone, iPad, and Mac apps. */
   namespace NaturalLanguage {
     /**
    * ISO BCP-47 language code (e.g. `"en"`, `"zh-Hans"`, `"ja"`). Strings are passed
@@ -17694,6 +17989,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     readonly unit: HealthUnit
   }
 
+  /** Available on iPhone and on iPad with iPadOS 17 or later. The Health namespace is unavailable on macOS. */
   namespace Health {
     /**
      * Indicates whether health data is available on the device.
@@ -18080,6 +18376,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
    * This namespace provides functions for translating text between different languages.
    * It includes methods for translating individual texts as well as batches of texts.
    * Requires iOS 18.0 or later.
+   * Requires iOS/iPadOS 18 or macOS 15 or later.
    */
   class Translation {
     constructor()
@@ -18147,7 +18444,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   }
 
   /**
-   * This interface allows you to custom your own keyboard extension.
+   * iOS only. Builds a UI for the keyboard extension.
    */
   namespace CustomKeyboard {
 
@@ -18552,7 +18849,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
      * A boolean value that indicates whether the peripheral is authorized to use the Apple Notification Center Service (ANCS).
      * If true, the peripheral is authorized to use ANCS and can receive notifications from the central device.
      * If false, the peripheral is not authorized to use ANCS.
-     * This property is only relevant for peripherals that support ANCS.
+     * This property is only relevant for peripherals that support ANCS. It returns false on Mac.
      */
     readonly ancsAuthorized: boolean
 
@@ -18767,6 +19064,7 @@ type BluetoothBackgroundCapabilities = {
   limitations: string[]
 }
 
+/** Background restoration for iOS and iPadOS. On Mac, foreground scripts can use the Bluetooth API. */
 namespace BluetoothBackground {
   function getCapabilities(): Promise<BluetoothBackgroundCapabilities>
   function register(options: BluetoothBackgroundRegistration): Promise<BluetoothBackgroundTaskInfo>
@@ -18810,6 +19108,8 @@ type BluetoothBackgroundSessionState = {
 type BluetoothBackgroundContext = {
   session: {
     getState(): Promise<BluetoothBackgroundSessionState>
+    /** Read the current RSSI in dBm while the event's peripheral is connected. */
+    readRSSI(options?: { timeoutMs?: number }): Promise<number>
     readValue(characteristic: BluetoothBackgroundCharacteristic,
               options?: { timeoutMs?: number }): Promise<Data>
     writeValue(characteristic: BluetoothBackgroundCharacteristic, data: Data,
@@ -18831,7 +19131,9 @@ type BluetoothBackgroundContext = {
 
   type BluetoothConnectOptions = {
     startDelay?: number
+    /** iPhone and iPad only. Enabling this option rejects on Mac. */
     enableTransportBridging?: boolean
+    /** iPhone and iPad only. Enabling this option rejects on Mac. */
     requiresANCS?: boolean
     enableAutoReconnect?: boolean
     notifyOnConnection?: boolean
@@ -19202,7 +19504,7 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
   }
 
   /**
-   * Requests background resources for a script running in the main app.
+   * Requests background resources for a script running in the iOS main app.
    * Use in index, home_screen, or camera_control. Release the request when the work finishes.
    * The system can suspend or terminate the app and network connections can fail independently.
    */
@@ -19770,6 +20072,8 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
 
   /**
    * The HTTP server.
+   * On Mac, use the main App script; listeners stop when the script exits.
+   * File routes, FileEntity and TLS identities loaded from paths require script file-system access before their synchronous calls.
    */
   class HttpServer {
     constructor()
@@ -19791,7 +20095,7 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
      */
     listenAddressIPv4: string | null
     /**
-     * String representation of the IPv6 address to receive requests from. Itâ€™s only used when the server is started with `forceIPv6` option set to true. Otherwise, `listenAddressIPv4` will be used.
+     * String representation of the IPv6 address to receive requests from. Used when `forceIPv4` is false (the default).
      */
     listenAddressIPv6: string | null
 
@@ -20160,6 +20464,7 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
     readonly outputBytes: number
   }
 
+  /** ZIP and 7z archives in the iPhone, iPad, and Mac apps. */
   class Archive {
     private constructor()
     /**
@@ -20750,7 +21055,7 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
 
   /**
    * Represents the customizations of a tab view section.
-   * @available iOS 18.4+
+   * @available iOS 18.4+ or macOS 15.4+
    */
   class TabViewCustomizationSection {
     private constructor()
@@ -20760,10 +21065,11 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
 
   /**
    * Represents the customizations of a tab view tab.
-   * @available iOS 18.4+
+   * @available iOS 18.4+ or macOS 15.4+
    */
   class TabViewCustomizationTab {
     private constructor()
+    /** iOS only; macOS exposes sidebarVisibility. */
     readonly tabBarVisibility: Visibility
     sidebarVisibility: Visibility
   }
@@ -20771,7 +21077,7 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
   /**
    * Represents the customizations of a tab view.
    * This is used in the `tabViewCustomization` view modifier.
-   * @available iOS 18.0+
+   * @available iOS 18.0+ or macOS 15.0+
    */
   class TabViewCustomization {
     constructor()
@@ -20786,7 +21092,7 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
      * Get the section with the given id.
      * @param id The id of the section.
      * @returns The section or null if the section is not found.
-     * @available iOS 18.4+
+     * @available iOS 18.4+ or macOS 15.4+
      */
     getSection(id: string): TabViewCustomizationSection | null
 
@@ -20794,7 +21100,7 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
      * Get the tab with the given id.
      * @param id The id of the tab.
      * @returns The tab or null if the tab is not found.
-     * @available iOS 18.4+
+     * @available iOS 18.4+ or macOS 15.4+
      */
     getTab(id: string): TabViewCustomizationTab | null
 
@@ -20922,7 +21228,7 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
 
   namespace AppStore {
     /**
-     * Apens a modal that will allow user to interact with a product in the App Store without leaving the Scripting app.
+     * Opens a native App Store modal in Scripting on iPhone, iPad, or Mac. Mac attaches it to the current script window.
      * @param id The identifier of the app to open in the App Store.
      * @returns A promise that resolves when the modal is closed. Or throws an error if there was already a modal open.
      */
@@ -20955,7 +21261,7 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
      */
     maximumDuration?: number
     /**
-     * The quality of the trimmed video. Defaults to `'medium'`.
+     * The quality of the trimmed video. Defaults to `'medium'`. On macOS, the two iFrame presets are unavailable.
      */
     quality?: VideoEditorQuality
   }
@@ -21113,8 +21419,110 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
     function openInMemory(name: string, configuration?: Configuration): Database
   }
 
+  type LanguageModelAvailability =
+    | { status: "available" }
+    | { status: "unavailable"; reason: "deviceNotEligible" | "modelNotReady" | "appleIntelligenceNotEnabled" | "osNotSupported" | "unknown" }
+
+  type LanguageModelJSONSchemaAnnotations = {
+    /** JSON Schema 2020-12 dialect URI. Only use at the root. */
+    $schema?: "https://json-schema.org/draft/2020-12/schema"
+    title?: string
+    description?: string
+  }
+
+  type LanguageModelJSONObjectSchema = LanguageModelJSONSchemaAnnotations & {
+    type: "object"
+    properties?: Readonly<Record<string, LanguageModelJSONSchema>>
+    required?: readonly string[]
+    additionalProperties?: boolean
+  }
+
+  /** JSON Schema 2020-12 subset used for native language model generation. */
+  type LanguageModelJSONSchema =
+    | LanguageModelJSONObjectSchema
+    | (LanguageModelJSONSchemaAnnotations & (
+        | { type: "array"; items: LanguageModelJSONSchema }
+        | { type: "string"; enum?: readonly string[] }
+        | { type: "number" | "integer"; enum?: readonly number[] }
+        | { type: "boolean" }
+      ))
+
+  type LanguageModelJSONValue =
+    | null | boolean | number | string
+    | readonly LanguageModelJSONValue[]
+    | { readonly [key: string]: LanguageModelJSONValue }
+
+  type LanguageModelTool = {
+    name: string
+    description: string
+    parameters: LanguageModelJSONObjectSchema
+    call(args: Readonly<Record<string, LanguageModelJSONValue>>): LanguageModelJSONValue | Promise<LanguageModelJSONValue>
+  }
+
+  /** Built-in image tools available on physical iPhone and iPad devices and on Mac, running version 27 or later. */
+  type LanguageModelBuiltinTool = "ocr" | "barcode"
+
+  type LanguageModelImage = {
+    image: UIImage
+    /** Unique within this request. Required when a built-in image tool is enabled. */
+    label?: string
+  }
+
+  type LanguageModelCapabilities = {
+    vision: boolean
+    guidedGeneration: boolean
+    toolCalling: boolean
+    reasoning: boolean
+  }
+
+  type LanguageModelGenerationOptions = {
+    temperature?: number
+    maxResponseTokens?: number
+    /** Sends images with the prompt on iOS, iPadOS, and macOS 27 or later. */
+    images?: readonly LanguageModelImage[]
+    /** Controls tool calls on iOS, iPadOS, and macOS 27 or later. Defaults to "allowed". */
+    toolCallingMode?: "allowed" | "disallowed"
+  }
+
+  type LanguageModelPartial<T> = T extends string ? string
+    : T extends number ? number
+    : T extends readonly (infer Item)[] ? LanguageModelPartial<Item>[]
+    : T extends object ? { [Key in keyof T]?: LanguageModelPartial<T[Key]> } : T
+
+  interface LanguageModelStructuredSnapshot<T> {
+    /** JSON text of the accumulated snapshot. */
+    content: string
+    /** The value generated so far. Strings and numbers can still change in later snapshots. */
+    json: LanguageModelPartial<T>
+  }
+
+  type LanguageModelUsage = {
+    inputTokens: number
+    cachedInputTokens: number
+    outputTokens: number
+    reasoningTokens: number
+    totalTokens: number
+  }
+
+  interface LanguageModelResponse<T> {
+    content: string
+    json: T
+    /** Response usage on iOS, iPadOS, and macOS 27 or later. */
+    usage?: LanguageModelUsage
+  }
+
+  interface LanguageModelUsageSnapshot<T> extends LanguageModelStructuredSnapshot<T> {
+    /** Accumulated usage for this response as of the snapshot. */
+    usage: LanguageModelUsage
+  }
+
+  type LanguageModelStreamOptions = LanguageModelGenerationOptions & {
+    /** Opt in to object snapshots with usage on iOS, iPadOS, and macOS 27 or later. */
+    streamFormat?: "snapshot"
+  }
+
   /**
-   * Apple Intelligence Language Model Session.
+   * Apple Intelligence language model session on supported iOS, iPadOS, and macOS 26 or later.
    */
   class LanguageModelSession {
 
@@ -21123,19 +21531,33 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
      */
     static readonly isAvailable: boolean
 
+    /** The current system model status and reason, if unavailable. */
+    static readonly availability: LanguageModelAvailability
+
+    /** Checks an optional BCP 47 locale identifier. Defaults to the current locale. */
+    static supportsLocale(identifier?: string): boolean
+
     /**
      * Creates a new language model session.
      * @param options The options for the language model session.
      * @param options.instructions Instructions that control the modelâ€™s behavior.
+     * @param options.tools Tools the model can use during this session.
      */
     constructor(options?: {
       instructions?: string
+      tools?: readonly (LanguageModelTool | LanguageModelBuiltinTool)[]
     })
 
     /**
      * A Boolean value that indicates a response is being generated.
      */
     readonly isResponding: boolean
+
+    /** The model's capabilities on iOS, iPadOS, and macOS 27 or later. */
+    readonly capabilities: LanguageModelCapabilities | undefined
+
+    /** Total usage across this session on iOS, iPadOS, and macOS 27 or later. */
+    readonly usage: LanguageModelUsage | undefined
 
     /**
      * Requests that the system eagerly load the resources required for this session into memory and optionally caches a prefix of your prompt.
@@ -21149,30 +21571,26 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
      * @param options GenerationOptions that control how tokens are sampled from the distribution the model produces.
      * @param options.temperature The temperature (0.0 ~ 1.0) to use when sampling from the distribution. A higher temperature results in more random output.
      * @param options.maxResponseTokens The maximum number of tokens to generate in the response.
-     * @param options.schema The expected output JSON schema.
-     * @returns A response to the prompt. `content` is the text response and `json` is the parsed JSON response, the `json` could be `null` if the response not contains valid JSON.
+     * @param options.images Images to attach to the prompt on supported systems.
+     * @param options.schema The expected output in the supported JSON Schema 2020-12 subset.
+     * @returns Plain text with `json: null`, or JSON text and the structured value when a schema is supplied.
      */
-    respond<T>(prompt: string, options?: {
-      temperature?: number
-      maxResponseTokens?: number
-      schema?: JSONSchemaObject
-    }): Promise<{
-      content: string
-      json: T | null
-    }>
+    respond<T>(prompt: string, options: LanguageModelGenerationOptions & { schema: LanguageModelJSONSchema }): Promise<LanguageModelResponse<T>>
+    respond(prompt: string, options?: LanguageModelGenerationOptions & { schema?: undefined }): Promise<LanguageModelResponse<null>>
+    respond<T>(prompt: string, options?: LanguageModelGenerationOptions & { schema?: LanguageModelJSONSchema }): Promise<LanguageModelResponse<T | null>>
 
-    /**
-     * Produces a stream of responses to a prompt.
-     * @param prompt A prompt for the model to respond to.
-     * @param options GenerationOptions that control how tokens are sampled from the distribution the model produces.
-     * @param options.temperature The temperature (0.0 ~ 1.0) to use when sampling from the distribution. A higher temperature results in more random output.
-     * @param options.maxResponseTokens The maximum number of tokens to generate in the response.
-     * @returns A stream of responses to the prompt.
-     */
-    streamResponse(prompt: string, options?: {
-      temperature?: number
-      maxResponseTokens?: number
-    }): Promise<ReadableStream>
+    /** Streams accumulated content and usage when explicitly requested. */
+    streamResponse<T>(prompt: string, options: LanguageModelStreamOptions & { schema: LanguageModelJSONSchema; streamFormat: "snapshot" }): Promise<ReadableStream<LanguageModelUsageSnapshot<T>>>
+    streamResponse(prompt: string, options: LanguageModelStreamOptions & { schema?: undefined; streamFormat: "snapshot" }): Promise<ReadableStream<LanguageModelUsageSnapshot<null>>>
+
+    /** Streams accumulated structured snapshots when a schema is supplied. */
+    streamResponse<T>(prompt: string, options: LanguageModelGenerationOptions & { schema: LanguageModelJSONSchema; streamFormat?: undefined }): Promise<ReadableStream<LanguageModelStructuredSnapshot<T>>>
+
+    /** Streams accumulated text when there is no schema. */
+    streamResponse(prompt: string, options?: LanguageModelGenerationOptions & { schema?: undefined; streamFormat?: undefined }): Promise<ReadableStream<string>>
+
+    streamResponse<T>(prompt: string, options: LanguageModelGenerationOptions & { schema?: LanguageModelJSONSchema; streamFormat?: undefined }): Promise<ReadableStream<string | LanguageModelStructuredSnapshot<T>>>
+    streamResponse<T>(prompt: string, options: LanguageModelStreamOptions & { schema?: LanguageModelJSONSchema }): Promise<ReadableStream<string | LanguageModelStructuredSnapshot<T> | LanguageModelUsageSnapshot<T>>>
 
     /**
      * Releases resources associated with the language model session.
@@ -21180,6 +21598,7 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
     dispose(): void
   }
 
+  /** Requires iOS 26 or later. Unavailable in the native Mac app. */
   namespace AlarmManager {
     type AlarmState = "scheduled" | "countdown" | "paused" | "alerting"
     type SecondaryButtonBehavior = "countdown" | "custom"
@@ -21313,6 +21732,7 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
     function removeAlarmUpdateListener(listener?: AlarmUpdateListener): void
   }
 
+  /** iPhone and iPad only. */
   namespace MediaLibrary {
     type Item = {
       title: string
@@ -21444,6 +21864,7 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
    * UI; if a capability has not yet been granted in the main app, calls there will fail with
    * a "permission not granted in this context" error.
    */
+  /** Available in the iOS and macOS main apps. New permission prompts on Mac require a visible script window. */
   namespace GitHub {
     /**
      * The 13 permission identifiers a script or skill can be granted.
@@ -21889,9 +22310,8 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
    * Result of executing a shell command via `Shell.run` or a Python code
    * snippet via `Python.run`.
    *
-   * `output` is the combined stdout + stderr (the underlying iOS shell pipes
-   * both into a single stream, so they cannot be separated). The caller should
-   * inspect `exitCode` to decide whether the command succeeded.
+   * `output` combines stdout and stderr. Inspect `exitCode` to decide
+   * whether the command succeeded.
    */
   type ShellExecutionResult = {
     /**
@@ -21909,7 +22329,7 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
      */
     timedOut: boolean;
     /**
-     * Whether the command was cancelled by the caller.
+     * Whether the command was cancelled by its host, including script exit.
      */
     cancelled: boolean;
   };
@@ -21919,9 +22339,10 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
    */
   type ShellRunOptions = {
     /**
-     * Working directory for the command. Resolved relative to the
-     * documents directory if a relative path is provided. Tilde (`~/`) is
-     * expanded to the documents directory.
+     * Working directory. On iPhone/iPad, relative paths and `~/` resolve
+     * against the documents directory. For `Shell.run` on Mac, defaults to
+     * the script project; relative paths and `~/` resolve against that project,
+     * and absolute paths must also remain inside it after resolving symlinks.
      */
     cwd?: string;
     /**
@@ -21930,8 +22351,8 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
      */
     timeout?: number;
     /**
-     * Extra environment variables injected for this invocation only.
-     * Restored to their previous values after the command finishes.
+     * Extra environment variables for this invocation only. Mac `Shell.run`
+     * overrides the app process's inherited environment without changing it.
      */
     env?: Record<string, string>;
     /**
@@ -21944,19 +22365,24 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
   };
 
   /**
-   * Run shell commands via the embedded `ios_system` runtime.
+   * Run shell commands in main-app scripts on iPhone, iPad and Mac.
    *
-   * - All `Shell.run` and `Python.run` invocations share a single serial
-   *   queue: while one is running, others wait. This is intentional â€”
-   *   `ios_system` and the embedded Python interpreter share global state
-   *   (env vars, sys.modules) and cannot run concurrently.
-   * - Non-zero exit codes resolve normally; only argument validation errors
-   *   reject the promise.
+   * - iPhone/iPad use the bundled `ios_system` commands, which share the
+   *   serial execution queue with `Python.run`.
+   * - Mac uses non-interactive `/bin/sh -c` processes with closed stdin.
+   *   Available commands depend on the app's executables and `PATH`.
+   *   The working directory stays inside the script project, and file access
+   *   remains subject to the app sandbox and existing user grants.
+   * - Mac commands run independently; script exit or app termination cancels
+   *   running commands and cleans up their process groups.
+   * - Non-zero exit codes resolve normally. Permission denial rejects before
+   *   execution. Mac launch or input errors resolve with a non-zero exit code
+   *   and an explanation in `output`.
    *
    * @example
    * ```ts
-   * const r = await Shell.run("echo hi && pwd", { cwd: "/tmp" })
-   * console.log(r.output)   // "hi\n/tmp\n"
+   * const r = await Shell.run("echo hi && pwd", { cwd: "." })
+   * console.log(r.output)   // "hi" followed by the working directory
    * console.log(r.exitCode) // 0
    * ```
    */
@@ -21973,10 +22399,10 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
    * that powers Python index scripts). Code is executed using
    * `python -c <code>`, so it must be self-contained.
    *
-   * Shares the serial queue with `Shell.run`. The current version does not
-   * honor `options.timeout` because the underlying Python bridge has no
-   * timeout primitive â€” long-running snippets will block subsequent
-   * `Shell.run` / `Python.run` calls until they finish.
+   * On iOS and iPadOS, shares a serial queue with `Shell.run`.
+   * On macOS, each call runs bundled CPython in a new process. The default
+   * working directory is the project. Closing the script cancels its process.
+   * `options.timeout` is currently ignored by Python.run and Python.runFile.
    *
    * @example
    * ```ts
@@ -22121,6 +22547,7 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
    * Scripts therefore do not need to check or request authorization
    * manually â€” just call the API, and handle the rejection if the user
    * has disabled HomeKit access in Settings.
+   * The native Mac app does not expose HomeKit.
    */
   class HMHomeManager {
     static readonly homes: Promise<HMHome[]>
@@ -22415,6 +22842,7 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
     contentModificationDate: number
   }
 
+  /** Available in the iPhone, iPad, and Mac apps. */
   const Spotlight: {
     /**
      * Spotlight launch context. This is non-null when the current script is
@@ -22452,7 +22880,11 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
      */
     getItems(): Promise<SpotlightIndexedItem[]>
   }
-  /** Persistent HTTP(S) download queues. Available in main-app scripts (index, home_screen, and camera_control). */
+  /**
+   * Persistent HTTP(S) download queues for main-app scripts. On macOS, use an index script.
+   * External Mac destinations require a user-authorized folder. Queues and partial transfers stay on this Mac.
+   * iOS also supports the home_screen and camera_control environments.
+   */
   namespace DownloadManager {
     type Mode = 'background' | 'foreground'
     type State = 'waiting' | 'running' | 'retrying' | 'suspended' | 'verifying' | 'publishing' | 'canceled' | 'completed' | 'failed' | 'removed'
@@ -22617,6 +23049,7 @@ export { }
 
 /** Native device-service transports and protocols. Available in App scripts; no import is needed. */
 declare global {
+/** On Mac, only connect and the connection's writePlist/readPlist/close methods are available in main App scripts. */
 namespace DeviceServices {
   type PlistValue = string | number | bigint | boolean | Date | Uint8Array | PlistValue[] | { [key: string]: PlistValue }
   interface ConnectionOptions {
@@ -22632,9 +23065,9 @@ namespace DeviceServices {
     writePlist(value: PlistValue, options?: MessageOptions & { format?: "binary" | "xml" }): Promise<void>
     /** Returns null only for EOF before the next message header. Integers outside the safe number range use bigint. */
     readPlist(options?: MessageOptions): Promise<PlistValue | null>
-    /** RSDCheckin followed by StartService acknowledgment; TLS-required services are rejected. */
+    /** iOS App only. RSDCheckin followed by StartService acknowledgment; TLS-required services are rejected. */
     checkin(options?: MessageOptions & { label?: string }): Promise<void>
-    /** Permanently transfers this connection to AFC mode. */
+    /** iOS App only. Permanently transfers this connection to AFC mode. */
     openAFC(options?: MessageOptions): Promise<AFCClient>
     close(): Promise<void>
   }
@@ -22659,7 +23092,7 @@ namespace DeviceServices {
     /** Closes only this session's children and pending opens; does not close the borrowed tunnel handle. */
     close(): Promise<void>
   }
-  /** Borrows a genuine script-owned native tunnel. Pairing remains the script's responsibility; service names resolve natively. */
+  /** iOS App only. Borrows a genuine script-owned native tunnel. Pairing remains the script's responsibility; service names resolve natively. */
   function openRSDSession(tunnel: VPNRSDTunnel): Promise<RSDSession>
   interface FileProgress { bytesTransferred: number; totalBytes: number }
   interface FileResult { bytesTransferred: number; seconds: number; sha256: string }
@@ -22691,7 +23124,7 @@ namespace DeviceServices {
     close(): Promise<void>
   }
   function connect(options: ConnectionOptions): Promise<Connection>
-  /** Exclusively adopts a genuine native connection owned by this script, with no outstanding IO. */
+  /** iOS App only. Exclusively adopts a genuine native connection owned by this script, with no outstanding IO. */
   function adopt(source: object, options?: { maximumFrameBytes?: number }): Connection
 }
 }
@@ -22751,6 +23184,7 @@ declare global {
     type ByteSource = Data | Uint8Array
     type MultiArrayDType = "float16" | "float32" | "float64" | "int32" | "int8"
     type MultiArrayTypedArray = Uint16Array | Float32Array | Float64Array | Int32Array | Int8Array
+    /** On macOS, float16 tensors require Apple silicon. Intel Macs support float32 and integer or Boolean tensors. */
     type TensorDType = "float16" | "float32" | "bool" | "int8" | "uint8" | "int16" | "uint16" | "int32" | "uint32"
     type TensorTypedArray = Uint16Array | Float32Array | Uint8Array | Int8Array | Int16Array | Int32Array | Uint32Array
     interface OperationOptions { signal?: AbortSignal }
@@ -22814,16 +23248,16 @@ declare global {
     }
     interface ModelConfiguration {
       computeUnits?: ComputeUnits
-      /** Selects a model function on iOS 18 and later. */
+      /** Selects a model function on iOS 18 or macOS 15 and later. */
       functionName?: string
       modelDisplayName?: string
       allowLowPrecisionAccumulationOnGPU?: boolean
       /** Use a GPU identifier returned by getComputeDevices(). */
       preferredMetalDevice?: string
       optimizationHints?: {
-        /** iOS 17.4 and later. */
+        /** iOS 17.4 or macOS 14.4 and later. */
         reshapeFrequency?: "frequent" | "infrequent"
-        /** iOS 18 and later. */
+        /** iOS 18 or macOS 15 and later. */
         specializationStrategy?: "default" | "fastPrediction"
       }
       parameters?: ModelParameter[]
@@ -22892,7 +23326,7 @@ declare global {
     interface MultiArrayOptions<D extends MultiArrayDType = MultiArrayDType> {
       dtype: D
       shape: number[]
-      /** Destination element strides. Input bytes remain tightly packed logical values. iOS 18+. */
+      /** Destination element strides. Input bytes remain tightly packed logical values. iOS 18+ or macOS 15+. */
       strides?: number[]
     }
     /** Native array storage. float16 values use Uint16Array containing IEEE 754 half bits. */
@@ -22903,7 +23337,7 @@ declare global {
       static fromTypedArray(data: Float32Array, options: MultiArrayOptions<"float32">): MultiArray
       static fromTypedArray(data: Float64Array, options: MultiArrayOptions<"float64">): MultiArray
       static fromTypedArray(data: Int32Array, options: MultiArrayOptions<"int32">): MultiArray
-      /** iOS 26 and later. Operator/model support is separate from storage dtype support. */
+      /** iOS 26 or macOS 26 and later. Operator/model support is separate from storage dtype support. */
       static fromTypedArray(data: Int8Array, options: MultiArrayOptions<"int8">): MultiArray
       static fromData(data: Data, options: MultiArrayOptions): MultiArray
       static fromPixelBuffer(pixel: PixelBuffer, shape: number[]): MultiArray
@@ -22923,7 +23357,7 @@ declare global {
       get(indices: number[]): number
       set(indices: number[], value: number): void
       converted(dtype: MultiArrayDType): MultiArray
-      /** iOS 18+. Creates a Tensor from compatible array values. */
+      /** iOS 18+ or macOS 15+. Creates a Tensor from compatible array values. */
       toTensor(): Tensor
       dispose(): void
     }
@@ -22951,12 +23385,12 @@ declare global {
       predict(inputs: FeatureInputs, options?: PredictionOptions): Promise<FeatureOutputs>
       /** Batch preserves input order and does not accept a shared State or outputBackings. */
       predictBatch(inputs: FeatureInputs[], options?: OperationOptions): Promise<FeatureOutputs[]>
-      /** iOS 18+. Native tensor feature dictionaries; not a generic image/scalar feature conversion. */
+      /** iOS 18+ or macOS 15+. Native tensor feature dictionaries; not a generic image/scalar feature conversion. */
       predictTensors(inputs: Record<string, Tensor>, options?: OperationOptions & { state?: State }): Promise<Record<string, Tensor>>
       makeState(): State
       dispose(): void
     }
-    /** iOS 18+. A cancelled or failed stateful prediction requires reset before reuse. */
+    /** iOS 18+ or macOS 15+. A cancelled or failed stateful prediction requires reset before reuse. */
     class State {
       private constructor()
       reset(): void
@@ -23010,7 +23444,7 @@ declare global {
     }
     type TensorBinaryOperation = "add" | "subtract" | "multiply" | "divide" | "remainder" | "minimum" | "maximum" | "equal" | "notEqual" | "greater" | "greaterEqual" | "less" | "lessEqual" | "and" | "or" | "xor" | "matmul"
     type TensorUnaryOperation = "abs" | "acos" | "acosh" | "asin" | "asinh" | "atan" | "atanh" | "ceil" | "cos" | "cosh" | "exp" | "exp2" | "floor" | "log" | "reciprocal" | "round" | "rsqrt" | "sign" | "sin" | "sinh" | "sqrt" | "square" | "tan" | "tanh" | "negate" | "not" | "flatten" | "transpose" | "sum" | "mean" | "min" | "max" | "product" | "all" | "any" | "argmax" | "argmin" | "argsort" | "softmax" | "cumulativeSum" | "cumulativeProduct" | "reverse" | "squeeze" | "expand" | "tile" | "reshape" | "cast" | "pow"
-    /** iOS 18+. Operations build a native computation graph; copy methods materialize asynchronously. */
+    /** iOS 18+ or macOS 15+. Operations build a native computation graph; copy methods materialize asynchronously. */
     class Tensor {
       private constructor()
       static fromTypedArray(data: TensorTypedArray, options: { dtype: TensorDType; shape: number[] }): Tensor
@@ -23134,9 +23568,9 @@ declare global {
     function clearCache(options?: AsyncOptions): Promise<number>
     function getCapabilities(): Capabilities
     function getComputeDevices(options?: { all?: boolean }): ComputeDevice[]
-    /** iOS 17.4+. Native type/value internals that cannot be inspected are marked opaque. */
+    /** iOS 17.4+ or macOS 14.4+. Native type/value internals that cannot be inspected are marked opaque. */
     function getModelStructure(source: string | ModelAsset, options?: SourceOptions): Promise<ModelStructure>
-    /** iOS 17.4+. Costs are estimates, not measurements or proof of actual device use. */
+    /** iOS 17.4+ or macOS 14.4+. Costs are estimates, not measurements or proof of actual device use. */
     function getComputePlan(source: string | ModelAsset, configuration?: ModelConfiguration, options?: SourceOptions): Promise<ModelStructure>
   }
   type PackedPixelBufferFormat = "bgra8" | "gray8" | "gray16Float"
@@ -23208,7 +23642,7 @@ declare global {
   }
 }
 
-/** CPU vector and matrix operations with float32 and float64 data. */
+/** CPU vector and matrix operations with float32 and float64 data in the iPhone, iPad, and Mac apps. */
 declare global {
   namespace Accelerate {
     type DType = "float32" | "float64"
@@ -23455,6 +23889,7 @@ declare global {
 
 /** Native Metal compute for foreground App scripts. */
 declare global {
+  /** Available in the iOS and macOS main apps. Requires a supported Metal device. */
   namespace Metal {
     type Bytes = Data | Int8Array | Uint8Array | Uint8ClampedArray | Int16Array | Uint16Array |
       Int32Array | Uint32Array | Float32Array | Float64Array
@@ -23605,6 +24040,7 @@ declare global {
 
 /** RealityKit scenes and resources for foreground App scripts. */
 declare global {
+  /** Native Mac main App scenes use non-AR rendering on macOS 14+. Check getCapabilities() for system/device-dependent features. */
   namespace RealityKit {
     type Vector2 = readonly [number, number]
     type Vector3 = readonly [number, number, number]
@@ -23675,6 +24111,7 @@ declare global {
       static create(): Scene
       readonly roots: readonly Entity[]
       add(entity: Entity, options?: { preserveWorldTransform?: boolean }): void
+      /** Native component filters require macOS 15; name-only queries work on macOS 14. */
       query(options?: { name?: string; component?: ComponentKind | "physicsBody" | "characterController" }): Entity[]
       setTransforms(updates: readonly { entity: Entity; transform: Transform }[]): void
       raycast(options: RaycastOptions): CollisionCastHit[]
@@ -23698,9 +24135,9 @@ declare global {
     type CollisionOptions = {
       mode?: "default" | "trigger" | "colliding"
       filter?: CollisionFilter
-      /** iOS 18 or later. */
+      /** iOS 18 or macOS 15 or later. */
       static?: boolean
-      /** iOS 18 or later. */
+      /** iOS 18 or macOS 15 or later. */
       fullContactInformation?: boolean
     }
     type CollisionInfo = {
@@ -23740,11 +24177,11 @@ declare global {
       lockTranslation?: readonly PhysicsAxis[]
       lockRotation?: readonly PhysicsAxis[]
       continuousCollisionDetection?: boolean
-      /** iOS 18 or later. */
+      /** iOS 18 or macOS 15 or later. */
       gravity?: boolean
-      /** iOS 18 or later. */
+      /** iOS 18 or macOS 15 or later. */
       linearDamping?: number
-      /** iOS 18 or later. */
+      /** iOS 18 or macOS 15 or later. */
       angularDamping?: number
     } & ({ mass?: number; density?: never } | { density: number; mass?: never })
     type PhysicsMotion = { linearVelocity: Vector3; angularVelocity: Vector3 }
@@ -23829,7 +24266,7 @@ declare global {
       linear?: Readonly<Record<PhysicsAxis, PhysicsJointMotionLimit | null>>
       angular?: Readonly<Record<PhysicsAxis, PhysicsJointMotionLimit | null>>
     }
-    /** An installed native constraint between two rigid bodies on iOS 18 or later. */
+    /** An installed native constraint between two rigid bodies on iOS 18 or macOS 15 or later. */
     class PhysicsJoint {
       private constructor()
       private readonly physicsJointBrand: never
@@ -23842,13 +24279,13 @@ declare global {
     type AudioCalibration = { kind: "relative" | "absolute"; dBSPL: number }
     type AudioResourceOptions = {
       loops?: boolean
-      /** iOS 18 or later. */
+      /** iOS 18 or macOS 15 or later. */
       randomizeStart?: boolean
-      /** iOS 18 or later. */
+      /** iOS 18 or macOS 15 or later. */
       normalize?: boolean
-      /** iOS 18 or later. */
+      /** iOS 18 or macOS 15 or later. */
       calibration?: AudioCalibration
-      /** iOS 18 or later. */
+      /** iOS 18 or macOS 15 or later. */
       mixGroup?: string
       signal?: AbortSignal
     }
@@ -23878,7 +24315,7 @@ declare global {
       private readonly audioResourceBrand: never
       static load(path: string, options?: AudioFileOptions): Promise<AudioResource>
       static fromPCM(buffer: AVAudioPCMBuffer, options?: AudioResourceOptions): Promise<AudioResource>
-      /** Creates a group of file resources on iOS 18 or later. */
+      /** Creates a group of file resources on iOS 18 or macOS 15 or later. */
       static fileGroup(resources: readonly AudioResource[]): AudioResource
       readonly info: AudioResourceInfo
       dispose(): void
@@ -23894,7 +24331,7 @@ declare global {
       setGain(gain: AudioLevel): void
       setSpeed(speed: number): void
       fade(options: { gain: AudioLevel; duration: number }): void
-      /** Seeks to a position in seconds on iOS 18 or later. */
+      /** Seeks to a position in seconds on iOS 18 or macOS 15 or later. */
       seek(time: number): void
       onCompleted(callback: (info: AudioPlaybackInfo) => void): Subscription
       dispose(): void
@@ -24067,7 +24504,7 @@ declare global {
       static create(options: InstanceDataOptions): InstanceData
       readonly info: InstanceDataInfo
       update(options: InstanceDataUpdate): string
-      /** Runs Metal compute on instance transforms on iOS 26 or later. Resolves with the new instance revision. */
+      /** Runs Metal compute on instance transforms on iOS 26 or macOS 26 or later. Resolves with the new instance revision. */
       compute(options: InstanceDataComputeOptions): Promise<string>
       copyTransforms(options?: { start?: number; count?: number }): Float32Array
       dispose(): void
@@ -24157,7 +24594,7 @@ declare global {
     class ExternalTexture {
       private constructor()
       private readonly externalTextureBrand: never
-      /** Makes an independent BGRA snapshot on iOS 27 or later. */
+      /** Makes an independent BGRA snapshot on iOS 27 or macOS 27 or later. */
       static create(source: PixelBuffer | AVCaptureVideoFrame, options?: { signal?: AbortSignal }): Promise<ExternalTexture>
       readonly info: ExternalTextureInfo
       readonly texture: Texture
@@ -24167,7 +24604,7 @@ declare global {
     class LowLevelTexture {
       private constructor()
       private readonly lowLevelTextureBrand: never
-      /** Creates a zero-initialized texture. Available on iOS 18 or later. */
+      /** Creates a zero-initialized texture. Available on iOS 18 or macOS 15 or later. */
       static create(options: LowLevelTextureOptions): Promise<LowLevelTexture>
       readonly info: LowLevelTextureInfo
       /** A material texture that follows committed updates. */
@@ -24204,6 +24641,7 @@ declare global {
       private readonly entityBrand: never
       static create(options?: { name?: string; transform?: Transform; physics?: boolean }): Entity
       static load(path: string, options: FileLoadOptions & { flatten?: boolean }): Promise<Entity>
+      /** Native component enumeration requires macOS 15 or later. */
       readonly info: {
         name: string
         enabled: boolean
@@ -24237,9 +24675,13 @@ declare global {
       setMeshInstances(options: MeshInstancesOptions): void
       meshInstanceParts(options?: { modelID?: string; offset?: number; limit?: number }): MeshInstancePartPage
       removeMeshInstances(): void
+      /** VideoPlayer components and status/events require iOS 18 or macOS 26 or later. */
       setVideoPlayer(source: VideoSource): void
+      /** Requires iOS 18 or macOS 26 or later. */
       videoPlayerInfo(): VideoPlayerInfo | null
+      /** Requires iOS 18 or macOS 26 or later. */
       removeVideoPlayer(): void
+      /** Requires iOS 18 or macOS 26 or later. */
       onVideoPlayerChange(callback: (event: VideoPlayerEvent) => void): Subscription
       prepareAudio(resource: AudioResource, options?: AudioPlaybackOptions): AudioPlayback
       playAudio(resource: AudioResource, options?: AudioPlaybackOptions): AudioPlayback
@@ -24260,7 +24702,7 @@ declare global {
       removePhysicsBody(): void
       setPhysicsMotion(options: Partial<PhysicsMotion>): void
       applyPhysicsAction(action: PhysicsAction): void
-      /** Installs a local physics simulation on iOS 18 or later. */
+      /** Installs a local physics simulation on iOS 18 or macOS 15 or later. */
       setPhysicsSimulation(options?: PhysicsSimulationOptions): void
       physicsSimulationInfo(): PhysicsSimulationInfo | null
       removePhysicsSimulation(): void
@@ -24271,23 +24713,23 @@ declare global {
       removeCharacterController(): void
       setAccessibility(options: { label: string; value?: string }): void
       animations(options?: { recursive?: boolean }): AnimationEntry[]
-      /** Sets the named animation library on iOS 18 or later. Autoplay requires iOS 27. */
+      /** Sets the named animation library on iOS 18 or macOS 15 or later. Autoplay requires iOS 27 or macOS 27. */
       setAnimationLibrary(entries: readonly { key: string; clip: AnimationClip }[], options?: { defaultKey?: string; autoplay?: boolean }): void
       playAnimation(clip: AnimationClip, options?: AnimationPlayOptions): AnimationPlayback
       stopAnimations(recursive?: boolean): void
       animationParameter<K extends AnimationParameterType>(name: string, valueType: K): AnimationValues[K] | null
       setAnimationParameter<K extends AnimationParameterType>(name: string, valueType: K, value: AnimationValues[K]): void
-      /** Reads the graph on this entity, including graphs loaded with an asset. Requires iOS 27 or later. */
+      /** Reads the graph on this entity, including graphs loaded with an asset. Requires iOS 27 or macOS 27 or later. */
       animationGraph(): AnimationGraphInstance | null
-      /** Installs the graph on a model with a compatible skeleton. Requires iOS 27 or later. */
+      /** Installs the graph on a model with a compatible skeleton. Requires iOS 27 or macOS 27 or later. */
       setAnimationGraph(graph: AnimationGraph): AnimationGraphInstance
       removeAnimationGraph(): void
       setOpacity(opacity: number): void
       setBillboard(blendFactor?: number): void
-      /** Animates changes on iOS 26 or later. */
+      /** Animates changes on iOS 26 or macOS 26 or later. */
       animate(changes: { transform?: Transform; opacity?: number }, options?: { duration?: number; curve?: AnimationCurve }): void
       deformationInfo(): DeformationInfo
-      /** Lists native model, instance and part names for deformation targets on iOS 27 or later. */
+      /** Lists native model, instance and part names for deformation targets on iOS 27 or macOS 27 or later. */
       deformationTargets(): MeshDeformationTargets
       deformationStacks(): MeshDeformationStackInfo[]
       setDeformationStacks(stacks: readonly MeshDeformationStack[]): void
@@ -24302,7 +24744,7 @@ declare global {
       ikState(): IKSolverState[]
       resetIK(solver?: number): void
       removeIK(): void
-      /** Selects how root motion is applied on iOS 27 or later. */
+      /** Selects how root motion is applied on iOS 27 or macOS 27 or later. */
       setRootMotionPolicy(policy: "automatic" | "report" | "applyAndReport"): void
       onRootMotion(callback: (event: { transform: Required<Transform>; deltaTime: number }) => void): Subscription
       removeComponent(component: ComponentKind): void
@@ -24371,7 +24813,7 @@ declare global {
       separateAnimatedValue?: boolean
       startsPaused?: boolean
       clock?: AnimationClock
-      /** iOS 18 or later. */
+      /** iOS 18 or macOS 15 or later. */
       handoff?: "default" | "compose" | "replace" | "snapshotAndReplace" | "stop"
       applyToAllLayers?: boolean
     }
@@ -24421,7 +24863,7 @@ declare global {
       blendMasks: readonly { name: string; jointWeights: readonly { joint: readonly string[]; weight: number }[] }[]
       ikRigCount: number
     }
-    /** A reusable skeleton and animation-evaluation resource on iOS 27 or later. */
+    /** A reusable skeleton and animation-evaluation resource on iOS 27 or macOS 27 or later. */
     class SkeletonResource {
       private constructor()
       private readonly skeletonResourceBrand: never
@@ -24437,7 +24879,7 @@ declare global {
       targetTransform?: Transform
       jointOffsets?: readonly { joint: SkeletonJointSelector; rotation: Vector4 }[]
     }
-    /** Reusable native automatic joint matching on iOS 27 or later. */
+    /** Reusable native automatic joint matching on iOS 27 or macOS 27 or later. */
     class RetargetingConfiguration {
       private constructor()
       private readonly retargetingConfigurationBrand: never
@@ -24485,7 +24927,7 @@ declare global {
       /** Packed XYZ Float32 offsets, one triple per vertex on each target part. */
       offsets?: Float32Array
     }
-    /** A reusable custom stage for native mesh deformation on iOS 27 or later. */
+    /** A reusable custom stage for native mesh deformation on iOS 27 or macOS 27 or later. */
     class MeshDeformer {
       private constructor()
       private readonly meshDeformerBrand: never
@@ -24547,7 +24989,7 @@ declare global {
       activeClipNodes: readonly (AnimationGraphNodeState & { currentCycle: number | null })[]
       activeTags: readonly { id: string; name: string }[]
     }
-    /** A reusable native animation graph on iOS 27 or later. */
+    /** A reusable native animation graph on iOS 27 or macOS 27 or later. */
     class AnimationGraph {
       private constructor()
       private readonly animationGraphBrand: never
@@ -24562,7 +25004,7 @@ declare global {
       }
       dispose(): void
     }
-    /** The graph inputs and latest evaluation of one entity on iOS 27 or later. */
+    /** The graph inputs and latest evaluation of one entity on iOS 27 or macOS 27 or later. */
     class AnimationGraphInstance {
       private constructor()
       private readonly animationGraphInstanceBrand: never
@@ -24591,13 +25033,13 @@ declare global {
       static group(clips: readonly AnimationClip[]): AnimationClip
       static sequence(clips: readonly AnimationClip[]): AnimationClip
       static blend(sources: readonly { clip: AnimationClip; weight?: number; parameter?: string }[], options?: AnimationTiming & { additive?: boolean }): AnimationClip
-      /** Creates a native entity action on iOS 18 or later. */
+      /** Creates a native entity action on iOS 18 or macOS 15 or later. */
       static action(options: AnimationTiming & { duration?: number } & (
         { kind: "enabled"; enabled: boolean } |
         { kind: "spin"; axis?: Vector3; revolutions?: number; curve?: AnimationCurve; additive?: boolean }
       )): AnimationClip
       view(options: AnimationTiming): AnimationClip
-      /** Processes a sampled joint animation on iOS 27 or later. */
+      /** Processes a sampled joint animation on iOS 27 or macOS 27 or later. */
       processSkeletal(options: SkeletalProcessingOptions): AnimationClip
       repeat(options?: { count?: number; duration?: never } | { duration: number; count?: never }): AnimationClip
       readonly info: { name: string | null; duration: number | null; imported: boolean; sampledSkeletal: boolean }
@@ -24714,9 +25156,9 @@ declare global {
     class IKRig {
       private constructor()
       private readonly ikRigBrand: never
-      /** Creates a rig for a model skeleton on iOS 18 or later. */
+      /** Creates a rig for a model skeleton on iOS 18 or macOS 15 or later. */
       static create(entity: Entity, options: IKRigOptions): IKRig
-      /** Creates a rig from a standalone skeleton on iOS 27 or later. */
+      /** Creates a rig from a standalone skeleton on iOS 27 or macOS 27 or later. */
       static create(skeleton: SkeletonResource, options: Omit<IKRigOptions, "skeletonID">): IKRig
       dispose(): void
     }
@@ -24775,13 +25217,13 @@ declare global {
           vertexCapacity: number
           indexCapacity: number
           attributes: readonly { semantic: VertexSemantic; format: VertexFormat; layoutIndex?: number; offset: number }[]
-          /** iOS 27 or later. Required with per-instance layouts. */
+          /** iOS 27 or macOS 27 or later. Required with per-instance layouts. */
           instanceCapacity?: number
           layouts: readonly {
             bufferIndex: number
             bufferOffset?: number
             bufferStride: number
-            /** iOS 27 or later for per-instance stepping. Defaults to perVertex. */
+            /** iOS 27 or macOS 27 or later for per-instance stepping. Defaults to perVertex. */
             stepFunction?: "perVertex" | "perInstance"
             /** Instances sharing a row in a per-instance layout. Defaults to one. */
             stepRate?: number
@@ -24821,14 +25263,14 @@ declare global {
       private constructor()
       private readonly meshBrand: never
       static primitive(options: Primitive): Mesh
-      /** Builds a mesh with skinning or blend shape offsets on iOS 18 or later. */
+      /** Builds a mesh with skinning or blend shape offsets on iOS 18 or macOS 15 or later. */
       static deformable(options: DeformableMeshDescriptor): Mesh
       static generate(options: StaticMeshDescriptor): Mesh
-      /** Creates a mesh with fixed buffer capacities on iOS 18 or later. */
+      /** Creates a mesh with fixed buffer capacities on iOS 18 or macOS 15 or later. */
       static dynamic(options: DynamicMeshDescriptor): Mesh
       readonly info: { dynamic: boolean; revision: string; byteCount: number; materialSlotCount: number; instanceCapacity: number }
       update(options: MeshUpdate): string
-      /** Runs Metal compute on dynamic mesh buffers on iOS 18 or later. Resolves with the new mesh revision. */
+      /** Runs Metal compute on dynamic mesh buffers on iOS 18 or macOS 15 or later. Resolves with the new mesh revision. */
       compute(options: MeshComputeOptions): Promise<string>
       dispose(): void
     }
@@ -25030,7 +25472,7 @@ declare global {
     class OffscreenRenderer {
       private constructor()
       private readonly offscreenRendererBrand: never
-      /** Available on iOS 18 or later. */
+      /** Available on iOS 18 or macOS 15 or later. */
       static create(scene: Scene, options?: OffscreenSettings & { camera?: Camera }): OffscreenRenderer
       setCamera(camera: Camera): void
       configure(options: OffscreenSettings): void
@@ -25041,7 +25483,7 @@ declare global {
       render(options: OffscreenRenderOptions & { dataType: "data" }): Promise<OffscreenFrame<Data>>
       render(options: OffscreenRenderOptions & { dataType?: "uint8Array" }): Promise<OffscreenFrame<Uint8Array>>
       render(options: OffscreenRenderOptions): Promise<OffscreenFrame>
-      /** Samples an IOSurface-backed BGRA8 source directly on iOS 27 or later. */
+      /** Samples an IOSurface-backed BGRA8 source directly on iOS 27 or macOS 27 or later. */
       renderWithExternalTexture(source: PixelBuffer | AVCaptureVideoFrame, options: OffscreenExternalTextureOptions & { dataType: "data" }): Promise<OffscreenFrame<Data>>
       renderWithExternalTexture(source: PixelBuffer | AVCaptureVideoFrame, options: OffscreenExternalTextureOptions & { dataType?: "uint8Array" }): Promise<OffscreenFrame<Uint8Array>>
       renderWithExternalTexture(source: PixelBuffer | AVCaptureVideoFrame, options: OffscreenExternalTextureOptions): Promise<OffscreenFrame>

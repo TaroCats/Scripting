@@ -5,11 +5,12 @@ import { TranslationKey, t } from './i18n'
  * Hammer (Smartisan OS) icon library.
  *
  * The source project RANH-F/Smartisan-original-launcher publishes one PNG per
- * app at `icons/drawable/<name>.png` and a metadata catalogue describing 4720
- * identities (name, category, aliases, keywords, packages, pinyin). The full
- * catalogue is several megabytes, so a compact derived copy — one row per app:
+ * app at `icons/drawable/<name>.png`. The authoritative `index.json` lists all
+ * 5198 PNGs (including 460 `_2`/`_3` variants); `search-index.json` supplies the
+ * name/category/pinyin metadata and `catalog.json` the aliases. The full data
+ * is several megabytes, so a compact derived copy — one row per PNG:
  * `[iconName, displayName, category, ...searchTerms]` — is bundled with the
- * script as `smartisan_catalog.json` (about 430 KB).
+ * script as `smartisan_catalog.json` (about 570 KB).
  *
  * Images themselves stay on the mirrors and are cached by the app's normal
  * `cacheAppIcon` pass once an icon is selected, so no PNGs are bundled.

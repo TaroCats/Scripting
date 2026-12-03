@@ -187,6 +187,8 @@ export const MESSAGE_KEYS = [
   'shapeCircle',
   'iconSize',
   'spacing',
+  'spacingX',
+  'spacingY',
   'iconRenderingMode',
   'renderFullColor',
   'renderAccented',
@@ -281,6 +283,9 @@ export const MESSAGE_KEYS = [
   'widgetProfileFollowGlobal',
   'widgetProfileAllApps',
   'widgetProfilePanelsFooter',
+  'widgetProfileSingleFolderFooter',
+  'profileFolderStyle',
+  'profileFolderStyleFooter',
   'widgetProfileParameter',
   'widgetProfileParameterFooter',
   'widgetProfileCopy',
@@ -385,7 +390,7 @@ const EN: MessageTable = {
   smartisanLoadMore: 'Load more',
   smartisanNoResults: 'No icons match your search.',
   smartisanPickerFooter:
-    'Browse 4700+ classic Smartisan OS icons. Search by name, package, category or pinyin; tap one to use it.',
+    'Browse 5100+ classic Smartisan OS icons. Search by name, package, category or pinyin; tap one to use it.',
   smartisanCat_all: 'All',
   smartisanCat_social: 'Social',
   smartisanCat_games: 'Games',
@@ -488,6 +493,8 @@ const EN: MessageTable = {
   shapeCircle: 'Circle',
   iconSize: 'Icon Size',
   spacing: 'Spacing',
+  spacingX: 'Horizontal Spacing',
+  spacingY: 'Vertical Spacing',
   iconRenderingMode: 'Icon Rendering Mode',
   renderFullColor: 'Full Color',
   renderAccented: 'Accented',
@@ -600,6 +607,11 @@ const EN: MessageTable = {
   widgetProfileAllApps: 'All Apps',
   widgetProfilePanelsFooter:
     'Pick one folder per panel to split a large widget; a panel left on Default takes the next folder. Tap a panel to give it its own layout, icon size, spacing, shape, rendering mode and cover — these settings belong to this profile only.',
+  widgetProfileSingleFolderFooter:
+    'A single folder renders on its own and uses the style below; the folder panel list does not apply.',
+  profileFolderStyle: 'Style',
+  profileFolderStyleFooter:
+    'Layout, icon size, spacing, shape, rendering mode and cover for this folder.',
   widgetProfileParameter: 'Widget Parameter',
   widgetProfileParameterFooter:
     'Open the widget\'s configuration on the Home Screen and paste this into its Parameter field. A widget can also combine it with extra keys, for example profile=Name&layout=quad.',
@@ -704,7 +716,7 @@ const ZH: MessageTable = {
   smartisanLoadMore: '加载更多',
   smartisanNoResults: '没有匹配的图标。',
   smartisanPickerFooter:
-    '收录 4700+ 个经典锤子 OS 图标。可按名称、包名、分类或拼音搜索，点按即可选用。',
+    '收录 5100+ 个经典锤子 OS 图标。可按名称、包名、分类或拼音搜索，点按即可选用。',
   smartisanCat_all: '全部',
   smartisanCat_social: '社交',
   smartisanCat_games: '游戏',
@@ -805,6 +817,8 @@ const ZH: MessageTable = {
   shapeCircle: '圆形',
   iconSize: '图标大小',
   spacing: '间距',
+  spacingX: '水平间距',
+  spacingY: '垂直间距',
   iconRenderingMode: '图标渲染模式',
   renderFullColor: '全彩',
   renderAccented: '着色',
@@ -912,6 +926,11 @@ const ZH: MessageTable = {
   widgetProfileAllApps: '全部应用',
   widgetProfilePanelsFooter:
     '每个区域选择一个文件夹即可分区显示；留为“默认”的区域按顺序取下一个文件夹。点进区域可以单独设置布局、图标大小、间距、形状、渲染模式与封面，这些设置只属于当前配置。',
+  widgetProfileSingleFolderFooter:
+    '选择单个文件夹时，小组件只展示该文件夹，并使用下方的样式配置；文件夹区域设置不生效。',
+  profileFolderStyle: '样式',
+  profileFolderStyleFooter:
+    '该文件夹的布局、图标大小、间距、形状、渲染模式与封面。',
   widgetProfileParameter: '小组件参数',
   widgetProfileParameterFooter:
     '在主屏幕打开小组件的配置，把这一行粘贴到“参数”一栏。也可以再拼接其它参数，例如 profile=名称&layout=quad。',

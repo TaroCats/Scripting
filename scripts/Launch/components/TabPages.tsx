@@ -277,6 +277,10 @@ export function SettingsPage({
   const cloudReady = isiCloudReady()
   const profiles = normalizeWidgetProfiles(config.widgetProfiles)
   const layout: WidgetLayout = config.widgetLayout ?? 'auto'
+  // Each axis falls back to the legacy shared gap, so an existing config keeps
+  // its current look until the user edits an axis.
+  const spacingX = config.spacingX ?? config.spacing
+  const spacingY = config.spacingY ?? config.spacing
 
   /** Human-readable layout name, shown as the default-settings summary. */
   function layoutLabel(value?: WidgetLayout) {
@@ -385,20 +389,30 @@ export function SettingsPage({
           </Stepper>
           <Stepper
             onIncrement={() => {
-              if (config.spacing < 50) {
-                onSaveConfig({ spacing: config.spacing + 1 })
-              }
+              if (spacingX < 50) onSaveConfig({ spacingX: spacingX + 1 })
             }}
             onDecrement={() => {
-              if (config.spacing > 0) {
-                onSaveConfig({ spacing: config.spacing - 1 })
-              }
+              if (spacingX > 0) onSaveConfig({ spacingX: spacingX - 1 })
             }}
           >
             <HStack>
-              <Text>{t('spacing')}</Text>
+              <Text>{t('spacingX')}</Text>
               <Spacer />
-              <Text opacity={0.5}>{config.spacing.toString()}</Text>
+              <Text opacity={0.5}>{spacingX.toString()}</Text>
+            </HStack>
+          </Stepper>
+          <Stepper
+            onIncrement={() => {
+              if (spacingY < 50) onSaveConfig({ spacingY: spacingY + 1 })
+            }}
+            onDecrement={() => {
+              if (spacingY > 0) onSaveConfig({ spacingY: spacingY - 1 })
+            }}
+          >
+            <HStack>
+              <Text>{t('spacingY')}</Text>
+              <Spacer />
+              <Text opacity={0.5}>{spacingY.toString()}</Text>
             </HStack>
           </Stepper>
           <Picker

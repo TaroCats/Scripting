@@ -280,6 +280,8 @@ export function WidgetProfileEditor({
     ...globalConfig,
     iconSize: draft.iconSize ?? globalConfig.iconSize,
     spacing: draft.spacing ?? globalConfig.spacing,
+    spacingX: draft.spacingX ?? globalConfig.spacingX,
+    spacingY: draft.spacingY ?? globalConfig.spacingY,
     shape: draft.shape ?? globalConfig.shape,
     cornerRadius: draft.cornerRadius ?? globalConfig.cornerRadius,
     widgetAccentedRenderingMode:
@@ -302,13 +304,19 @@ export function WidgetProfileEditor({
   const divided = panelList.some(
     panel => (panel.folder ?? '').trim() !== ''
   )
+  // A single chosen folder renders one folder's own arrangement, so the region
+  // list does not apply and the profile's appearance becomes the main style
+  // config. "All apps" (no folder) instead divides into up to three regions.
+  const singleFolder = !!(draft.folder ?? '').trim()
   // A divided widget takes cover mode from each region, so a whole-profile
-  // switch would be redundant. It stays for fixed layouts, where the widget
-  // is one surface and there are no regions to configure.
-  const showsWidgetCover = !(layout === 'auto' && divided)
+  // switch would be redundant. It stays for fixed layouts and single-folder
+  // widgets, where the widget is one surface.
+  const showsWidgetCover = !(!singleFolder && layout === 'auto' && divided)
   const customized =
     draft.iconSize !== undefined ||
     draft.spacing !== undefined ||
+    draft.spacingX !== undefined ||
+    draft.spacingY !== undefined ||
     draft.shape !== undefined ||
     draft.cornerRadius !== undefined ||
     draft.widgetAccentedRenderingMode !== undefined ||
@@ -348,9 +356,11 @@ export function WidgetProfileEditor({
         header={<Text>{t('widgetProfileContent')}</Text>}
         footer={
           <Text>
-            {divided
-              ? `${t('widgetProfileContentFooter')} ${t('widgetProfileLayoutOverridesPanels')}`
-              : t('widgetProfileContentFooter')}
+            {singleFolder
+              ? t('widgetProfileSingleFolderFooter')
+              : divided
+                ? `${t('widgetProfileContentFooter')} ${t('widgetProfileLayoutOverridesPanels')}`
+                : t('widgetProfileContentFooter')}
           </Text>
         }
       >
@@ -417,6 +427,7 @@ export function WidgetProfileEditor({
         </Section>
       )}
 
+      {!singleFolder && (
       <Section
         header={<Text>{t('widgetPanels')}</Text>}
         footer={
@@ -477,8 +488,14 @@ export function WidgetProfileEditor({
           </Picker>
         ) : null}
       </Section>
+      )}
 
-      <Section>
+      <Section
+        header={singleFolder ? <Text>{t('profileFolderStyle')}</Text> : undefined}
+        footer={
+          singleFolder ? <Text>{t('profileFolderStyleFooter')}</Text> : undefined
+        }
+      >
         <NavigationLink
           destination={
             <WidgetProfileAppearance
@@ -538,6 +555,8 @@ export function WidgetProfileEditor({
               folders: undefined,
               iconSize: undefined,
               spacing: undefined,
+              spacingX: undefined,
+              spacingY: undefined,
               shape: undefined,
               cornerRadius: undefined,
               widgetAccentedRenderingMode: undefined,
@@ -583,6 +602,14 @@ function WidgetProfileAppearance({
   const follow = t('widgetProfileFollowGlobal')
   const iconSize = draft.iconSize ?? globalConfig.iconSize
   const spacing = draft.spacing ?? globalConfig.spacing
+  const spacingX =
+    draft.spacingX ??
+    globalConfig.spacingX ??
+    spacing
+  const spacingY =
+    draft.spacingY ??
+    globalConfig.spacingY ??
+    spacing
   const radius =
     draft.cornerRadius ?? Math.round(globalConfig.iconSize * 0.225)
 
@@ -610,19 +637,38 @@ function WidgetProfileAppearance({
 
         <Stepper
           onIncrement={() => {
-            const value = spacing + 1
-            if (value <= 60) update({ spacing: value })
+            const value = spacingX + 1
+            if (value <= 60) update({ spacingX: value })
           }}
           onDecrement={() => {
-            const value = spacing - 1
-            if (value >= 0) update({ spacing: value })
+            const value = spacingX - 1
+            if (value >= 0) update({ spacingX: value })
           }}
         >
           <HStack>
-            <Text>{t('spacing')}</Text>
+            <Text>{t('spacingX')}</Text>
             <Spacer />
             <Text opacity={0.5}>
-              {`${spacing}${draft.spacing === undefined ? ` · ${follow}` : ''}`}
+              {`${spacingX}${draft.spacingX === undefined ? ` · ${follow}` : ''}`}
+            </Text>
+          </HStack>
+        </Stepper>
+
+        <Stepper
+          onIncrement={() => {
+            const value = spacingY + 1
+            if (value <= 60) update({ spacingY: value })
+          }}
+          onDecrement={() => {
+            const value = spacingY - 1
+            if (value >= 0) update({ spacingY: value })
+          }}
+        >
+          <HStack>
+            <Text>{t('spacingY')}</Text>
+            <Spacer />
+            <Text opacity={0.5}>
+              {`${spacingY}${draft.spacingY === undefined ? ` · ${follow}` : ''}`}
             </Text>
           </HStack>
         </Stepper>

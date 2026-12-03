@@ -215,7 +215,15 @@ export interface FolderStyle {
   iconSize?: number
   shape?: 'rounded' | 'circle'
   cornerRadius?: number
+  /**
+   * Legacy single gap. Still honoured as the fallback for both axes when
+   * `spacingX` / `spacingY` are unset, so old data keeps its look.
+   */
   spacing?: number
+  /** Horizontal gap between icons. Falls back to `spacing`. */
+  spacingX?: number
+  /** Vertical gap between rows. Falls back to `spacing`. */
+  spacingY?: number
   widgetAccentedRenderingMode?: Config['widgetAccentedRenderingMode']
   /**
    * Widget arrangement for this folder specifically, so one folder can be a
@@ -342,6 +350,8 @@ export function normalizeWidgetProfiles(profiles?: unknown): WidgetProfile[] {
       align: profile.align,
       iconSize: profile.iconSize,
       spacing: profile.spacing,
+      spacingX: profile.spacingX,
+      spacingY: profile.spacingY,
       shape: profile.shape,
       cornerRadius: profile.cornerRadius,
       widgetAccentedRenderingMode: profile.widgetAccentedRenderingMode,
@@ -409,12 +419,22 @@ export function createWidgetProfile(
   // independent copy. An empty global panel list stays unset, which keeps the
   // profile following the global panels once they are configured.
   const hasPanels = panels.some(panel => (panel.folder ?? '').trim() !== '')
+  // A fixed layout and a folder list contradict each other: the fixed layout
+  // would pin the whole widget and silently disable the panels. When the global
+  // config carries folders, seed the profile on `auto` so "All apps" still
+  // divides into regions; a fixed layout is only carried over when there is
+  // nothing to divide.
+  const globalLayout = config.widgetLayout
+  const seededLayout: WidgetLayout =
+    !hasPanels && globalLayout && globalLayout !== 'auto'
+      ? globalLayout
+      : 'auto'
   return {
     id: `profile_${Date.now().toString(36)}${Math.random()
       .toString(36)
       .slice(2, 6)}`,
     name,
-    layout: config.widgetLayout ?? 'auto',
+    layout: seededLayout,
     slots: normalizeWidgetSlots(config.widgetSlots),
     cover: config.widgetCoverMode ?? false,
     panels: hasPanels ? panels : undefined,
@@ -733,6 +753,8 @@ export function normalizeWidgetPanels(panels?: unknown): WidgetPanelConfig[] {
         layout: panel.layout,
         iconSize: panel.iconSize,
         spacing: panel.spacing,
+        spacingX: panel.spacingX,
+        spacingY: panel.spacingY,
         shape: panel.shape,
         cornerRadius: panel.cornerRadius,
         widgetAccentedRenderingMode: panel.widgetAccentedRenderingMode,
@@ -746,10 +768,31 @@ export function normalizeWidgetPanels(panels?: unknown): WidgetPanelConfig[] {
   return next
 }
 
+/**
+ * The horizontal and vertical gaps a style asks for. `spacingX` / `spacingY`
+ * win when set; both fall back to the legacy shared `spacing`, and finally to
+ * `fallback` so a caller can supply a computed default.
+ */
+export function resolveSpacing(
+  style: { spacing?: number; spacingX?: number; spacingY?: number },
+  fallback: number
+): { x: number; y: number } {
+  const shared = style.spacing ?? fallback
+  return {
+    x: style.spacingX ?? shared,
+    y: style.spacingY ?? shared
+  }
+}
+
 export interface Config {
   shape: 'rounded' | 'circle'
   iconSize: number
+  /** Legacy shared gap; the fallback for both axes. */
   spacing: number
+  /** Horizontal gap. Falls back to `spacing`. */
+  spacingX?: number
+  /** Vertical gap. Falls back to `spacing`. */
+  spacingY?: number
   widgetAccentedRenderingMode:
     | 'accented'
     | 'desaturated'
@@ -787,6 +830,8 @@ export const DEFAULT_CONFIG: Config = {
   shape: 'rounded',
   iconSize: 50,
   spacing: 15,
+  spacingX: undefined,
+  spacingY: undefined,
   widgetAccentedRenderingMode: 'fullColor',
   widgetLayout: 'auto',
   widgetSlots: [],

@@ -69,6 +69,14 @@ export function PanelSettingsView({
     draft.iconSize ?? folderStyle.iconSize ?? globalConfig.iconSize
   const effectiveSpacing =
     draft.spacing ?? folderStyle.spacing ?? globalConfig.spacing
+  const effectiveSpacingX =
+    draft.spacingX ??
+    folderStyle.spacingX ??
+    effectiveSpacing
+  const effectiveSpacingY =
+    draft.spacingY ??
+    folderStyle.spacingY ??
+    effectiveSpacing
   const effectiveShape =
     draft.shape ?? folderStyle.shape ?? globalConfig.shape
   const effectiveRadius =
@@ -168,18 +176,47 @@ export function PanelSettingsView({
 
         <Stepper
           onIncrement={() => {
-            const value = effectiveSpacing + 1
-            if (value <= 50) update({ spacing: value })
+            const value = effectiveSpacingX + 1
+            if (value <= 50) update({ spacingX: value })
           }}
           onDecrement={() => {
-            const value = effectiveSpacing - 1
-            if (value >= 0) update({ spacing: value })
+            const value = effectiveSpacingX - 1
+            if (value >= 0) update({ spacingX: value })
           }}
         >
           <HStack>
-            <Text>{t('spacing')}</Text>
+            <Text>{t('spacingX')}</Text>
             <Spacer />
-            <Text opacity={0.5}>{valueLabel('spacing', draft.spacing)}</Text>
+            <Text opacity={0.5}>
+              {draft.spacingX !== undefined
+                ? String(draft.spacingX)
+                : fromFolder('spacingX') || fromFolder('spacing')
+                  ? `${effectiveSpacingX} · ${t('panelFromFolder')}`
+                  : `${effectiveSpacingX}`}
+            </Text>
+          </HStack>
+        </Stepper>
+
+        <Stepper
+          onIncrement={() => {
+            const value = effectiveSpacingY + 1
+            if (value <= 50) update({ spacingY: value })
+          }}
+          onDecrement={() => {
+            const value = effectiveSpacingY - 1
+            if (value >= 0) update({ spacingY: value })
+          }}
+        >
+          <HStack>
+            <Text>{t('spacingY')}</Text>
+            <Spacer />
+            <Text opacity={0.5}>
+              {draft.spacingY !== undefined
+                ? String(draft.spacingY)
+                : fromFolder('spacingY') || fromFolder('spacing')
+                  ? `${effectiveSpacingY} · ${t('panelFromFolder')}`
+                  : `${effectiveSpacingY}`}
+            </Text>
           </HStack>
         </Stepper>
 

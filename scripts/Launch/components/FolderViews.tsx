@@ -45,6 +45,7 @@ import {
   clampFolderMaxApps,
   fitFolderGrid,
   gridSpecForLayout,
+  resolveSpacing,
   splitNineGrid
 } from '../constants'
 import { AppIconArtwork } from './AppIconArtwork'
@@ -250,6 +251,9 @@ function FolderSettingsView({
   const [folderStyle, setFolderStyle] = useState<FolderStyle>(
     folder.style ?? {}
   )
+  const folderSpacing = folderStyle.spacing ?? DEFAULT_CONFIG.spacing
+  const folderSpacingX = folderStyle.spacingX ?? folderSpacing
+  const folderSpacingY = folderStyle.spacingY ?? folderSpacing
 
   function updateStyle(patch: Partial<FolderStyle>) {
     const next = { ...folderStyle, ...patch }
@@ -318,34 +322,6 @@ function FolderSettingsView({
         </Section>
       )}
       {customize && (
-        <Section
-          header={<Text>{t('widget')}</Text>}
-          footer={<Text>{t('folderWidgetLayoutFooter')}</Text>}
-        >
-          <Picker
-            title={t('folderWidgetLayout')}
-            value={folderStyle.layout ?? 'auto'}
-            onChanged={(value: string) =>
-              updateStyle({ layout: value as WidgetLayout })
-            }
-          >
-            <Text tag="auto">{t('widgetLayoutAuto')}</Text>
-            <Text tag="single">{t('widgetLayoutSingle')}</Text>
-            <Text tag="dual">{t('widgetLayoutDual')}</Text>
-            <Text tag="triple">{t('widgetLayoutTriple')}</Text>
-            <Text tag="quad">{t('widgetLayoutQuad')}</Text>
-            <Text tag="six">{t('widgetLayoutSix')}</Text>
-            <Text tag="nine">{t('widgetLayoutNine')}</Text>
-          </Picker>
-          <Toggle
-            title={t('folderWidgetCover')}
-            systemImage="rectangle.inset.filled"
-            value={folderStyle.cover ?? false}
-            onChanged={(value: boolean) => updateStyle({ cover: value })}
-          />
-        </Section>
-      )}
-      {customize && (
         <Section header={<Text>{t('appearance')}</Text>}>
           <Stepper
             onIncrement={() => {
@@ -406,22 +382,34 @@ function FolderSettingsView({
           )}
           <Stepper
             onIncrement={() => {
-              const value =
-                (folderStyle.spacing ?? DEFAULT_CONFIG.spacing) + 1
-              if (value <= 50) updateStyle({ spacing: value })
+              const value = folderSpacingX + 1
+              if (value <= 50) updateStyle({ spacingX: value })
             }}
             onDecrement={() => {
-              const value =
-                (folderStyle.spacing ?? DEFAULT_CONFIG.spacing) - 1
-              if (value >= 0) updateStyle({ spacing: value })
+              const value = folderSpacingX - 1
+              if (value >= 0) updateStyle({ spacingX: value })
             }}
           >
             <HStack>
-              <Text>{t('spacing')}</Text>
+              <Text>{t('spacingX')}</Text>
               <Spacer />
-              <Text opacity={0.5}>
-                {(folderStyle.spacing ?? DEFAULT_CONFIG.spacing).toString()}
-              </Text>
+              <Text opacity={0.5}>{folderSpacingX.toString()}</Text>
+            </HStack>
+          </Stepper>
+          <Stepper
+            onIncrement={() => {
+              const value = folderSpacingY + 1
+              if (value <= 50) updateStyle({ spacingY: value })
+            }}
+            onDecrement={() => {
+              const value = folderSpacingY - 1
+              if (value >= 0) updateStyle({ spacingY: value })
+            }}
+          >
+            <HStack>
+              <Text>{t('spacingY')}</Text>
+              <Spacer />
+              <Text opacity={0.5}>{folderSpacingY.toString()}</Text>
             </HStack>
           </Stepper>
           <Picker
@@ -621,6 +609,8 @@ function resolveFolderConfig(folder: Folder, globalConfig: Config): Config {
     shape: style?.shape ?? globalConfig.shape,
     cornerRadius: style?.cornerRadius ?? globalConfig.cornerRadius,
     spacing: style?.spacing ?? globalConfig.spacing,
+    spacingX: style?.spacingX ?? globalConfig.spacingX,
+    spacingY: style?.spacingY ?? globalConfig.spacingY,
     widgetAccentedRenderingMode:
       style?.widgetAccentedRenderingMode ??
       globalConfig.widgetAccentedRenderingMode
@@ -924,15 +914,16 @@ function FolderPreviewGrid({
   }
 
   const spec = layout ? gridSpecForLayout(layout) : undefined
+  const spacingXY = resolveSpacing(config, preferredSpacing)
 
   if (spec) {
     // A fixed layout draws its own rows and columns, so the folder preview
     // matches what the widget will render instead of the auto flow.
     const gap = 8
     const cell = Math.min(
-      (previewSize - preferredSpacing * 2 - gap * (spec.columns - 1)) /
+      (previewSize - spacingXY.x * 2 - gap * (spec.columns - 1)) /
         spec.columns,
-      (previewSize - preferredSpacing * 2 - gap * (spec.rows - 1)) / spec.rows
+      (previewSize - spacingXY.y * 2 - gap * (spec.rows - 1)) / spec.rows
     )
     const displayApps = apps.slice(0, spec.columns * spec.rows)
     const rows: AppItem[][] = []
@@ -944,7 +935,7 @@ function FolderPreviewGrid({
     return (
       <VStack
         spacing={gap}
-        padding={preferredSpacing}
+        padding={{ horizontal: spacingXY.x, vertical: spacingXY.y }}
         frame={{ width: previewSize, height: previewSize }}
         alignment="center"
       >
@@ -965,12 +956,12 @@ function FolderPreviewGrid({
     )
   }
 
-  const availableSize = Math.max(0, previewSize - preferredSpacing * 2)
-  const itemStride = iconSize + preferredSpacing
+  const availableSize = Math.max(0, previewSize - spacingXY.x * 2)
+  const itemStride = iconSize + spacingXY.x
   // A folder preview never exceeds three columns, matching the widget grids.
   const columns = Math.min(
     MAX_GRID_COLUMNS,
-    Math.max(1, Math.floor((availableSize + preferredSpacing) / itemStride))
+    Math.max(1, Math.floor((availableSize + spacingXY.x) / itemStride))
   )
   const rowCount = columns
   const displayApps = apps.slice(0, columns * rowCount)
@@ -981,20 +972,20 @@ function FolderPreviewGrid({
         min: iconSize,
         max: iconSize
       },
-      spacing: preferredSpacing
+      spacing: spacingXY.x
     }
   ]
 
   return (
     <VStack
-      padding={preferredSpacing}
+      padding={{ horizontal: spacingXY.x, vertical: spacingXY.y }}
       frame={{ width: previewSize, height: previewSize }}
     >
       <Spacer />
       <LazyVGrid
         columns={iconColumns}
         alignment="center"
-        spacing={preferredSpacing}
+        spacing={spacingXY.y}
         frame={{ maxWidth: 'infinity' }}
       >
         {displayApps.map(item => (

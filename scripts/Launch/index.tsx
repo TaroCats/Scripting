@@ -78,6 +78,8 @@ function App() {
             shape: stored.shape ?? DEFAULT_CONFIG.shape,
             iconSize: stored.iconSize ?? DEFAULT_CONFIG.iconSize,
             spacing: stored.spacing ?? DEFAULT_CONFIG.spacing,
+            spacingX: stored.spacingX,
+            spacingY: stored.spacingY,
             widgetAccentedRenderingMode:
               stored.widgetAccentedRenderingMode ??
               DEFAULT_CONFIG.widgetAccentedRenderingMode,

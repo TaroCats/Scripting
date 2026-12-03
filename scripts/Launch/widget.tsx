@@ -42,6 +42,7 @@ import {
   profileForParameter,
   resolveIconSource,
   resolveSlotApps,
+  resolveSpacing,
   resolveWidgetPanels,
   shouldDivideWidget
 } from './constants'
@@ -527,16 +528,18 @@ function FixedGridLayout({
   const padTop = align === 'top' ? Math.max(inset, ALIGN_INSET) : inset
   const padBottom = align === 'bottom' ? Math.max(inset, ALIGN_INSET) : inset
   const render = config as RenderConfig
-  const gap = render.spacingSet
-    ? clamp(config.spacing, 0, 40)
-    : columnCount > 2
+  const gaps = resolveSpacing(config, 0)
+  const autoGap =
+    columnCount > 2
       ? clamp(Math.round(scale * 0.028), 3, 10)
       : clamp(Math.round(scale * 0.04), 4, 14)
+  const gapX = render.spacingSet ? clamp(gaps.x, 0, 40) : autoGap
+  const gapY = render.spacingSet ? clamp(gaps.y, 0, 40) : autoGap
   // The icon has to fit both the cell width and the cell height. Without a
   // label it still keeps a small margin so neighbouring icons do not touch.
   const cellWidth =
-    (width - inset * 2 - gap * (columnCount - 1)) / columnCount
-  const cellHeight = (height - padTop - padBottom - gap * (rows - 1)) / rows
+    (width - inset * 2 - gapX * (columnCount - 1)) / columnCount
+  const cellHeight = (height - padTop - padBottom - gapY * (rows - 1)) / rows
   const showLabel = rows === 1 && height > 90
   // With a label the icon can use the full remaining height; without one it
   // keeps a small margin so neighbouring rows do not touch.
@@ -557,7 +560,7 @@ function FixedGridLayout({
 
   return (
     <VStack
-      spacing={gap}
+      spacing={gapY}
       padding={{
         leading: inset,
         trailing: inset,
@@ -571,7 +574,7 @@ function FixedGridLayout({
       {gridRows.map((row, rowIndex) => (
         <HStack
           key={rowIndex}
-          spacing={gap}
+          spacing={gapX}
           frame={{ maxWidth: 'infinity' }}
           alignment="center"
         >
@@ -620,13 +623,17 @@ function AutoGridLayout({
 
   if (embedded) {
     const render = config as RenderConfig
-    // When the user configured the icon size or the spacing, take those
+    // When the user configured the icon size or either gap, take those
     // literally and centre the result. Otherwise pick a minimum gap and widen
     // it so the grid spans the panel exactly.
     const explicit = render.iconSizeSet === true || render.spacingSet === true
-    const gap = render.spacingSet
-      ? clamp(preferredSpacing, 0, 40)
+    const gaps = resolveSpacing(config, preferredSpacing)
+    const baseGapX = render.spacingSet
+      ? clamp(gaps.x, 0, 40)
       : Math.max(2, Math.min(preferredSpacing, Math.round(iconSize * 0.35)))
+    const baseGapY = render.spacingSet
+      ? clamp(gaps.y, 0, 40)
+      : baseGapX
 
     // Anchoring to an edge keeps a 10pt margin from it, so that margin is
     // taken out of the height the grid is fitted into.
@@ -634,21 +641,21 @@ function AutoGridLayout({
     const availHeight = totalHeight - edge
 
     const columns = clamp(
-      Math.floor((totalWidth + gap) / (iconSize + gap)),
+      Math.floor((totalWidth + baseGapX) / (iconSize + baseGapX)),
       1,
       MAX_PANEL_COLUMNS
     )
     const rowsThatFit = Math.max(
       1,
-      Math.floor((availHeight + gap) / (iconSize + gap))
+      Math.floor((availHeight + baseGapY) / (iconSize + baseGapY))
     )
     const shown = apps.slice(0, columns * rowsThatFit)
     const rowCount = Math.max(1, Math.ceil(shown.length / columns))
     const gapX = explicit
-      ? gap
+      ? baseGapX
       : Math.max(0, (totalWidth - columns * iconSize) / (columns + 1))
     const gapY = explicit
-      ? gap
+      ? baseGapY
       : Math.max(0, (availHeight - rowCount * iconSize) / (rowCount + 1))
     const padTop = align === 'top' ? ALIGN_INSET : explicit ? 0 : gapY
     const padBottom = align === 'bottom' ? ALIGN_INSET : explicit ? 0 : gapY
@@ -683,24 +690,41 @@ function AutoGridLayout({
     )
   }
 
-  // At most three columns for the whole widget.
+  const render = config as RenderConfig
+  // A size or spacing the user set is a deliberate choice, so the grid is
+  // allowed to use more columns than the auto default; otherwise a large
+  // icon with a small gap would still be capped at three columns and sit
+  // centred with big empty margins.
+  const explicit = render.iconSizeSet === true || render.spacingSet === true
+  const columnCap = explicit ? MAX_PANEL_COLUMNS : MAX_GRID_COLUMNS
+  const gaps = resolveSpacing(config, preferredSpacing)
+  const baseGapX = clamp(gaps.x, 0, 40)
+  const baseGapY = clamp(gaps.y, 0, 40)
+
   const columns = clamp(
-    Math.floor((totalWidth - preferredSpacing) / (iconSize + preferredSpacing)),
+    Math.floor((totalWidth - baseGapX) / (iconSize + baseGapX)),
     1,
-    MAX_GRID_COLUMNS
+    columnCap
   )
-  // Distribute the leftover width as gaps so the row spans the widget evenly.
-  const actualSpacing = Math.max(
+  const rowCount = Math.max(
+    1,
+    Math.floor((totalHeight - 32 + baseGapY) / (iconSize + baseGapY))
+  )
+
+  // Spread the leftover width across the gaps so the row spans the widget edge
+  // to edge, while never shrinking below the user's spacing. This keeps the
+  // grid filled instead of centred with empty side margins.
+  const fitGapX = Math.max(
     0,
     (totalWidth - columns * iconSize) / (columns + 1)
   )
-
-  const rowCount = Math.max(
-    1,
-    Math.floor(
-      (totalHeight - 32 + preferredSpacing) / (iconSize + preferredSpacing)
-    )
+  const gapX = Math.max(baseGapX, fitGapX)
+  const fitGapY = Math.max(
+    0,
+    (totalHeight - 32 - rowCount * iconSize) / (rowCount + 1)
   )
+  const gapY = Math.max(baseGapY, fitGapY)
+
   const maxItems = columns * rowCount
   const displayApps = apps.slice(0, maxItems)
 
@@ -712,18 +736,18 @@ function AutoGridLayout({
   return (
     <VStack
       padding={{
-        leading: actualSpacing,
-        trailing: actualSpacing,
+        leading: gapX,
+        trailing: gapX,
         top: 16,
         bottom: 16
       }}
-      spacing={actualSpacing}
-      alignment="leading"
+      spacing={gapY}
+      alignment="center"
       frame={{ width, height }}
     >
       <Spacer />
       {rows.map((row, rowIndex) => (
-        <HStack key={rowIndex} spacing={actualSpacing}>
+        <HStack key={rowIndex} spacing={gapX} frame={{ maxWidth: 'infinity' }}>
           {row.map(item => (
             <AppIcon key={item.id} item={item} config={config} size={iconSize} />
           ))}
@@ -787,13 +811,30 @@ function PaneledLayout({
     const style = panel.style ?? {}
     const folderStyle = panel.folder.style ?? {}
     const explicitIconSize = style.iconSize ?? folderStyle.iconSize
-    const explicitSpacing = style.spacing ?? folderStyle.spacing
+    const explicitSpacing =
+      style.spacingX ??
+      style.spacingY ??
+      style.spacing ??
+      folderStyle.spacingX ??
+      folderStyle.spacingY ??
+      folderStyle.spacing
+    const spacingFallback = compact
+      ? Math.min(config.spacing, 8)
+      : Math.min(config.spacing, 12)
     return {
       ...config,
       iconSize: explicitIconSize ?? clamp(Math.round(base * 0.3), 18, 40),
-      spacing:
+      spacing: explicitSpacing ?? spacingFallback,
+      spacingX:
+        style.spacingX ??
+        folderStyle.spacingX ??
         explicitSpacing ??
-        (compact ? Math.min(config.spacing, 8) : Math.min(config.spacing, 12)),
+        spacingFallback,
+      spacingY:
+        style.spacingY ??
+        folderStyle.spacingY ??
+        explicitSpacing ??
+        spacingFallback,
       iconSizeSet: explicitIconSize !== undefined,
       spacingSet: explicitSpacing !== undefined,
       shape: style.shape ?? folderStyle.shape ?? config.shape,
@@ -959,15 +1000,20 @@ export function LauncherWidget({
       ...config,
       iconSize: profile.iconSize ?? config.iconSize,
       spacing: profile.spacing ?? config.spacing,
+      spacingX: profile.spacingX ?? config.spacingX,
+      spacingY: profile.spacingY ?? config.spacingY,
       shape: profile.shape ?? config.shape,
       cornerRadius: profile.cornerRadius ?? config.cornerRadius,
       widgetAccentedRenderingMode:
         profile.widgetAccentedRenderingMode ??
         config.widgetAccentedRenderingMode,
-      // An icon size the profile asks for is a real choice, so the layouts must
-      // honour it instead of fitting the cell.
+      // An icon size or gap the profile asks for is a real choice, so the
+      // layouts must honour it instead of fitting the cell.
       iconSizeSet: profile.iconSize !== undefined,
-      spacingSet: profile.spacing !== undefined
+      spacingSet:
+        profile.spacing !== undefined ||
+        profile.spacingX !== undefined ||
+        profile.spacingY !== undefined
     } as Config
   }
 
@@ -1002,10 +1048,18 @@ export function LauncherWidget({
       ? panelConfigsForFolders(parameter.folders, config.widgetPanels, folders)
       : config.widgetPanels
   const panelCount = panelCountForFamily(Widget.family)
+  // Only a layout the widget itself pins may block division. A profile that
+  // leaves the layout on Follow Global inherits the global default, but its
+  // own folder list is still an explicit request to divide — so an inherited
+  // fixed global layout must not silently swallow the regions. Without a
+  // profile the global default keeps its whole-widget meaning.
+  const divisionLayout: WidgetLayout | undefined = profile
+    ? parameter.layout
+    : requestedLayout
   if (
     shouldDivideWidget({
       family: Widget.family,
-      layout: requestedLayout,
+      layout: divisionLayout,
       folder: parameter.folder,
       panels: panelConfigs
     })
@@ -1044,23 +1098,60 @@ export function LauncherWidget({
       const style = folder.style
       folderLayout = style.layout
       folderCover = style.cover
+      // The profile's own appearance is the most specific choice a user makes
+      // for a single-folder widget, so it wins over the folder's shared style.
+      // The folder only fills in whatever the profile leaves unset, and the
+      // global settings are the last fallback.
+      const explicitIconSize = profile?.iconSize ?? style.iconSize
+      const explicitSpacing =
+        profile?.spacingX ??
+        profile?.spacingY ??
+        profile?.spacing ??
+        style.spacingX ??
+        style.spacingY ??
+        style.spacing
+      const spacingX =
+        profile?.spacingX ??
+        style.spacingX ??
+        profile?.spacing ??
+        style.spacing ??
+        config.spacingX ??
+        config.spacing
+      const spacingY =
+        profile?.spacingY ??
+        style.spacingY ??
+        profile?.spacing ??
+        style.spacing ??
+        config.spacingY ??
+        config.spacing
       config = {
         ...config,
-        iconSize: style.iconSize ?? config.iconSize,
-        shape: style.shape ?? config.shape,
-        cornerRadius: style.cornerRadius ?? config.cornerRadius,
-        spacing: style.spacing ?? config.spacing,
+        iconSize: explicitIconSize ?? config.iconSize,
+        shape: profile?.shape ?? style.shape ?? config.shape,
+        cornerRadius:
+          profile?.cornerRadius ?? style.cornerRadius ?? config.cornerRadius,
+        spacing: explicitSpacing ?? config.spacing,
+        spacingX,
+        spacingY,
         widgetAccentedRenderingMode:
+          profile?.widgetAccentedRenderingMode ??
           style.widgetAccentedRenderingMode ??
-          config.widgetAccentedRenderingMode
-      }
+          config.widgetAccentedRenderingMode,
+        // A size the folder or profile asks for is a real choice, so the
+        // layouts must honour it instead of fitting the cell.
+        iconSizeSet: explicitIconSize !== undefined,
+        spacingSet: explicitSpacing !== undefined
+      } as Config
     }
   }
 
-  // The widget parameter wins over the folder's own layout, which in turn
-  // wins over the global default.
+  // A fixed layout pinned by the parameter or profile wins; `auto` is not a
+  // pinned arrangement, so a single folder's own layout can take over instead
+  // of being hidden behind the profile's default `auto`.
   const layout: WidgetLayout =
-    parameter.layout ?? folderLayout ?? config.widgetLayout ?? 'auto'
+    parameter.layout && parameter.layout !== 'auto'
+      ? parameter.layout
+      : folderLayout ?? parameter.layout ?? config.widgetLayout ?? 'auto'
   const slots = (parameter.slots ?? config.widgetSlots ?? []).slice(
     0,
     MAX_WIDGET_SLOTS
