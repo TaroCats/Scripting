@@ -11,7 +11,7 @@ import {
   VStack,
   type LiveActivityUIBuilder,
 } from "scripting"
-import { formatTime, progressRange } from "./shared"
+import { formatTime, progressRange } from "./shared/storage"
 
 /** JSON-serializable content state. Keep it flat: the extension cannot run app code. */
 export type FoliaActivityState = {

@@ -1,11 +1,6 @@
 import { AppIntentManager, AppIntentProtocol, Widget } from "scripting"
-import {
-  enqueuePendingCommand,
-  KEY_SESSION,
-  readPlayback,
-  writePlayback,
-  type TransportAction,
-} from "./shared"
+import { enqueuePendingCommand, KEY_SESSION, readPlayback, writePlayback } from "./shared/storage"
+import type { TransportAction } from "./shared/types"
 
 const TOGGLE_TIMEOUT_MS = 4000
 
