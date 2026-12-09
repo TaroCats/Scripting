@@ -74,10 +74,8 @@ function Root() {
           artistStyle="subheadline"
           inset={18}
           gap={6}
-          iconSize={22}
+          iconSize={20}
           stackVertically
-          cardWidth={329}
-          cardHeight={345}
         />
       ) : (
         // 329×155: cover on the left (118pt), text column on the right.
@@ -93,8 +91,6 @@ function Root() {
           gap={6}
           iconSize={19}
           stackVertically={false}
-          cardWidth={329}
-          cardHeight={155}
         />
       )}
     </ZStack>

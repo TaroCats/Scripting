@@ -181,10 +181,25 @@ export const BRIDGE_TRANSPORT = String.raw`
   // when they are registered directly; shadowing the method breaks that mapping.
 
   function clickControl(pattern) {
-    var nodes = document.querySelectorAll("button,[role='button'],a");
+    // Icon-only controls often hide the label on a child <title>/<span>, and players do use
+    // plain clickable divs. Match those too instead of only <button>/<a>.
+    var nodes = document.querySelectorAll("button,[role='button'],a,[onclick],div[tabindex],span[tabindex]");
     for (var i = 0; i < nodes.length; i++) {
       var el = nodes[i];
-      var label = (el.getAttribute("aria-label") || el.getAttribute("title") || el.textContent || "").trim();
+      var label = (
+        el.getAttribute("aria-label") ||
+        el.getAttribute("title") ||
+        el.getAttribute("alt") ||
+        el.innerText ||
+        el.textContent ||
+        ""
+      ).trim();
+      if (!label && el.querySelector) {
+        var child = el.querySelector("title,[aria-label],[title]");
+        if (child != null) {
+          label = (child.textContent || child.getAttribute("aria-label") || child.getAttribute("title") || "").trim();
+        }
+      }
       if (!label) continue;
       if (pattern.test(label)) {
         try {
@@ -242,7 +257,9 @@ export const BRIDGE_TRANSPORT = String.raw`
     var isNext = direction !== "prev";
     // Never synthesise a media key here — untrusted events reach WebKit's native
     // command path and can crash the app. DOM clicks stay inside the page.
-    return clickControl(isNext ? /下一|next|skip.*forward/i : /上一|prev|skip.*back/i) ? "click" : "none";
+    var nextPattern = /下一|下首|next|skip[\s_-]*forward|forward|快进/i;
+    var prevPattern = /上一|上首|prev|previous|skip[\s_-]*back|backward|快退/i;
+    return clickControl(isNext ? nextPattern : prevPattern) ? "click" : "none";
   };
 `;
 

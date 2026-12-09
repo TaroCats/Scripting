@@ -54,32 +54,45 @@ export function usePlayerEngine(settings: Settings) {
    */
   const executeTransport = async (action: TransportAction): Promise<string> => {
     if (closed.current) return "error"
-    try {
-      // Evaluating JS against a page whose process just died / reloaded is a crash source.
-      const state = await controller.getState().catch(() => null)
-      if (state == null || state.isDisposed) return "error"
-      const script =
-        action === "toggle"
-          ? `return (function () {
-              if (typeof window.__foliaToggle !== 'function') return 'none';
-              return window.__foliaToggle();
-            })()`
-          : `return (function () {
-              if (typeof window.__foliaSkip !== 'function') return 'none';
-              return window.__foliaSkip('${action}');
-            })()`
-
-      const result = await controller.evaluateJavaScript<string>(script)
-      if (action === "toggle") {
-        if (result === "none") setError("网页里还没有可播放的音频")
-      } else if (result === "none" || result === "error" || result === "handler-error") {
-        setError(action === "next" ? "网页没有提供下一曲" : "网页没有提供上一曲")
+    const attempt = async (): Promise<string> => {
+      try {
+        // A backgrounded page can make getState() return null. That is NOT a disposed
+        // controller — and it is exactly when a widget tap arrives, so still try the JS.
+        const state = await controller.getState().catch(() => null)
+        if (state != null && state.isDisposed) return "error"
+        const script =
+          action === "toggle"
+            ? `return (function () {
+                if (typeof window.__foliaToggle !== 'function') return 'none';
+                return window.__foliaToggle();
+              })()`
+            : `return (function () {
+                if (typeof window.__foliaSkip !== 'function') return 'none';
+                return window.__foliaSkip('${action}');
+              })()`
+        return await controller.evaluateJavaScript<string>(script)
+      } catch (error) {
+        console.log("Folia: transport failed", String(error))
+        return "error"
       }
-      return result
-    } catch (error) {
-      console.log("Folia: transport failed", String(error))
-      return "error"
     }
+
+    let result = await attempt()
+    // Widget taps often land while the page is foregrounding or Folia is switching views;
+    // the labelled control can appear a beat later. One short retry avoids a false error.
+    // Safe: a successful click returns "click" immediately, so a retry only happens when
+    // nothing was clicked yet — no risk of a double skip.
+    if (action !== "toggle" && (result === "none" || result === "error" || result === "handler-error")) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 450))
+      result = await attempt()
+    }
+
+    if (action === "toggle") {
+      if (result === "none") setError("网页里还没有可播放的音频")
+    } else if (result === "none" || result === "error" || result === "handler-error") {
+      setError(action === "next" ? "网页没有提供下一曲" : "网页没有提供上一曲")
+    }
+    return result
   }
 
   // Widget taps can arrive in bursts. Serialising them keeps one reloading page from
@@ -208,6 +221,10 @@ export function usePlayerEngine(settings: Settings) {
     const finish = (event: any) => {
       if (event != null && event.isMainFrame === false) return
       setLoading(false)
+      // The page DOM is ready now. Commands queued while the script was closed must wait
+      // for this moment — a fixed timer after loadURL could fire before Folia mounts its
+      // skip controls, which surfaced as a false "网页没有提供" on widget taps.
+      applyPendingCommands()
     }
     const fail = (event: any) => {
       if (event != null && event.isMainFrame === false) return
@@ -251,7 +268,6 @@ export function usePlayerEngine(settings: Settings) {
     }
 
     await open()
-    applyPendingCommands()
 
     // Watchdog: the system drops the audio resource on interruptions and route changes.
     meta.current.keepTimer = setInterval(() => {

@@ -38,6 +38,7 @@ export function PlayPauseButton(props: { state: PlaybackState; accent: CoverThem
       <Image
         systemName={props.state.playing ? "pause.fill" : "play.fill"}
         foregroundStyle={props.accent}
+        font={props.size}
         frame={{ width: props.size, height: props.size }}
       />
     </Button>
@@ -55,6 +56,7 @@ export function SkipButton(props: { direction: "next" | "prev"; accent: CoverThe
       <Image
         systemName={isNext ? "forward.fill" : "backward.fill"}
         foregroundStyle={props.accent}
+        font={props.size}
         frame={{ width: props.size, height: props.size }}
       />
     </Button>
@@ -68,13 +70,13 @@ export function SkipButton(props: { direction: "next" | "prev"; accent: CoverThe
  */
 export function TransportRow(props: { state: PlaybackState; accent: CoverTheme["accent"]; size: number }) {
   const s = props.state
-  const play = <PlayPauseButton state={s} accent={props.accent} size={props.size + 4} />
+  const play = <PlayPauseButton state={s} accent={props.accent} size={props.size + 16 } />
   const prev = s.canPrev === true ? <SkipButton direction="prev" accent={props.accent} size={props.size} /> : null
   const next = s.canNext === true ? <SkipButton direction="next" accent={props.accent} size={props.size} /> : null
 
   if (prev != null && next != null) {
     return (
-      <HStack spacing={0} frame={{ maxWidth: "infinity" }}>
+      <HStack spacing={0} padding={4} frame={{ maxWidth: "infinity" }}>
         {prev}
         <Spacer minLength={0} />
         {play}
@@ -118,7 +120,7 @@ export function TimeRow(props: { state: PlaybackState }) {
 export function coverBackground(props: { path: string | null; theme: CoverTheme }): any {
   if (props.path != null) {
     return {
-      content: <Image filePath={props.path} frame={{ maxWidth: 700, maxHeight: 700 }} scaleToFill clipped />,
+      content: <Image filePath={props.path} frame={{ maxWidth: 700, maxHeight: 700 }} scaleToFill resizable clipped />,
       alignment: "center" as const,
     }
   }
@@ -150,6 +152,9 @@ export function CoverTile(props: { path: string | null; theme: CoverTheme; size:
         frame={{ width: props.size, height: props.size }}
         clipShape={{ type: "rect", cornerRadius: radius }}
         shadow={{ color: "rgba(0,0,0,0.35)", radius: 8, y: 3 }}
+        resizable
+        scaleToFit
+        clipped
       />
     )
   }
@@ -176,8 +181,6 @@ export function GlassBackdrop(props: {
   blurPath: string | null
   theme: CoverTheme
   tintAlpha: number
-  cardWidth: number
-  cardHeight: number
 }) {
   // Prefer the blurred bitmap the app baked; fall back to the sharp cover, then to the
   // accent gradient. `blur()` is not used here — inside a widget it renders unreliably.
@@ -196,8 +199,8 @@ export function GlassBackdrop(props: {
                 content: (
                   <Image
                     filePath={backdrop}
-                    frame={{ width: props.cardWidth, height: props.cardHeight }}
                     scaleToFill
+                    resizable
                     clipped
                   />
                 ),

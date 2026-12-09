@@ -96,8 +96,6 @@ export function GlassCard(props: {
   gap: number
   iconSize: number
   stackVertically: boolean
-  cardWidth: number
-  cardHeight: number
 }) {
   const s = props.playback
   const range = progressRange(s)
@@ -136,8 +134,6 @@ export function GlassCard(props: {
         blurPath={props.blurPath}
         theme={props.theme}
         tintAlpha={0.34}
-        cardWidth={props.cardWidth}
-        cardHeight={props.cardHeight}
       />
       {props.stackVertically ? (
         <VStack
