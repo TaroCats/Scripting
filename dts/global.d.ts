@@ -4557,12 +4557,12 @@ declare global {
      */
     const isWebDAVAvailable: boolean
     /**
-     * iOS only. Returns the WebDAV Documents path; check `isWebDAVAvailable` first.
+     * Returns the WebDAV Documents path on iOS and Mac; check `isWebDAVAvailable` first.
      */
     const webDAVDocumentsDirectory: string
     /**
-     * Returns the Safari extension data root on iOS and Mac. On Mac, the Safari directory getters
-     * throw if Safari data is configured for WebDAV and use local storage if iCloud is unavailable.
+     * Returns the Safari extension data root on iOS and Mac. The Safari directory getters
+     * use local storage when the selected backend is unavailable.
      * This directory follows the Safari Browser Data storage location configured in Settings.
      */
     const safariBrowserDirectory: string
@@ -8859,6 +8859,69 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     }
   }
 
+  /** The native Motion & Fitness authorization state for the requested motion service. */
+  type MotionAuthorizationStatus = 'notDetermined' | 'denied' | 'restricted' | 'authorized'
+
+  type DeviceMotionReferenceFrame =
+    | 'xArbitraryZVertical'
+    | 'xArbitraryCorrectedZVertical'
+    | 'xMagneticNorthZVertical'
+
+  type DeviceMotionVector = { x: number; y: number; z: number }
+
+  type DeviceMotionSample = {
+    /** Time in seconds since device boot. */
+    timestamp: number
+    /** Orientation relative to the selected reference frame. Euler angles are in radians. */
+    attitude: {
+      quaternion: DeviceMotionVector & { w: number }
+      pitch: number
+      roll: number
+      yaw: number
+      referenceFrame: DeviceMotionReferenceFrame
+    }
+    /** Rotation rate in radians per second. */
+    rotationRate: DeviceMotionVector
+    /** Device acceleration excluding gravity, in g. */
+    userAcceleration: DeviceMotionVector
+    /** Gravity in g. */
+    gravity: DeviceMotionVector
+    /** Calibrated magnetic field in microteslas, when available. */
+    magneticField?: { field: DeviceMotionVector; accuracy: 'low' | 'medium' | 'high' }
+  }
+
+  /** Fused motion from the iPhone or iPad while a script runs in the foreground app. */
+  namespace DeviceMotion {
+    /** Hardware availability, supported reference frames, and Scripting's request limit in Hz. */
+    function getCapabilities(): {
+      available: boolean
+      maxRequestedHz: number
+      referenceFrames: DeviceMotionReferenceFrame[]
+    }
+    /** Native authorization. `null` on systems older than iOS or iPadOS 27.2. */
+    const authorizationStatus: MotionAuthorizationStatus | null
+    /**
+     * Request updates. Resolves with `true` after submitting the start request to Core Motion.
+     * The first sample arrives separately through `onUpdate`.
+     */
+    function startDeviceMotionUpdates(options: {
+      /** Requested seconds between updates, at least 0.01. Defaults to 1/60. */
+      interval?: number
+      /** Defaults to `xArbitraryZVertical`. Check availability for other reference frames. */
+      referenceFrame?: DeviceMotionReferenceFrame
+      onUpdate: (sample: DeviceMotionSample) => void
+      onError?: (error: Error & { code: string; nativeDomain?: string; nativeCode?: number }) => void
+    }): Promise<boolean>
+    /** Stops the calling script's device-motion subscription. */
+    function stopDeviceMotionUpdates(): void
+    /** Latest sample from this script's current subscription, or `null`. */
+    function latest(): DeviceMotionSample | null
+  }
+
+  type HeadphoneMotionStreamState =
+    | { streaming: true }
+    | { streaming: false; reason: 'waitingForData' | 'disconnected' | 'noData' | 'notAuthorized' }
+
   /**
    * Streams device motion data from headphones that support spatial audio with dynamic head tracking
    * (such as AirPods Pro, AirPods Max, and AirPods 3).
@@ -8881,20 +8944,23 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
      * Whether the current device supports headphone motion data and a compatible pair of headphones is reachable.
      */
     const isAvailable: boolean
-    /**
-     * Whether headphone motion updates are currently being delivered.
-     */
+    /** Whether Core Motion has activated headphone motion updates. */
     const isActive: boolean
+    const authorizationStatus: MotionAuthorizationStatus
+    /** Last observed connection state of the motion source. */
+    const connectionStatus: 'unknown' | 'connected' | 'disconnected'
+    /** Last sample from this script's current subscription, if one has arrived. */
+    const latest: HeadphoneDeviceMotion | null
+    /** Observed delivery rate and last sample's boot-relative timestamp in seconds. */
+    const stats: { hz: number | null; lastSampleAt: number | null }
 
     /**
      * Start streaming device motion updates from connected headphones.
      *
-     * Resolves with `true` once the stream has been started. Authorization is handled internally:
-     * the first call automatically triggers the system Motion & Fitness permission prompt, and
-     * the promise is rejected with a clear error if motion access has been denied or restricted.
+     * Resolves with `true` after submitting the start request to Core Motion. The first
+     * sample arrives separately. The system prompts for Motion & Fitness access when needed.
      *
-     * Only one active subscription is supported at a time â€” calling `startDeviceMotionUpdates` while
-     * another stream is active replaces the previous handler.
+     * A successful new start replaces the current subscription. Stopping cancels pending starts.
      */
     function startDeviceMotionUpdates(options: {
       /**
@@ -8904,7 +8970,9 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
       /**
        * Optional handler invoked when CoreMotion reports an error during streaming.
        */
-      onError?: (error: Error) => void
+      onError?: (error: Error & { code: string; nativeDomain?: string; nativeCode?: number }) => void
+      /** Reports sample arrival, interruption, or recovery. Runs only when the state changes. */
+      onStateChange?: (state: HeadphoneMotionStreamState) => void
     }): Promise<boolean>
 
     /**
@@ -13411,7 +13479,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   }
 
   /**
-   * Provides Apple WeatherKit data in the iPhone, iPad, and Mac apps.
+   * Provides Apple WeatherKit data in Scripting and its widgets on iPhone, iPad, and Mac.
    */
   namespace Weather {
     type Location = {

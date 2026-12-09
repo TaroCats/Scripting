@@ -11864,7 +11864,12 @@ declare const MacMenuBar: {
     /** JSON parameter as entered for this binding. An empty string indicates no parameter. */
     readonly parameter: string;
     /** Show the JSX in the invoking Mac host and wait until the presentation closes. */
-    present<T = any>(element: VirtualNode): Promise<T>;
+    present<T = any>(node: VirtualNode, options?: {
+        /** Requested popover content width in points. */
+        width?: number;
+        /** Requested popover content height in points. */
+        height?: number;
+    }): Promise<T>;
 };
 
 /**
@@ -12893,7 +12898,7 @@ declare namespace Script {
  *  - `systemMedium`: The medium system widget can appear on the Home Screen or in the Today View in iOS and iPadOS. In macOS, the medium system widget can appear on the desktop or in Notification Center.
  *  - `systemLarge`: The large system widget can appear on the Home Screen or in the Today View in iOS and iPadOS. In macOS, the large system widget can appear on the desktop or in Notification Center.
  *  - `systemExtraLarge`: The extra-large system widget can appear on the Home Screen or in the Today View in iPadOS. In macOS, the extra-large system widget can appear on the desktop or in Notification Center.
- *  - `systemExtraLargePortrait`: The portrait extra-large system widget on iOS 27+.
+ *  - `systemExtraLargePortrait`: The portrait extra-large system widget on iOS 27+ and macOS 27+.
  *  - `accessoryCircular`: The accessory circular widget can appear as a complication in watchOS, or on the Lock Screen in iOS and iPadOS.
  *  - `accessoryRectangular`: In watchOS, the accessory rectangular widget can appear as a widget in the Smart Stack or as a complication on a watch face. In iOS and iPadOS, it can appear on the Lock Screen.
  *  - `accessoryInline`: A flat widget that contains a single row of text and an optional image. The accessory inline widget can appear as a complication in watchOS, or on the Lock Screen in iOS and iPadOS. On some watch faces, the system renders the complication along a curve.
@@ -13052,7 +13057,7 @@ declare namespace Widget {
      */
     function reloadTestWidgets(): void;
     /**
-     * Opens the app with the specified bundle ID.
+     * Opens the app with the specified bundle ID on iPhone and iPad.
      * @param bundleId The bundle ID of the app to open.
      */
     function openApp(bundleId: string): void;
