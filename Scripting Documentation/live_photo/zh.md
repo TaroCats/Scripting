@@ -1,5 +1,7 @@
 把手上已有的普通视频——录屏、相册里导出的片段、下载来的短片——变成系统照片库里真正的实况照片。
 
+macOS 14 及以上版本的 `createFromVideo()` 支持相同的格式和选项。源文件和显式输出路径必须位于脚本已有权访问的位置，外部文件夹须已获得用户的文件授权。创建资源对只写入本地文件；另行调用 `Photos.saveLivePhoto()` 保存时才需要照片库访问权限。
+
 ```ts
 const pair = await LivePhoto.createFromVideo({ videoPath })
 
@@ -10,6 +12,10 @@ await Photos.saveLivePhoto({
 ```
 
 整个流程就这些。下面的内容只在你想控制结果时才需要。
+
+## 预览本地资源对
+
+在 iPhone、iPad 和 Mac 上，可以把配对的图片和视频路径传给 `LivePhoto.from()`。`placeholderImage` 可以传入占位图或 `null`。指定目标尺寸时，`contentMode: "aspectFit"` 保留完整画面，`"aspectFill"` 填满目标区域。PhotoKit 可能多次调用 `onResult`。加载失败时从 `info.error` 读取原因，取消状态见 `info.cancelled`。Promise 返回一个函数，调用它即可取消请求。
 
 ## 为什么随便一张图配一段视频不行
 

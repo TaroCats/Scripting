@@ -85,7 +85,7 @@ Browser creation options include inline video, media gesture requirements, JavaS
 #### Presentation
 
 - **`present(options?: { fullscreen?: boolean, navigationTitle?: string }): Promise<void>`**
-    - Presents the WebView modally.
+    - Presents the WebView modally. On Mac, open a script window first. The WebView appears as a sheet. Setting `fullscreen: true` rejects the promise.
 
 - **`dismiss(): void`**
     - Dismisses the WebView if it is currently presented.
@@ -125,7 +125,7 @@ controller.loadURL("https://example.com")
 ```typescript
 const controller = new WebViewController()
 controller.loadURL("https://example.com")
-controller.present({ fullscreen: true, navigationTitle: "Example" }).then(() => {
+controller.present({ navigationTitle: "Example" }).then(() => {
   console.log("dismissed")
 })
 await controller.waitForLoad()
@@ -185,7 +185,7 @@ controller.addScriptMessageHandler("sayHi", (message: string) => {
 await controller.loadURL("https://example.com")
 
 // Present the WebView
-controller.present({ fullscreen: true, navigationTitle: "Example Website" }).then(() => {
+controller.present({ navigationTitle: "Example Website" }).then(() => {
     console.log("WebView dismissed")
 })
 

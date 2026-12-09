@@ -1,5 +1,9 @@
 The `HttpServer` class provides a lightweight local HTTP server that can handle HTTP requests, serve static files, and manage WebSocket connections. It is commonly used for local debugging, communication between devices, and serving simple web APIs inside scripts.
 
+On macOS, run the server from a script in the main app. The listener stops when the script exits. To accept connections only from this Mac, set `listenAddressIPv4` to `"127.0.0.1"` and call `start({ port: 8080, forceIPv4: true })`.
+
+On Mac, file routes, `FileEntity` and a TLS identity loaded from a path use the script’s file-system permission. When file-system approval is required, request it before calling these synchronous methods. Directory routes serve files within the registered directory.
+
 ---
 
 ## Overview
@@ -54,7 +58,7 @@ Only used when `forceIPv4` is set to `true`.
 ### `listenAddressIPv6: string | null`
 
 The IPv6 address to listen on.
-Only used when `forceIPv6` is set to `true`.
+Used when `forceIPv4` is `false` (the default).
 
 ---
 

@@ -1,5 +1,7 @@
 The `WebSocket` class provides an interface for creating and managing WebSocket connections, allowing for real-time communication with a server. You can send and receive both text and binary data, including byte buffers, over the WebSocket connection.
 
+Mac widget scripts can use `WebSocket` to open outgoing connections.
+
 ---
 
 ## Overview

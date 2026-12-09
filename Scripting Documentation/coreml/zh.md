@@ -1,6 +1,8 @@
 全局 `CoreML` API 可运行本地 Core ML 模型、管理原生数组与状态、更新支持端上更新的模型，并读取模型结构与计算计划。无需从 `scripting` 导入。
 
-请在主脚本执行器调用。加载、编译、推理和张量物化返回 Promise，模型运算在后台执行。此桥接从 iOS 17 起提供 Core ML 能力。函数描述查询、多函数、状态和 Tensor 计算需要 iOS 18；结构与计算计划查询需要 iOS 17.4。请结合 `CoreML.getCapabilities()` 和具体模型约束判断可用性。
+Mac 小组件脚本也可以调用 `CoreML` 与 `PixelBuffer`，适用相同的系统版本要求。
+
+请在主脚本执行器调用。加载、编译、推理和张量物化返回 Promise，模型运算在后台执行。此桥接从 iOS 17 和 macOS 14 起提供 Core ML 能力。函数描述查询、多函数、状态和 Tensor 计算需要 iOS 18 或 macOS 15；结构与计算计划查询需要 iOS 17.4 或 macOS 14.4。请结合 `CoreML.getCapabilities()` 和具体模型约束判断可用性。
 
 ## 文档
 

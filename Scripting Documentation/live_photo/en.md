@@ -1,5 +1,7 @@
 Turn an ordinary video you already have — a screen recording, a clip from the Photos app, something you downloaded — into a real Live Photo in the system photo library.
 
+On macOS 14 and later, `createFromVideo()` uses the same formats and options. The source and explicit output paths must already be accessible to the script; external folders need the user’s existing file authorization. Creating the pair only writes local files. Saving it with `Photos.saveLivePhoto()` separately requires photo library access.
+
 ```ts
 const pair = await LivePhoto.createFromVideo({ videoPath })
 
@@ -10,6 +12,10 @@ await Photos.saveLivePhoto({
 ```
 
 That's the whole flow. Everything below is detail you only need when you want to control the result.
+
+## Preview a local pair
+
+On iPhone, iPad, and Mac, pass the matching image and movie paths to `LivePhoto.from()`. Set `placeholderImage` to an image or `null`. With a target size, `contentMode: "aspectFit"` keeps the whole image visible and `"aspectFill"` fills the target. PhotoKit may call `onResult` several times. Check `info.error` for its error message and `info.cancelled` if the request was cancelled. The promise resolves to a function you can call to cancel the request.
 
 ## Why you can't just pair any photo with any video
 

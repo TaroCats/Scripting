@@ -1,5 +1,7 @@
 The `CustomKeyboard` namespace provides a comprehensive API for building fully custom keyboard UIs in the Scripting app. It allows you to create JSX-based keyboards, insert or modify text, query input state, respond to user interaction, and control keyboard layout or navigation.
 
+`CustomKeyboard` and the `keyboard.tsx` entry point require the iOS keyboard extension. They are unavailable in the native Mac app.
+
 ---
 
 ## Script lifetime

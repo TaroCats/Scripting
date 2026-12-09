@@ -1,5 +1,7 @@
 `Spotlight` 允许脚本把自己的资源加入系统 Spotlight 索引。用户点击其中一条搜索结果后，Scripting 会运行同一脚本项目里的 `spotlight.tsx` 文件。
 
+适用于 iPhone、iPad 和 Mac。在 Mac 上，内容和缩略图使用本地文件 URL 时，脚本须有权访问对应文件。
+
 ## 添加索引
 
 ```ts
@@ -207,3 +209,5 @@ await Spotlight.deleteAll()
 ```
 
 用户也可以在 Tools > Spotlight 中管理已索引条目，包括删除脚本或 `spotlight.tsx` 文件已经不存在的记录。
+
+在 Mac 上，打开「工具 → 自动化 → 聚焦搜索」。加载当前脚本库时，Scripting 也会更新系统聚焦搜索中的脚本运行和编辑条目。

@@ -2,7 +2,7 @@
 
 使用 [RealityKit 离屏后处理](scripting://doc?title=RealityKit%20Offscreen%20Post-Processing)在读取画面前应用 Metal 颜色处理。
 
-用 `RealityKit.OffscreenRenderer` 将场景渲染为像素，用于预览、导出图像或逐帧推进动画。在支持的脚本环境中需要 iOS 18 或更高版本。创建前先检查 `RealityKit.getCapabilities().offscreenRendering`。
+用 `RealityKit.OffscreenRenderer` 将场景渲染为像素，用于预览、导出图像或逐帧推进动画。在支持的脚本环境中需要 iOS 18 或 macOS 15 及以上版本。创建前先检查 `RealityKit.getCapabilities().offscreenRendering`。
 
 ## 渲染图像
 

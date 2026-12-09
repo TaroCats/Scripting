@@ -1,5 +1,7 @@
 The `VideoPlayer` view integrates a powerful `AVPlayer` backend with a simple, customizable front-end UI for playing video and audio content. With this setup, you can easily load media, control playback, handle events, and even add custom overlays.
 
+The macOS main app supports `VideoPlayer` with the same `AVPlayer` playback and overlay APIs. Use a local file path or an HTTP(S) URL. `SharedAudioSession` remains available on iOS and iPadOS.
+
 ## Overview
 
 `VideoPlayer` requires an `AVPlayer` instance, which you configure to load your media, control its playback (play, pause, stop), and respond to events like when the video is ready or ends. The `overlay` prop allows you to place interactive UI elements over the video content, below any system playback controls.

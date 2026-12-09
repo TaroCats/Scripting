@@ -10,11 +10,13 @@ function Example() {
     player.onTimeControlStatusChanged = (status) => {
       setStatus(status)
     }
-    SharedAudioSession.setActive(true)
-    SharedAudioSession.setCategory(
-      'playback',
-      ['mixWithOthers']
-    )
+    if (!Device.isMac) {
+      SharedAudioSession.setActive(true)
+      SharedAudioSession.setCategory(
+        'playback',
+        ['mixWithOthers']
+      )
+    }
     return player
   }, [])
 

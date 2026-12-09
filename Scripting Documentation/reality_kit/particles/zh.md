@@ -1,4 +1,4 @@
-在 iOS 18 或更高版本上，可以为 RealityKit 场景中的实体添加原生粒子。使用前先检查 `RealityKit.getCapabilities().particles`，然后用 `RealityView` 挂载场景。[RealityKit 渲染与交互](scripting://doc?title=RealityKit%20Rendering%20and%20Interaction)
+在 iOS 18 或 macOS 15 及以上版本上，可以为 RealityKit 场景中的实体添加原生粒子。使用前先检查 `RealityKit.getCapabilities().particles`，然后用 `RealityView` 挂载场景。[RealityKit 渲染与交互](scripting://doc?title=RealityKit%20Rendering%20and%20Interaction)
 
 ## 创建或更新发射器
 

@@ -1,11 +1,15 @@
 The `NaturalLanguage` module gives scripts on-device, low-latency access to text analysis:
 
+The Mac widget script runtime also provides `NaturalLanguage`.
+
 - **Language identification** — detect the dominant language or rank candidates.
 - **Tokenization** — split text into words, sentences, paragraphs, or whole documents.
 - **Tagging** — part-of-speech, lemma, language/script, named-entity, sentiment.
 - **Word & sentence embeddings** — built-in vectors for similarity, neighbors, distance.
 - **Gazetteers** — user-supplied lexicons that override the system model for custom vocabularies.
 - **Contextual embeddings** — transformer-style sequence embeddings.
+
+The native Mac app uses the same Natural Language framework.
 
 All of these run entirely on the device. No network, no permission prompts.
 
@@ -38,6 +42,16 @@ if (emb) {
 ```
 
 ---
+
+## Detect contact details, links, and dates
+
+`TextChecking.detect(text, types?)` scans natural-language text on the device. Available types are `address`, `phoneNumber`, `date`, `link`, and `transitInformation`. Omit `types` to check all five. Each match includes its type, original text, and a UTF-16 range. Matches depend on the system’s language support and can be passed to an OCR candidate’s `boundingBoxForRange`.
+
+```ts
+const text = "Receipt 📷 https://example.com/receipt"
+const matches = TextChecking.detect(text, ["link", "phoneNumber"])
+for (const { type, text, range } of matches) console.log(type, text, range)
+```
 
 ## Submodules
 

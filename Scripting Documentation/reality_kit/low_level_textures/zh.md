@@ -1,6 +1,6 @@
 # 低层纹理
 
-使用 `RealityKit.LowLevelTexture` 从原始纹素创建纹理、更新区域并读取字节。绑定其 `texture` 属性的材质会显示更新成功后的内容。调用前检查 `RealityKit.getCapabilities().lowLevelTextures`。此 API 适用于 iOS 18 或更高版本。
+使用 `RealityKit.LowLevelTexture` 从原始纹素创建纹理、更新区域并读取字节。绑定其 `texture` 属性的材质会显示更新成功后的内容。调用前检查 `RealityKit.getCapabilities().lowLevelTextures`。此 API 适用于 iOS 18 或 macOS 15 及以上版本。
 
 ## 创建和绑定纹理
 

@@ -1,4 +1,4 @@
-在 iOS 17 及以上可用 `Vision.createTrackingSession()` 在连续 UIImage 或[实时相机帧](scripting://doc?title=Live%20Camera%20Frames)中跟踪物体和矩形。
+在 iOS 17、macOS 14 及更新系统可用 `Vision.createTrackingSession()` 在连续 UIImage 或[实时相机帧](scripting://doc?title=Live%20Camera%20Frames)中跟踪物体和矩形。
 
 - `addObject(boundingBox, options?)` 用归一化框开始跟踪。`addRectangle(corners, options?)` 用从左上开始的顺时针四角开始跟踪。初始坐标以左下角为原点。
 - `process(source, { finishTracks?, signal? })` 处理一帧。相机帧还可指定 EXIF `orientation`。等待当前结果再送下一帧。

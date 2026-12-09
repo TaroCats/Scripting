@@ -2,6 +2,20 @@ The `Device` namespace provides access to information about the current device a
 
 This API is commonly used to adapt UI layouts, behavior, and feature availability based on the device’s runtime context.
 
+## Availability on macOS
+
+`Device.isMac` is `true` in the native Mac app and `false` in iPhone and iPad apps. Use `Device.isiOSAppOnMac` to detect the iPad compatibility app running on a Mac.
+
+On Mac, widget scripts can use the global `Device`, including `Device.systemLocale`. The compatibility import `import { Device } from "scripting"` exposes the same object. Widget scripts have no script window, so `safeAreaInsets` and `sceneBounds` return `null`.
+
+Use `Device.screen.width` and `Device.screen.height` for the full display size in points. To position a Mac script panel relative to the area available around the menu bar and Dock, use `await Navigation.getPanelAvailableSize()` from the `scripting` module.
+
+In the native Mac app, `hardwareModel` is the Mac’s hardware identifier. `screen`, `nativeScreen`, and `maximumFramesPerSecond` describe the script window’s display, falling back to the app’s main display. `safeAreaInsets` and `sceneBounds` require the script to have a window. `availableMemory` reports `0` because macOS does not provide the process memory budget queried by this API. `physicalMemory` and `processMemoryUsage` are available.
+
+`networkInterfaces()` is available on both platforms. Network interfaces are grouped by their system interface names, which can differ across devices. `batteryLevel` and `batteryState` read the internal Mac battery. Without an internal battery, they return `-1` and `"unknown"`. A battery that is plugged in and paused may also report `"unknown"`.
+
+Brightness, screen capture, proximity APIs, orientation controls and listeners, `getNetworkState`, and network change listeners are currently iOS-only. On Mac, `orientation` is `"unknown"`, `statusBar` and `interfaceOrientation` are `null`, and `occlusionRegions` is empty.
+
 ---
 
 ## Hardware and window geometry
@@ -558,7 +572,7 @@ The script code of the current locale, such as `"Hans"` for Simplified Chinese.
 const isWakeLockEnabled: Promise<boolean>
 ```
 
-Retrieves whether the wake lock is currently enabled, preventing the device from automatically sleeping.
+Returns whether the current script holds a display wake lock.
 
 ---
 
@@ -573,11 +587,15 @@ Enables or disables the wake lock.
 Notes:
 
 * Available only in the **Scripting app**
-* When enabled, the device will remain awake and not auto-lock
+* On iPhone and iPad the lock disables automatic screen locking.
+* On Mac, enabling the lock prevents idle display sleep. The user can still lock the Mac or put it to sleep manually.
+* Call `Device.setWakeLockEnabled(false)` when the display may sleep again. If another script still holds a lock, the display stays awake.
 
 ---
 
 ## Battery Listeners
+
+On Mac these listeners track the internal battery. Read `Device.batteryState` or `Device.batteryLevel` for the initial value. The callback runs when that value changes. Pass the same callback to remove it, or omit the argument to remove all listeners of that kind in the script. Mac queues registrations and removals on the main thread, including calls from `Thread.runInBackground`. Ending the script removes both kinds of listeners.
 
 ### addBatteryStateListener
 

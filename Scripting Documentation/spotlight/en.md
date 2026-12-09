@@ -1,5 +1,7 @@
 `Spotlight` lets scripts add their own resources to the system Spotlight index. When the user taps one of those results, Scripting runs the same script's `spotlight.tsx` file.
 
+Available in the iPhone, iPad, and Mac apps. On Mac, local file URLs for content and thumbnails must be accessible to the script.
+
 ## Index Items
 
 ```ts
@@ -207,3 +209,5 @@ await Spotlight.deleteAll()
 ```
 
 Users can also manage indexed items from Tools > Spotlight, including deleting entries whose script or `spotlight.tsx` file no longer exists.
+
+On Mac, open **Tools → Automation → Spotlight**. Scripting also updates the Run and Edit results for scripts in the selected library when the library loads.

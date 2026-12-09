@@ -1,6 +1,6 @@
 # Low-level textures
 
-Use `RealityKit.LowLevelTexture` to create a texture from raw texels, update a region and read its bytes back. A material bound to its `texture` property sees successful updates. Check `RealityKit.getCapabilities().lowLevelTextures` before use. This API is available on iOS 18 or later.
+Use `RealityKit.LowLevelTexture` to create a texture from raw texels, update a region and read its bytes back. A material bound to its `texture` property sees successful updates. Check `RealityKit.getCapabilities().lowLevelTextures` before use. This API is available on iOS 18 or macOS 15 or later.
 
 ## Create and bind a texture
 

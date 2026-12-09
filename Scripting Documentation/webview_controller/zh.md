@@ -1,5 +1,9 @@
 `WebViewController` 是一个用于显示和交互网页内容的控制器。它允许你在脚本中加载 HTML、展示 Web 页面、执行 JavaScript 脚本，并与页面中的 JavaScript 进行消息通信。你可以将它作为浏览器使用，也可以嵌入应用功能页面。
 
+Mac 小组件、分享脚本和通知内容脚本支持无窗口载入网页和执行 JavaScript。`present()` 需要主 App 中的脚本窗口。
+
+在 macOS 上，同一个控制器支持后台载入、执行网页 JavaScript、用 `WebView` 组件嵌入，以及在脚本窗口或启动脚本的脚本库窗口中以面板呈现。`fullscreen` 会返回错误。传入选项或设置前可以用 `getCapabilities()` 检查支持项。Mac 的 `getSettings()` 省略 iOS 专属设置，传入不支持的选项会返回 `invalidArgument`。Mac 主 App 中的脚本 WebView 支持请求麦克风和摄像头。小组件、远程渲染和 Mac App 扩展不提供媒体采集。
+
 ---
 
 ## 类：`WebViewController`
@@ -55,6 +59,14 @@ new WebViewController(options?: WebViewControllerOptions)
 | `settings` | `Partial<WebViewSettings>` | 指定下列运行设置的初始值。 |
 
 未知的新配置项、非法枚举值及非布尔标记会抛出 `code: "invalidArgument"` 的错误。已有 `ephemeral` 行为保持兼容。
+
+### 媒体采集权限
+
+构造时用 `mediaCapture` 分别设置 `microphone` 和 `camera` 的权限策略。主 App 默认使用 `"prompt"`，由 WebKit 处理网站授权。`"deny"` 拒绝对应设备的采集。音视频联合请求中任一设备被拒绝时，整个请求会被拒绝。有设备配置为 `"prompt"` 的联合请求交给 WebKit 提示。
+
+脚本显式加载的 HTTPS 来源在主框架提交后，`"grant"` 才会跳过网站提示。用户须已授予所请求设备的系统权限，使用麦克风还须明确授予脚本 `audioEngine` 权限。自定义键盘仅在开启「完全访问」时接收显式麦克风 `"grant"`，实际采集仍取决于 iOS 支持与授权。WebKit 可能在后续请求中复用网站授权。请由用户主动开始录制，并让 VoiceOver 用户能读到录制状态、操作停止控件。
+
+`(await controller.getCapabilities()).mediaCapture` 列出当前宿主接入权限策略的设备。实际录制还需要系统授权，并有可用的采集设备。
 
 ### 运行设置
 
@@ -310,7 +322,7 @@ await webView.loadHTML(`
 
 * **选项**：
 
-  * `fullscreen`：是否以全屏模式展示。
+  * `fullscreen`：iPhone 和 iPad 上设为 `true` 可全屏展示。Mac 上省略此项或传入 `false` 可打开弹层。
   * `navigationTitle`：导航栏标题（可选）。
 * **返回**：`Promise<void>`
 

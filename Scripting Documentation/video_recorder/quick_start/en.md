@@ -1,6 +1,9 @@
 `VideoRecorder` is a high-level video capture and recording module provided by Scripting.
 It encapsulates complex AVFoundation details such as `AVCaptureSession` management, audio/video synchronization, orientation handling, encoding, and pause/resume timelines, and exposes a **state-driven**, script-friendly API.
 
+
+Mac main App scripts use the same capture and preview APIs. The default camera is selected from the desktop devices. When no preferred type is set and the requested position has no match, the system's default camera is used. Zoom factors are `1` on Mac and the zoom methods leave the camera unchanged. Audio uses the session's desktop input device. `autoConfigAppAudioSession` applies to iOS and iPadOS. Exposure rectangles require macOS 26 or later and device support.
+
 Typical use cases include:
 
 * Video recording with pause and resume

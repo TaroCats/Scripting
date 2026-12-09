@@ -1,7 +1,11 @@
 `MapDirections` 基于 MapKit 规划两点之间的路线。两个入口:
 
+Mac 小组件的脚本运行时也提供 `MapDirections`。
+
 - `MapDirections.calculate(options)` — 完整路线,带 turn-by-turn 步骤和可直接渲染的折线坐标。
 - `MapDirections.calculateETA(options)` — 仅返回耗时 / 距离 / 到达窗口。不需要几何时更便宜更快。
+
+原生 Mac App 复用相同的 MapKit 请求。
 
 两个 API 走 Apple 路线服务,**不需要任何 iOS 系统权限**;返回纯数据,没有需要 dispose 的不透明句柄。
 

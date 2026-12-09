@@ -2,6 +2,8 @@
 
 Added in Scripting 3.2.2. Use `AirPlay`, `AVRouteDetector`, `SharedAudioSession` and `AVPlayer` as globals; import the JSX `AirPlayRoutePicker` from `"scripting"`.
 
+On macOS, `AirPlay.presentRoutePicker()` opens a sheet in the running script's window or the script library window that started it. `AirPlayRoutePicker` embeds the same system control in script UI, and `AVRouteDetector` observes additional playback routes. The system orders destinations on Mac. `SharedAudioSession` is available on iPhone and iPad only.
+
 The selection panel, route detector and new session operations require the main App script context. Selection and playback preparation require a foreground, visible script. Widgets, App extensions, remote renderers and background JS threads do not provide these UI capabilities. Existing audio-session methods retain their behavior.
 
 Access denial rejects Promise operations or throws for synchronous controls with `name: "NotAllowedError"` and `code: "ERR_PRO_REQUIRED"`. Closing a panel, disabling detection and disposing resources remain available for cleanup.
@@ -16,7 +18,7 @@ async function main() {
 main().catch(console.error)
 ```
 
-This opens a panel containing Apple's AirPlay button. **Tap the button to open the system destination menu.** The Promise resolves when the panel closes, including cancellation. It does not report the selected device, a successful connection, or successful playback. Unsupported environments, a missing foreground host and another open panel reject with an Error. Invalid options reject with TypeError. `prioritizesVideoDevices` defaults to false. Opening the panel does not configure or activate audio, or start playback.
+This opens a panel containing Apple's AirPlay button. **Tap the button to open the system destination menu.** The Promise resolves when the panel closes, including cancellation. It does not report the selected device, a successful connection, or successful playback. Unsupported environments, a missing foreground host and another open panel reject with an Error. Invalid options reject with TypeError. On iPhone and iPad, `prioritizesVideoDevices` defaults to false. Opening the panel does not configure or activate audio, or start playback.
 
 For an output button directly in a script page, see [AirPlayRoutePicker](../views/airplay_route_picker/en.md).
 
@@ -64,10 +66,10 @@ Reuse `await SharedAudioSession.currentRoute` and `addRouteChangeListener` / `re
 
 | Member | Meaning |
 | --- | --- |
-| `allowsExternalPlayback: boolean` | Allows external video playback; defaults to true. Setting false does not disconnect session audio from AirPlay. |
+| `allowsExternalPlayback: boolean` | Allows external video playback. Defaults to false on Mac and true on iPhone and iPad. Setting false does not disconnect session audio from AirPlay. |
 | `readonly isExternalPlaybackActive: boolean` | Whether this player is in external video playback mode. It is not an audio-route or wireless-only status. |
-| `usesExternalPlaybackWhileExternalScreenIsActive: boolean` | Automatically switches to external video playback while an external screen is active. Defaults to false; requires allowsExternalPlayback. |
-| `externalPlaybackVideoGravity` | `"resize"`, `"resizeAspect"` (default), or `"resizeAspectFill"`. Applies to external video. |
+| `usesExternalPlaybackWhileExternalScreenIsActive: boolean` | iPhone and iPad only. Automatically switches to external video playback while an external screen is active. Defaults to false; requires allowsExternalPlayback. |
+| `externalPlaybackVideoGravity` | iPhone and iPad only. `"resize"`, `"resizeAspect"` (default), or `"resizeAspectFill"`. Applies to external video. |
 | `onExternalPlaybackActiveChanged` | A `(active: boolean) => void` callback, or null. Changes only, with no initial callback. |
 
 Set the writable properties before `setSource` if desired; they persist across source replacements. Register the callback and then read the current property for the initial state. `dispose()` clears observers and callbacks, releases playback resources. Call `setSource` before playing again, and reinstall callbacks as needed. External-playback controls run in the main App script context. Boolean controls require actual booleans; unknown gravity values and invalid callbacks throw TypeError.

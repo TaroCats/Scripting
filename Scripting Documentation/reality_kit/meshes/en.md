@@ -1,6 +1,6 @@
-`Mesh.primitive` creates boxes, spheres, planes, text, and on iOS 18 or later, cones and cylinders. `Mesh.generate` accepts packed Float32 position, normal, tangent and UV streams, plus triangles, polygons, or triangles and quads. Use `mesh.info.materialSlotCount` when assigning materials.
+`Mesh.primitive` creates boxes, spheres, planes, text, and on iOS 18 or macOS 15 or later, cones and cylinders. `Mesh.generate` accepts packed Float32 position, normal, tangent and UV streams, plus triangles, polygons, or triangles and quads. Use `mesh.info.materialSlotCount` when assigning materials.
 
-On iOS 18 or later, `Mesh.dynamic` creates reusable buffers with fixed capacities. Packed attributes use tightly packed Float32 elements. The advanced layout accepts byte offsets and strides, explicit formats and separate buffers. Submesh `indexOffset` counts indices. Patch offsets count bytes. A part’s bounding box must contain its indexed vertices.
+On iOS 18 or macOS 15 or later, `Mesh.dynamic` creates reusable buffers with fixed capacities. Packed attributes use tightly packed Float32 elements. The advanced layout accepts byte offsets and strides, explicit formats and separate buffers. Submesh `indexOffset` counts indices. Patch offsets count bytes. A part’s bounding box must contain its indexed vertices.
 
 `mesh.update` validates the resulting indices, counts and bounds before publishing the update. It returns the new revision as a decimal string. Pass `expectedRevision` to reject a stale update. Entity clones that share the mesh see its updates. Regenerate collision shapes explicitly when the collision geometry needs to change.
 
@@ -22,4 +22,4 @@ mesh.update({
 
 [Mesh Compute](scripting://doc?title=RealityKit%20Mesh%20Compute) shows how to generate dynamic vertex or index data with Metal.
 
-On iOS 27 or later, a dynamic mesh can also supply [per-instance attributes](scripting://doc?title=RealityKit%20Per-Instance%20Mesh%20Attributes).
+On iOS 27 or macOS 27 or later, a dynamic mesh can also supply [per-instance attributes](scripting://doc?title=RealityKit%20Per-Instance%20Mesh%20Attributes).

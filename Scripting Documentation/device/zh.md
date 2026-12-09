@@ -2,6 +2,20 @@
 
 该 API 主要用于根据设备环境动态调整 UI、行为逻辑或系统能力使用方式。
 
+## macOS 可用性
+
+`Device.isMac` 在原生 Mac App 中返回 `true`，在 iPhone 和 iPad App 中返回 `false`。要判断 iPad App 是否以兼容模式在 Mac 上运行，请使用 `Device.isiOSAppOnMac`。
+
+Mac 小组件脚本可以直接使用全局 `Device`，包括 `Device.systemLocale`。兼容旧脚本的 `import { Device } from "scripting"` 返回同一个对象。小组件脚本没有脚本窗口，`safeAreaInsets` 和 `sceneBounds` 返回 `null`。
+
+使用 `Device.screen.width` 和 `Device.screen.height` 读取整屏的逻辑宽高（点）。在 Mac 上定位浮动面板时，从 `scripting` 导入 `Navigation`，通过 `await Navigation.getPanelAvailableSize()` 获取避开菜单栏和 Dock 后的可用宽高。
+
+原生 Mac App 的 `hardwareModel` 返回 Mac 硬件型号标识。`screen`、`nativeScreen` 和 `maximumFramesPerSecond` 优先读取脚本窗口所在的显示器，无窗口时读取 App 的主显示器。`safeAreaInsets` 和 `sceneBounds` 需要脚本窗口。macOS 不提供 `availableMemory` 所查询的进程内存额度，因此返回 `0`。`physicalMemory` 和 `processMemoryUsage` 可用。
+
+`networkInterfaces()` 在两个平台都可用，结果按系统接口名称分组，名称可能因设备而异。`batteryLevel` 和 `batteryState` 读取 Mac 的内置电池。没有内置电池时分别返回 `-1` 和 `"unknown"`；接通电源但暂停充电时也可能返回 `"unknown"`。
+
+亮度、屏幕捕获、接近传感器、方向控制与监听、`getNetworkState` 和网络变化监听目前仅在 iOS 可用。在 Mac 上，`orientation` 返回 `"unknown"`，`statusBar` 和 `interfaceOrientation` 返回 `null`，`occlusionRegions` 返回空数组。
+
 ---
 
 ## 硬件与窗口几何
@@ -558,7 +572,7 @@ const systemScriptCode: string | undefined
 const isWakeLockEnabled: Promise<boolean>
 ```
 
-查询当前是否启用了屏幕唤醒锁定（防止设备自动锁屏）。
+查询当前脚本是否已请求屏幕常亮。
 
 ---
 
@@ -573,11 +587,15 @@ function setWakeLockEnabled(enabled: boolean): void
 说明：
 
 * 仅在 **Scripting App** 内可用
-* 启用后可防止设备自动休眠
+* iPhone 和 iPad 上启用后会阻止自动锁屏。
+* Mac 上启用后，显示器在空闲时保持点亮。用户仍可手动锁屏或让 Mac 睡眠。
+* 使用完毕后调用 `Device.setWakeLockEnabled(false)`。如果还有其他脚本请求常亮，显示器会继续保持点亮。
 
 ---
 
 ## Battery Listeners
+
+在 Mac 上，这些接口监听内置电池。初始值可以读取 `Device.batteryState` 或 `Device.batteryLevel`，对应的值发生变化时才会回调。移除时传入原回调函数，省略参数会移除该脚本中这一类的全部监听。在 `Thread.runInBackground` 中也可以注册和移除监听，Mac 会按入队顺序在主线程处理。脚本结束时会清理这两类监听。
 
 ### addBatteryStateListener
 

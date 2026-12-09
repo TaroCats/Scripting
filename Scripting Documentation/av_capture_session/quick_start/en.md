@@ -1,5 +1,7 @@
 `AVCaptureSession` is the low-level building block for camera and microphone capture in Scripting. It is the same API that `VideoRecorder` is built on top of — but exposed as discrete, composable objects so that you can assemble your own pipeline: choose a device, attach inputs and outputs, run the session, and respond to the iPhone 16 hardware Camera Control.
 
+In the native Mac app on macOS 14 or later, the same session, device, input, photo, movie, metadata, and video frame APIs are available. Use the system camera or discover built-in wide-angle, external, and Continuity Cameras. Photo and video capture require system camera permission. A microphone input also requires microphone permission.
+
 If you just want to "press a button and record an mp4", reach for [`VideoRecorder`](#) — it manages the state machine, audio session, orientation and pause/resume timeline for you. Use `AVCaptureSession` when you need:
 
 * QR / barcode scanning while previewing video

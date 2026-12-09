@@ -2,6 +2,8 @@
 
 Added in Scripting 3.2.2. This global class lets JavaScript request system video Picture in Picture (PiP) from a layer-backed `AVPlayerView`. Use it directly, without importing it from `"scripting"`. It is separate from the custom UI PiP view modifiers.
 
+On macOS, this controller is available in the main app. Use the system PiP controls in controller mode or pass a handle in explicit layer mode for programmatic PiP. Automatic PiP from inline playback is an iOS and iPadOS option.
+
 ## API
 
 ```ts
@@ -37,7 +39,7 @@ class VideoPictureInPictureController {
 
 Pass the handle as `pictureInPictureController` with **explicit** `renderingMode="layer"`. Omitting the mode or using `"controller"` with this handle throws, even inside a context-menu preview whose default mode is layer. One handle can bind to only one source view at a time.
 
-Keep the handle stable across renders, and keep the source view mounted and the AVPlayer alive during PiP. Removing the source view stops and unbinds PiP; this API does not keep PiP running after dismissing the page or exiting the script. Configure `SharedAudioSession` for playback explicitly; the SDK does not change the global audio session for you. Layer mode provides no playback controls, automatic PiP, full-screen transitions or Now Playing management. `pipStatus` is still required and receives lifecycle updates when a handle is attached; start failures are reported through `onStateChanged`.
+Keep the handle stable across renders, and keep the source view mounted and the AVPlayer alive during PiP. Removing the source view stops and unbinds PiP; this API does not keep PiP running after dismissing the page or exiting the script. On iOS and iPadOS, configure `SharedAudioSession` for playback explicitly. The SDK does not change the global audio session for you. Layer mode provides no playback controls, automatic PiP, full-screen transitions or Now Playing management. `pipStatus` is still required and receives lifecycle updates when a handle is attached; start failures are reported through `onStateChanged`.
 
 When leaving the page, dispose the PiP handle before stopping/disposing your player. Keep temporary media files until the player is released. Do not delete a user-selected source file.
 
@@ -81,8 +83,10 @@ function Demo() {
     try {
       const paths = await DocumentPicker.pickFiles({ types: ["public.movie"], allowsMultipleSelection: false });
       if (!alive.current || hasSource.current || !paths[0]) return;
-      await SharedAudioSession.setCategory("playback", []);
-      await SharedAudioSession.setActive(true);
+      if (!Device.isMac) {
+        await SharedAudioSession.setCategory("playback", []);
+        await SharedAudioSession.setActive(true);
+      }
       if (!alive.current || hasSource.current) return;
       if (!player.setSource(paths[0])) { setMessage("Unable to load video"); return; }
       hasSource.current = true;

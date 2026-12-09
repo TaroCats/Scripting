@@ -1,6 +1,6 @@
 `BackgroundURLSession` provides APIs in the **Scripting app** for creating, resuming, and managing background download and upload tasks that continue running even when your script or app is not active.
 
-> **Availability:** Only available when your script is running in the main app (`Script.env === "index"`, `"home_screen"`, or `"camera_control"`).
+> **Availability:** Supported by regular scripts in the Mac and iOS main apps. iOS also supports `"home_screen"` and `"camera_control"` entry points. Mac background tasks use the local app's session. Choose upload and download paths the script can access.
 
 ---
 

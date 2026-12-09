@@ -2,6 +2,10 @@ The `Reminder` API provides the ability to create, edit, and manage reminders in
 It supports configuring due dates through `DateComponents`, assigning priorities, adding notes, managing recurrence rules, working with alarms, and tracking completion state.
 This API is suitable for a wide range of task and schedule reminder scenarios.
 
+On Mac, the script needs per-script Reminders permission, and the app must be allowed to access Reminders in System Settings. Requests fail if access is denied.
+
+Mac widgets also expose `Reminder`. If the script needs permission, grant it in the main app. The widget cannot display Scripting's permission prompt.
+
 ---
 
 ## 1. Class: `Reminder`

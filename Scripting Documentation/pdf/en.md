@@ -1,5 +1,9 @@
 The `PDFDocument` and `PDFPage` classes in the **Scripting** app provide a simplified and powerful interface for working with PDF files, including reading, editing, and exporting content. Both synchronous and asynchronous methods are supported for optimal flexibility.
 
+Mac widget scripts can also use `PDFDocument` and `PDFPage` for data and permitted file operations.
+
+The native Mac app uses the same PDFKit bindings. `PDFPage.fromImage()` accepts a script `UIImage` from either the Mac or iOS image API.
+
 ---
 
 ## `PDFPage` Class

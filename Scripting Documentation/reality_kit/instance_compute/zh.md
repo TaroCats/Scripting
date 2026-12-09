@@ -1,6 +1,6 @@
 # 对 RealityKit 实例执行 Metal 计算
 
-使用 `instances.compute(options)` 通过 Metal 计算内核更新 `RealityKit.InstanceData` 中的变换。绑定了该实例数据的所有模型部件和实体都会使用发布后的结果。在 iOS 26 或更高版本上，需要可用的 Metal 设备，并可在受支持的前台 App 脚本中通过 `RealityKit.getCapabilities().instanceCompute` 检查可用性。
+使用 `instances.compute(options)` 通过 Metal 计算内核更新 `RealityKit.InstanceData` 中的变换。绑定了该实例数据的所有模型部件和实体都会使用发布后的结果。在 iOS 26 或 macOS 26 及以上版本上，需要可用的 Metal 设备，并可在受支持的前台 App 脚本中通过 `RealityKit.getCapabilities().instanceCompute` 检查可用性。
 
 ## 移动一个实例
 

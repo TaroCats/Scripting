@@ -173,7 +173,7 @@ toolbar={{
 
 ---
 
-## Native drag reordering (iOS 27.0+)
+## Native drag reordering (iOS 27.0+ and macOS 27.0+)
 
 The data-backed ForEach accepts `reorderable?: boolean | { collectionID: string }`. Put it inside a `reorderContainer` modifier. The default remains disabled; earlier systems ignore native reordering. The existing ReorderableForEach component retains its previous behavior.
 

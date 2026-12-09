@@ -1,5 +1,7 @@
 The `SystemMusicPlayer` module provides control over the system-level music player. It is built on top of `MPMusicPlayerController.systemMusicPlayer`, which shares the playback queue and playback state with the system Music app.
 
+Available on iPhone and iPad. The shared system Music player and its queue are unavailable to the native Mac app.
+
 This module allows scripts to:
 
 * Control system music playback

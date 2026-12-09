@@ -1,3 +1,5 @@
+Supported in iPhone, iPad and native Mac main-app scripts. Mac requests use the existing Mac Provider configuration and credentials; no conversation UI is required. Script exit cancels an unfinished request.
+
 `requestStructuredData` requests **structured JSON output** from the assistant that conforms to a provided JSON schema.
 This API is designed for workflows where you want a predictable, programmatically usable result rather than free-form text.
 

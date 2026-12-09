@@ -1,5 +1,7 @@
 `<CaptureVideoPreviewView/>` is the SwiftUI surface for rendering a live preview of any `AVCaptureSession` you have built. It mirrors `<VideoRecorderPreviewView/>` but accepts an arbitrary session, so it works with the pipelines you assemble manually.
 
+The same component works in the native Mac app. Pass the session and optionally its video device to use the system preview and orientation handling.
+
 ```tsx
 <CaptureVideoPreviewView
   session={session}

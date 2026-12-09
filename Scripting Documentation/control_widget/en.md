@@ -1,4 +1,6 @@
-The `ControlWidget` API enables users to add custom Button or Toggle controls to the iOS Control Center or Lock Screen. Each control is linked to an `AppIntent` to execute custom script logic. The controls support privacy protection, dynamic state labels, and SFSymbols icons.
+Use the `ControlWidget` API to create button and toggle controls that run script actions through `AppIntent`. On iPhone and iPad, people can add these controls to Control Center or the Lock Screen. On macOS 26 and later, they can add them to Control Center or the menu bar. Controls support dynamic labels, SF Symbols, and privacy settings.
+
+The foreground control button runs `index.tsx` and passes the configured string as `ControlWidget.parameter`. Python entry files are unsupported by Control Widgets.
 
 ---
 
@@ -126,7 +128,7 @@ Reloads all control widget buttons. Useful when the intent result changes the UI
 
 ### `ControlWidget.reloadToggles(): void`
 
-Reloads all toggle widgets. Call this after a toggle action to update state.
+Reloads all toggle widgets. Call this after a toggle action to update state. Both reload methods are available in the macOS app and the Widget extension on macOS 26 and later. WidgetKit schedules when the controls refresh.
 
 ---
 

@@ -1,6 +1,6 @@
 # RealityKit skeleton resources
 
-On iOS 27 or later, use `RealityKit.SkeletonResource.create()` to define a reusable joint hierarchy or `fromEntity()` to copy a model's skeleton. If the model has several skeletons, pass a `skeletonID` from `entity.skeletons()`. A skeleton resource contains rest poses and evaluation settings. Continue using `Mesh.deformable()` or an imported skinned mesh for vertex weights and inverse bind matrices.
+On iOS 27 or macOS 27 or later, use `RealityKit.SkeletonResource.create()` to define a reusable joint hierarchy or `fromEntity()` to copy a model's skeleton. If the model has several skeletons, pass a `skeletonID` from `entity.skeletons()`. A skeleton resource contains rest poses and evaluation settings. Continue using `Mesh.deformable()` or an imported skinned mesh for vertex weights and inverse bind matrices.
 
 List one root first, then each joint after its parent. Rest transforms are parent-local. The returned `info.joints` contains each joint's path, parent index, and `nativeName`. Siblings need distinct names. When a created skeleton repeats a name in different branches, the bridge qualifies those native names with their paths. Use `nativeName` when binding a sampled clip or defining an IK constraint.
 

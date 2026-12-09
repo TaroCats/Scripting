@@ -1,4 +1,6 @@
-全局 `Vision` API 可以识别图片中的文字、扫描文档，并分析静态图片和相机帧中的人脸、人体姿态和手部姿态。
+iOS 17、macOS 14 及更新系统的全局 `Vision` API 可识别图片中的文字，并分析静态图片和相机帧中的人脸、人体姿态和手部姿态。文档扫描适用于 iOS。
+
+Mac 小组件脚本可用 `Vision` 处理已有图像。获取实时摄像头画面需要提供采集会话的 App。
 
 使用 [实况文本](scripting://doc?title=Live%20Text)读取静态图片中的整图文字，或让用户直接在图片中选中文字。
 
@@ -66,10 +68,37 @@
   - `text`：识别出的完整文本。
   - `candidates`：识别出的文本块数组及详细信息。
 
+候选的 `boundingBox` 以完成方向归正的图片为准，范围为 0…1，原点在左下。启用 `includeRangeGeometry` 后，在相应候选上调用 `boundingBoxForRange({ location, length })` 可获取子串矩形和四角。偏移和长度使用 UTF-16，和 JavaScript 字符串的 `indexOf`、`length` 一致，范围必须非空并落在字符边界上。几何是近似值，精确模式通常按词给框。用 `Vision.imagePointToPixels` 可从归一化坐标转换到左上原点的显示像素。
+
+`maxCandidates` 默认是 1，最多可请求 10 个。每个文本块仍以首选结果为主，其他候选放在该块的 `alternatives` 数组中，范围必须根据各自的 `content` 计算。
+
+### 静态图片中的条码与批量 OCR
+
+`Vision.detectBarcodes(image, options?)` 返回条码的 `id`、`revision`、`confidence`、`symbology`、`payload`、`boundingBox` 和 `corners`。二维码和一维码使用相同的坐标系。设置 `regionOfInterest` 后，条码和文字结果仍以整张图片为坐标基准。无法读取字符串时，`payload` 为 `null`，仍可使用条码的几何信息。用 `symbologies` 筛选码制，可用列表见 `Vision.getCapabilities().requests.barcodes.symbologiesByRevision`。
+
+```ts
+const [codes, text] = await Vision.perform(image, [
+  Vision.Request.barcodes({ symbologies: ['qr', 'code128'] }),
+  Vision.Request.text({ includeRangeGeometry: true }),
+])
+if (codes.kind === 'barcodes') {
+  for (const code of codes.observations) console.log(code.symbology, code.boundingBox)
+}
+if (text.kind === 'text') {
+  for (const line of text.observations) {
+    const location = line.content.indexOf('张三')
+    if (location >= 0) {
+      const geometry = line.boundingBoxForRange?.({ location, length: '张三'.length })
+      console.log(geometry?.boundingBox ?? line.boundingBox)
+    }
+  }
+}
+```
+
 ---
 
 ### `scanDocument(options?: RecognizeTextOptions): Promise<string[]>`
-使用相机扫描文档并识别文本。
+在 iOS 上使用相机扫描文档并识别文本。在 macOS 上，Promise 会以 `unsupported` 拒绝。已有图片可以用 `Vision.recognizeText` 识别。
 
 - **参数**：
   - `options` *(可选)*：文本识别配置。

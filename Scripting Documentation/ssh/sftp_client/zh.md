@@ -9,6 +9,8 @@ const sftp = await ssh.openSFTP()
 
 返回。
 
+SFTP 路径指向远端 SSH 服务器上的文件。在 Mac 主 App 中也使用远端路径，文件内容通过 `Data` 读写。
+
 ---
 
 ## 属性

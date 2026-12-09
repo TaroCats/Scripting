@@ -1,5 +1,8 @@
 `VideoRecorder` 是 Scripting 提供的高层视频采集与录制接口，对底层 `AVCaptureSession`、`AVAssetWriter`、音视频同步、方向处理等复杂逻辑进行了封装，以 **状态驱动** 的方式向脚本侧暴露一个稳定、可组合的录制 API。
 
+
+Mac 主 App 脚本复用同一套录制与预览 API。未指定相机类型且预设方向没有匹配设备时，使用系统默认相机。Mac 上变焦倍率为 `1`，调用变焦方法不会改变画面。录音使用会话的桌面输入设备。`autoConfigAppAudioSession` 适用于 iOS 和 iPadOS。曝光矩形需要 macOS 26 或以上，且相机支持该能力。
+
 该模块适用于：
 
 * 视频录制（支持暂停 / 恢复）

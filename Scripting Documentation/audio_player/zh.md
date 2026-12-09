@@ -1,5 +1,9 @@
 `AVPlayer` 用于播放音频或视频资源，支持播放控制、速率控制、循环播放、播放状态监听以及媒体元数据读取等能力。
 
+macOS 上的 `AVPlayer.setSource()` 接受本地文件路径、HTTP(S) URL 或 `AVAsset`。访问本地文件需通过脚本的文件权限检查。主 App 脚本可用 `allowsExternalPlayback` 开启外部视频播放，用 `isExternalPlaybackActive` 读取状态，并通过 `onExternalPlaybackActiveChanged` 监听变化。Mac 默认关闭外部视频播放。
+
+Mac 小组件脚本可以使用 `AVPlayer` 并读取媒体元数据。画中画和外部播放控制由主 App 提供。
+
 你可以通过 `setSource()` 设置媒体源（本地文件或远程 URL），然后使用 `play()` 开始播放。
 
 ---

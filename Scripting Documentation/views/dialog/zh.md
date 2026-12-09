@@ -1,5 +1,7 @@
 `Dialog` 模块提供了一组用于展示对话框的快捷方法，包括提示框（Alert）、确认框（Confirm）、输入框（Prompt）和操作表（Action Sheet）。可用于在脚本执行过程中与用户进行交互。
 
+Mac 主 App 在脚本窗口或启动脚本的脚本库窗口中打开原生对话框。`prompt` 支持密码输入，但 `keyboardType` 仅用于 iOS。Mac 使用系统对话框展示 `actionSheet` 中的选项。
+
 ---
 
 ## 模块：`Dialog`

@@ -1,5 +1,7 @@
 The Scripting app supports a collection of view modifiers that control the visibility, appearance, and behavior of system toolbars, including the navigation bar, bottom bar, and tab bar. These modifiers align closely with SwiftUI's APIs and provide declarative control over toolbar configuration at the view level.
 
+On macOS, navigation-bar appearance options apply to the window toolbar. `toolbarRemoving` supports `sidebarToggle` on macOS 14.0+, `title` on macOS 15.0+, and `search` on macOS 26.0+. Requesting an unavailable default item leaves the view visible and reports the required version.
+
 ---
 
 ## Visibility Modifiers

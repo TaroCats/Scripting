@@ -1,5 +1,9 @@
 `Data` 类用于表示二进制数据，提供多种方法用于数据的创建、转换、压缩、解压、拼接、读取等操作。可用于处理图像、文件、音频、编码数据等各种原始字节数据。
 
+原生 Mac App 支持 `Data.fromJPEG()` 和 `Data.fromPNG()`，仍接收脚本中的 `UIImage` 对象。图像由 AppKit 提供。
+
+Mac 小组件和控制中心小组件可通过 `FileManager` 及 `Data` 读写二进制文件。`Data.fromJPEG()` 和 `Data.fromPNG()` 需要在 Mac 主 App 中调用。
+
 ---
 
 ## CompressionAlgorithm（压缩算法枚举）
@@ -17,7 +21,7 @@
 
 ## 实例属性与方法
 
-### `size: number`
+### `size: number` / `length: number`
 
 当前数据的字节长度（只读属性）。
 

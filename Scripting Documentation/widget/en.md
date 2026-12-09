@@ -1,5 +1,4 @@
-**Scripting** is an app that allows you to create iOS Home Screen widgets using **TypeScript** and React-like **TSX** syntax.
-You can define your widget’s UI inside a `widget.tsx` file using SwiftUI-inspired components.
+Create Home Screen widgets for iPhone and iPad and desktop widgets for Mac with **Scripting**. Define the widget’s UI in `widget.tsx` using **TypeScript**, **TSX**, and SwiftUI-inspired components.
 
 ---
 
@@ -33,7 +32,7 @@ function MyWidgetView() {
 Widget.present(<MyWidgetView />)
 ```
 
-Calling `Widget.present()` renders the widget on the Home Screen.
+Call `Widget.present()` to render the widget.
 
 ---
 
@@ -45,21 +44,21 @@ You can use the following `Widget` API properties to adapt layout and content:
 | -------------------- | -------------------------------------------------------------------------------- |
 | `Widget.displaySize` | The widget width and height in points at runtime.                                  |
 | `Widget.family`      | The widget family, such as `systemSmall`, `systemMedium`, or `systemLarge`.                            |
-| `Widget.parameter`   | The user-defined custom parameter configured in the Home Screen widget settings. |
+| `Widget.parameter`   | The custom parameter set for this widget instance in **Edit Widget**.             |
 
 These properties help you dynamically adjust content and layout based on the widget’s size or user preferences.
 
-On iOS 27+, `Widget.family` also supports `systemExtraLargePortrait` for portrait extra-large layouts.
+On iOS 27 and macOS 27 or later, `Widget.family` also supports `systemExtraLargePortrait` where the system offers the portrait extra-large size.
 
 ---
 
-## 3. Add to Home Screen
+## 3. Add and Configure a Widget
 
-1. Add the **Scripting** widget to your iOS Home Screen.
-2. Long-press the widget and tap **Edit Widget**.
-3. Select the script you created and configure its **Parameter** if needed.
+1. On iPhone or iPad, add a **Scripting** widget to the Home Screen. On Mac, Control-click the desktop, choose **Edit Widgets**, and add **User Widgets** or **Test Widgets** from **Scripting for Mac**.
+2. Touch and hold the widget on iPhone or iPad, or Control-click it on Mac, then choose the option to edit it.
+3. Select your script and set its **Parameter** if needed.
 
-Once configured, the UI defined in your `widget.tsx` file will appear directly on the Home Screen.
+The native Mac app offers User Widgets and Test Widgets. Transparent and blurred widget kinds and `Widget.openApp()` are available on iPhone and iPad. [Add and customize widgets on Mac](https://support.apple.com/guide/mac-help/add-and-customize-widgets-mchl52be5da5/mac)
 
 ---
 
@@ -199,6 +198,8 @@ During development, you can use `Widget.preview()` in your `index.tsx` to previe
 This method simulates widget rendering for various sizes and parameters, suitable for **development-only testing**.
 It can be called in the **main Scripting App** (`Script.env` is `"index"`, `"home_screen"`, or `"camera_control"`), not from `widget.tsx` or `intent.tsx` extension environments.
 
+On macOS, call `Widget.preview()` from the script window or a foreground run started in the script library to preview the current project’s `widget.tsx`. The preview and the editor support small, medium, large and extra-large landscape sizes, plus extra-large portrait on macOS 27 and later. Passing an unsupported family rejects the call. Named parameter options appear in the preview picker. The call finishes when the preview closes.
+
 ### Parameters
 
 | Property             | Type                                                 | Description                                                               |
@@ -233,7 +234,7 @@ This allows testing visual differences under different parameter inputs such as 
 * If the parameter format is invalid, an error will be thrown.
 * Preview results are still subject to the [limitations listed in Section 8](#8-widget-preview-limitations); always verify the final look on the Home Screen.
 
-### Portrait Extra-Large Preview (iOS 27+)
+### Portrait Extra-Large Preview (iOS 27+ and macOS 27+)
 
 Select `systemExtraLargePortrait` in the preview's family picker, or pass it to `Widget.preview` from `index.tsx`:
 
@@ -247,7 +248,9 @@ async function main() {
 void main()
 ```
 
-The in-app preview uses a simulated size of **300 × 628 pt**, the portrait counterpart of the existing **628 × 300 pt** extra-large preview. Actual Home Screen widget dimensions depend on the device; use `Widget.displaySize` to adapt your layout.
+The in-app preview uses a simulated size of **300 × 628 pt**. Actual widget dimensions depend on the device. Use `Widget.displaySize` to adapt your layout.
+
+On macOS 27 and later, the Agent Shell tool can also preview this family with `scripting-ts widget "My Widget" --family systemExtraLargePortrait --screenshot`.
 
 ---
 

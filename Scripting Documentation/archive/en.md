@@ -1,6 +1,8 @@
 The `Archive` class provides interfaces for working with ZIP and 7z files.
 ZIP archives can be edited entry by entry or created and extracted with AES-256 encryption. The 7z methods support AES-256 encryption, progress, and cancellation.
 
+Available in the iPhone, iPad, and Mac apps and in Mac widget scripts. Scripts use the same file access rules when opening, creating, or extracting archives.
+
 ---
 
 ## Overview
@@ -399,6 +401,21 @@ await archive.removeEntry("old/file.txt")
 ### `removeEntrySync(...)`
 
 Synchronous version of `removeEntry()`.
+
+---
+
+### `extractStream(entryPath: string): ReadableStream<Data>`
+
+Reads one regular, unencrypted ZIP entry in decompressed chunks. Supports Stored, Deflate, and recognized Apple LZFSE entries, including those found in some IPA files.
+
+The stream decodes as you read. Read to completion to verify the entry's length and CRC32. Read errors reject the stream. Cancel the reader or leave a `for await` loop early to release the entry.
+
+```ts
+const archive = Archive.openForMode(ipaPath, "read")
+for await (const chunk of archive.extractStream(entryPath)) {
+  await processChunk(chunk)
+}
+```
 
 ---
 

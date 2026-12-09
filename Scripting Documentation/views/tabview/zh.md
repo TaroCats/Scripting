@@ -1,7 +1,11 @@
 Scripting 提供了与最新 iOS TabView 体系一致的 API：
 通过 `TabView`、`Tab`、`TabSection` 组织界面结构，使应用能够在 iOS 18+ 环境下完整支持多标签视图、侧边栏标签、可定制布局等。
 
+在 macOS 上，新版 `Tab`／`TabSection` 和 `TabViewCustomization`（包括 `toData()`、`fromData()`）要求 macOS 15.0+；`getSection()`、`getTab()` 及其自定义包装类型要求 macOS 15.4+。`TabViewCustomizationTab.tabBarVisibility` 仅适用于 iOS，Mac 使用 `sidebarVisibility`。
+
 相比旧版本依赖 `tabItem` 修饰符的方式，新的结构更加灵活、分组更清晰，并能与 TabViewCustomization 等新特性无缝配合。
+
+在支持的系统版本上，Mac 小组件脚本可以构建和序列化 `TabViewCustomization` 值。
 
 ---
 

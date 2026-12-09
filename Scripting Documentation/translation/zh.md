@@ -1,4 +1,6 @@
-`Translation` API 提供了将文本在不同语言之间翻译的能力，支持单条文本和批量文本的翻译，适用于 **iOS 18.0 及以上系统**。
+`Translation` API 提供了将文本在不同语言之间翻译的能力，支持单条文本和批量文本的翻译，适用于 **iOS/iPadOS 18 或 macOS 15 及以上系统**。
+
+Mac 分享脚本可在 macOS 26 及以上系统使用已安装语言的翻译方法。`translate()` 和 `translateBatch()` 需要 App 窗口。
 
 ## 概览
 

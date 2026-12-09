@@ -20,16 +20,16 @@
 
 ## 用法
 
-### 设置 SharedAudioSession
+### 设置音频输入
 
-`AudioCapture` 与 App 共用同一个音频会话，先激活：
+在 iPhone 和 iPad 上，先配置并激活 `SharedAudioSession`，再创建采集实例。
+在 Mac 上，`AudioCapture` 直接使用系统音频输入。
 
 ```ts
-await SharedAudioSession.setCategory(
-  "playAndRecord",
-  ["defaultToSpeaker"]
-)
-await SharedAudioSession.setActive(true)
+if (!Device.isMac) {
+  await SharedAudioSession.setCategory("playAndRecord", ["defaultToSpeaker"])
+  await SharedAudioSession.setActive(true)
+}
 ```
 
 ### 创建 AudioCapture 实例
@@ -136,7 +136,8 @@ capture.onError = (message) => {
 - **config.format** (`"float32" | "int16"`, 可选): `onBuffer.samples` 的样本格式。
   默认 `"float32"`。
 - **config.saveTo** (string, 可选): 若设置，则把采集到的音频以 32-bit float
-  WAV 格式写入该路径。
+  WAV 格式写入该路径。在 Mac 上，请使用脚本有写入权限的位置，例如
+  `FileManager.documentsDirectory` 中的文件。
 
 返回值：`Promise<AudioCapture>`。
 
@@ -185,8 +186,10 @@ YIN 音高估计回调。`frequency === 0` 表示当前帧无法稳定识别基�
 import { Path } from 'scripting'
 
 async function run() {
-  await SharedAudioSession.setActive(true)
-  await SharedAudioSession.setCategory("playAndRecord", ["defaultToSpeaker"])
+  if (!Device.isMac) {
+    await SharedAudioSession.setCategory("playAndRecord", ["defaultToSpeaker"])
+    await SharedAudioSession.setActive(true)
+  }
 
   const capture = await AudioCapture.create({
     sampleRate: 44100,

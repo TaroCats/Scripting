@@ -11,7 +11,7 @@ async function stop() {
 }
 function Demo() {
   const dismiss = Navigation.useDismiss()
-  const [message, setMessage] = useState("Ready · iOS 27+")
+  const [message, setMessage] = useState("Ready · iOS / macOS 27+")
   const [image, setImage] = useState<UIImage | null>(null)
   const [busy, setBusy] = useState(false)
   const report = (text: string) => { if (alive) setMessage(text) }

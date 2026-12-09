@@ -1,5 +1,7 @@
 Scripting 的天气 API 提供对实时天气和天气预报数据的访问，包括当前天气状况、每小时预报和每日预报。用户可以获取指定位置的温度、风速、湿度和降水等天气信息。
 
+iPhone、iPad 和 Mac 上的 Scripting 主 App 和小组件均可通过 Apple WeatherKit 使用此 API。在 Mac 上，分层云量和降雪量等字段需要 macOS 15 或更高版本。
+
 ## 类型定义
 
 ### `UnitType`

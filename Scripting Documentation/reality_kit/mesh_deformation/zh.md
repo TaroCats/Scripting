@@ -1,6 +1,6 @@
 # RealityKit 网格变形栈
 
-网格变形栈可在 iOS 27 或更新版本的前台 App 脚本中，按顺序对网格应用多个变形阶段。使用前检查 `RealityKit.getCapabilities()` 返回的 `meshDeformationStacks` 和 `customMeshDeformers`。
+网格变形栈可在 iOS 27 或 macOS 27 及以上版本的前台 App 脚本中，按顺序对网格应用多个变形阶段。使用前检查 `RealityKit.getCapabilities()` 返回的 `meshDeformationStacks` 和 `customMeshDeformers`。
 
 ## 选择目标和阶段
 

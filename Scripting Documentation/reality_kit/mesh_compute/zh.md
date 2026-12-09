@@ -1,6 +1,6 @@
 # 对 RealityKit 网格执行 Metal 计算
 
-使用 `mesh.compute(options)` 在 Metal 计算内核中更新动态网格的顶点流和索引。已使用该网格的实体会显示发布后的几何体。此 API 适用于 iOS 18 或更高版本，需要可用的 Metal 设备。在受支持的前台 App 脚本中，可通过 `RealityKit.getCapabilities().meshCompute` 检查可用性。
+使用 `mesh.compute(options)` 在 Metal 计算内核中更新动态网格的顶点流和索引。已使用该网格的实体会显示发布后的几何体。此 API 适用于 iOS 18 或 macOS 15 及以上版本，需要可用的 Metal 设备。在受支持的前台 App 脚本中，可通过 `RealityKit.getCapabilities().meshCompute` 检查可用性。
 
 ## 移动三角形
 

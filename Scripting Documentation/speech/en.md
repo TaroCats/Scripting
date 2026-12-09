@@ -1,5 +1,9 @@
 The `Speech` interface provides a high-level API for text-to-speech (TTS) functionality. This interface allows you to synthesize speech, control playback, and manage speech synthesis settings. Below are the details of the `Speech` API, its methods, properties, and usage examples.
 
+Mac Share scripts also expose `Speech` while the share extension is active.
+
+The native Mac app supports voice selection, speech playback and synthesis to a file via the same API. `usesApplicationAudioSession` is available on iOS. On Mac, file synthesis rejects paths the script is not allowed to write.
+
 ---
 
 ## Features Overview

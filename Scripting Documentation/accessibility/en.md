@@ -8,6 +8,7 @@
 - Resolves `true` when the announcement has been submitted to the system. This does **not** confirm that VoiceOver spoke the message or finished speaking.
 - Resolves `false` when VoiceOver is off, Scripting is not active, or the calling script is not eligible. No announcement is saved for a later foreground session.
 - Supported in the main App's live script entry, Home UI, and assistant-tool contexts. Minimized scripts, static snapshots, Widget/Intent contexts, and app extensions cannot announce through this API. The global is only registered in the main App.
+- On Mac, an `index` script must have a visible, non-minimized script window or have started from the visible script library. Assistant tools can announce while the app is active and VoiceOver is running.
 - Eligibility is checked when called and again before submission. Exiting or disposing the script cancels pending work; no completion callback runs in a disposed context. **Await the call before exiting** if you need to submit a final result.
 
 Requires a Scripting build that includes this update; 3.3.0 (27) and earlier do not implement this API.

@@ -1,6 +1,6 @@
 # RealityKit 骨架资源
 
-iOS 27 或更新版本可用 `RealityKit.SkeletonResource.create()` 定义可复用的关节层级，也可用 `fromEntity()` 复制模型的骨架。模型有多套骨架时，从 `entity.skeletons()` 选择 `skeletonID`。骨架资源保存静止姿势和求值设置。顶点权重和逆绑定矩阵仍由 `Mesh.deformable()` 或导入的蒙皮网格提供。
+iOS 27 或 macOS 27 及以上版本可用 `RealityKit.SkeletonResource.create()` 定义可复用的关节层级，也可用 `fromEntity()` 复制模型的骨架。模型有多套骨架时，从 `entity.skeletons()` 选择 `skeletonID`。骨架资源保存静止姿势和求值设置。顶点权重和逆绑定矩阵仍由 `Mesh.deformable()` 或导入的蒙皮网格提供。
 
 先列出唯一的根关节，每个子关节都放在父关节之后。静止变换采用父关节局部空间。`info.joints` 返回每个关节的路径、父索引和 `nativeName`。同一父关节下的名称须唯一。创建骨架时，不同分支上的同名关节会用完整路径作为原生名称。绑定采样片段和定义 IK 约束时使用 `nativeName`。
 

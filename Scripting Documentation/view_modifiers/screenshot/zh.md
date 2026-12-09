@@ -3,6 +3,8 @@
 把已渲染的视图捕获为 `UIImage`。给任意视图挂上 `screenshotRef`,之后在该 ref 上调用
 `screenshot()` 即可按需对这个视图(含其子视图)截图。
 
+这个修饰符需要已挂载的 iOS App 视图。原生 macOS 当前不开放这个同步修饰符。
+
 ## `screenshotRef?: RefObject<ScreenshotMaker>`
 
 用 `useRef` 创建 ref 并传给你想捕获的视图。视图渲染后,`ref.current` 会被设为一个
@@ -88,6 +90,10 @@ async function run() {
 
 run()
 ```
+
+## 原生捕获限制
+
+截图使用已挂载的原生 App 视图及其显示缩放倍数，不会通过 `ImageRenderer` 重新渲染一份视图，也不是屏幕录制。iOS 截图使用标准动态范围，保留半透明像素的颜色。部分玻璃、shader、视频和嵌入式原生视图由系统另行合成，可能不会出现在视图快照中。返回 `null` 表示视图尚未就绪，或 UIKit 无法完成这次截图。请在目标系统上检查导出的实际像素。
 
 ## 说明
 

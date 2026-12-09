@@ -1,6 +1,6 @@
 # NumPy
 
-Scripting includes NumPy 2.5.2.post1 for the embedded Python interpreter. Use `import numpy` in a Python script or from `Python.run`. The bundled library works offline and supports arrays, broadcasting, linear algebra, random sampling, and FFTs.
+On iOS and iPadOS, Scripting includes NumPy 2.5.2.post1 for the embedded Python interpreter. The Mac Python Packages page installs pure Python wheels. Use `import numpy` in a Python script or from `Python.run`. The bundled library works offline and supports arrays, broadcasting, linear algebra, random sampling, and FFTs.
 
 ```python
 import numpy as np

@@ -1,4 +1,6 @@
-`DocumentPicker` 类为 iOS 的文档选择器提供接口，允许用户在 Files App 中选择文件或目录，或者将文件导出到 Files App。这对于需要访问用户文件、共享内容或将资源有序保存在指定目录中的脚本非常有用。
+`DocumentPicker` 类通过各平台的系统面板选择文件、目录，或导出脚本数据。
+
+在 Mac 上，面板在脚本窗口或启动脚本的脚本库窗口打开。普通选择在本次运行中授予访问权限，书签选择保存可重复使用的系统授权。在 macOS 上，`shouldShowFileExtensions` 不生效，文件扩展名由系统面板决定是否显示。导出一个文件时打开「存储」面板，导出多个文件时选择目标文件夹，并在发生同名覆盖时返回错误。
 
 ---
 
@@ -18,7 +20,7 @@
 
 - **`shouldShowFileExtensions`** (可选)  
   - **类型**: `boolean`  
-  - **描述**: 是否显示文件扩展名。默认为 `true`。
+  - **描述**: 控制在 iOS 和 iPadOS 上是否显示文件扩展名。在这两个平台上默认为 `true`。
 
 - **`allowsMultipleSelection`** (可选)  
   - **类型**: `boolean`  
@@ -44,7 +46,7 @@
 
 - **`shouldShowFileExtensions`** (可选)
   - **类型**: `boolean`
-  - **描述**: 是否显示文件扩展名。默认为 `true`。
+  - **描述**: 控制在 iOS 和 iPadOS 上是否显示文件扩展名。在这两个平台上默认为 `true`。
 
 ---
 

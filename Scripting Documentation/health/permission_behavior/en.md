@@ -1,8 +1,8 @@
-When using the Health module provided by the Scripting app to access iOS HealthKit data, it's important to understand how HealthKit handles authorization and how Scripting adapts to these behaviors. This document explains the authorization flow, Promise behavior, and best practices for handling missing permissions.
+Scripting’s `Health` module reads and writes HealthKit data on iPhone and on iPad running iPadOS 17 or later. macOS has no HealthKit data store, so `Health` is unavailable in Scripting for Mac, including its native desktop widgets. In a script shared across platforms, check `typeof Health !== "undefined" && Health.isHealthDataAvailable` before accessing health data. [Apple’s HealthKit availability documentation](https://developer.apple.com/documentation/healthkit/hkhealthstore/ishealthdataavailable%28%29)
 
 ---
 
-## Key Characteristics of iOS HealthKit Authorization
+## HealthKit Authorization on iPhone and iPad
 
 1. **No public API to check authorization status**
    iOS does not provide any public API to determine whether a specific HealthKit data type has been authorized or denied. Apps cannot check this directly.

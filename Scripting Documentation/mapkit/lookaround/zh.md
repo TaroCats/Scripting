@@ -1,6 +1,10 @@
 `MapLookAround` 根据坐标查询对应的 LookAround(街景)场景引用。配合 `<LookAroundPreview>`
 视图渲染。
 
+Mac 小组件的脚本运行时也提供 `MapLookAround` 场景查询。
+
+原生 Mac App 的 `MapLookAround.request()` 使用 MapKit，`LookAroundPreview` 复用系统 SwiftUI 视图。
+
 ```tsx
 import { LookAroundPreview, useEffect, useState } from "scripting"
 

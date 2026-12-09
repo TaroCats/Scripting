@@ -1,5 +1,16 @@
 The `Script` module provides context and utility functions for managing script execution in the Scripting app. It enables you to access runtime metadata, terminate scripts with results, run other scripts programmatically, and construct URL schemes to launch or open scripts.
 
+## Script console
+
+Call `await console.present()` to open the current script’s console. You can inspect, copy, share, or clear its messages. Call it before logging to capture the following messages. The promise resolves when you close the console. On Mac, it works from the script window or from a foreground run started in the script library.
+
+## Native Mac script extensions
+
+A Share script runs through `intent.tsx`. The Share action can also pass the original input to the main app. Expanded notifications use `notification.tsx`. These hosts share the core native script APIs with Mac widgets, including data and files, image and media processing, networking, and the permitted system data APIs. Existing script and system permissions still apply. Screen presentation, interactive Photos selection, OAuth browser authorization, and video trimming require a script window in the main app. Share additionally exposes ordinary Bluetooth, speech synthesis, LocalAuth, and installed-language translation.
+
+Safari browser scripts use their own Safari APIs and grants. The notification service extension processes the push payload before delivery. The notification content extension renders the script when the notification is expanded.
+
+In Mac widgets, Control Widgets, Share, and expanded notifications, `Script.requestAccess()` returns permissions already granted to the script. Grant new script permissions in the main app.
 
 ## Invocation source
 
@@ -17,7 +28,7 @@ Script.onResume(event => {
 })
 ```
 
-The snapshot contains `id`, `source`, and `caller`. `source` is `"scriptRun"`, `"scriptSessionCall"`, `"scriptSessionRequest"`, or `"other"`. A known caller has `name` and `env`; its environment is separate from the receiving script's `Script.env`. Direct/external launches use `"other"` with `caller: null`. A compatible path may report `"scriptRun"` with a null caller if its identity is unavailable. Python caller/target source APIs are not part of this JavaScript addition.
+The snapshot contains `id`, `source`, and `caller`. `source` is `"scriptRun"`, `"scriptSessionCall"`, `"scriptSessionRequest"`, or `"other"`. A known caller has `name` and `env`; its environment is separate from the receiving script's `Script.env`. Direct/external launches use `"other"` with `caller: null`. A compatible path may report `"scriptRun"` with a null caller if its identity is unavailable. A Python caller can appear in a JavaScript target’s `caller`; Python does not expose a `Script.invocation` property.
 
 Each resume has its own snapshot, so keeping an event across `await` does not change its caller. Names describe the immediate caller at invocation time, not a permanent identity, full call chain or permission grant. Caller information is supplied by the host; a `caller` field in `queryParameters` is only your own application data.
 
@@ -191,6 +202,8 @@ process.on("uncaughtExceptionMonitor", (error, origin) => {
 
 ### `Script.run<T>(options): Promise<T | null>`
 
+On native Mac, a foreground script can call an installed JavaScript, TypeScript or Python project in the selected script library. If the caller has not presented its own window, the approval appears in the script library window that started the run. A Python target runs its `index.py` with the supplied query parameters and returns its exit value. Mac uses the same call approval, saved rules, `singleMode`, query parameters, and `Script.exit(value)` result as iOS. You can review saved rules in Settings → Script Permissions. Protected projects require their platform runtime support.
+
 Runs another script programmatically and waits for its result.
 
 * `options.name`: The name of the script to run.
@@ -199,9 +212,9 @@ Runs another script programmatically and waits for its result.
 
 Each JavaScript target starts in a new instance. Scripting asks how to handle the call. **Always Allow This Call** skips this confirmation when the same caller calls the same target again. **Allow for This Launch** applies to the new instance. Either option lets the target use its allowed script permissions and request undecided permissions as needed. For a synchronous API that needs permission, the target can first call `await Script.requestAccess(...)`. Permission requests follow the target's saved decisions, including explicit denials.
 
-For JavaScript targets, **Run Without Permissions** starts the script with its script API permissions unavailable for this run. When the app cannot display the confirmation and has no applicable saved decision, it uses the same restricted mode. **Always Block This Call** rejects the Promise with `SCRIPT_INVOCATION_BLOCKED` before starting the target or closing existing instances. When a call cannot be remembered, **Block This Call** applies to the current call. You can review saved decisions in **Settings → Script Permissions → Script Calls**. Python targets follow their own runtime's permissions.
+For JavaScript targets, **Run Without Permissions** starts the script with its script API permissions unavailable for this run. When the app cannot display the confirmation and has no applicable saved decision, it uses the same restricted mode. **Always Block This Call** rejects the Promise with `SCRIPT_INVOCATION_BLOCKED` before starting the target or closing existing instances. When a call cannot be remembered, **Block This Call** applies to the current call. You can review saved decisions in **Settings → Script Permissions → Script Calls**. Python targets use the same caller → target decisions and retain their Python runtime capabilities. Python targets offer allow, allow once, and block choices, without a run-without-permissions option.
 
-Returns: the value passed from `Script.exit(result)` in the target script.
+Returns: the value passed from `Script.exit(result)` in the JavaScript/TypeScript or Python target. Python failure or cancellation rejects with `SCRIPT_EXECUTION_FAILED` or `SCRIPT_INVOCATION_CANCELLED`. With `singleMode: true`, an existing Python target must exit before restarting; restarting a Python script waiting for the current call rejects.
 
 ```ts
 const result = await Script.run({
@@ -294,6 +307,8 @@ const urlScheme = Script.createImportScriptsURLScheme([
 Determine whether user has full feature access.
 
 Returns: `true` if the user has full feature access, otherwise `false`.
+
+The Mac app and Mac widgets read the current verified access state synchronously.
 
 ```ts
 if (Script.hasFullAccess()) {

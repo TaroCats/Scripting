@@ -4,6 +4,8 @@ Scripting 的 UI 渲染系统以及绝大多数 JavaScript 执行逻辑默认运
 
 `Thread` 为全局命名空间，无需导入即可使用。
 
+Mac 小组件和控制中心小组件脚本也支持 `Thread`。切换线程不会延长系统分配给小组件的执行时间。
+
 ---
 
 ## `Thread.isMainThread: boolean`

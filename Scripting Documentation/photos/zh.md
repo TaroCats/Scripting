@@ -1,6 +1,10 @@
 `Photos` 模块为 Scripting 提供了对系统相册与相机能力的统一访问接口，用于：
 
-* 使用系统相机拍照或录制视频
+在 macOS 上，相册操作和选择照片使用 PhotoKit 和系统照片选择器。选择器在脚本窗口或启动脚本的脚本库窗口打开，取消时返回空数组。相册操作还需要在系统设置中授予照片访问权限。iOS 相机方法 `capture()` 和 `takePhoto()` 在 Mac 上会返回错误，`availableMediaTypes()` 返回空数组。
+
+Mac 小组件、分享脚本和通知内容脚本可通过 PhotoKit 调用相册数据接口，仍需系统照片访问权限和对应操作的脚本授权。`pick()` 和 `pickPhotos()` 需要主 App 中的脚本窗口。
+
+* 在 iOS 和 iPadOS 上使用系统相机拍照或录制视频
 * 从系统照片库中选择图片、视频或 Live Photo
 * 获取最近拍摄的照片
 * 将图片或视频保存到系统 Photos 应用
@@ -8,7 +12,7 @@
 * 从指定资源加载图片、原始数据、视频或 Live Photo
 * 浏览、创建、删除相册;收藏或删除资源
 
-所有 API 均基于 iOS 原生框架（Photos、PHPicker、UIImagePicker 等）封装，并遵循以下设计原则：
+该模块使用系统原生框架，并遵循以下设计原则：
 
 * 系统级权限管理
 * Promise 异步接口
@@ -260,6 +264,8 @@ livePhoto(): Promise<LivePhoto | null>
 
 尝试将结果解析为 Live Photo。
 若资源不支持 Live Photo，则返回 `null`。
+
+macOS 的项目提供者不支持加载 `PHLivePhoto` 对象，因此此方法在 Mac 上会返回错误。
 
 ---
 

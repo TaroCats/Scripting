@@ -1,5 +1,7 @@
 `<CaptureVideoPreviewView/>` 是给你自己组装的 `AVCaptureSession` 用的预览组件。和 `<VideoRecorderPreviewView/>` 一致,但接受任意 session,可以挂到自己搭的 pipeline 上。
 
+原生 Mac App 使用同一个组件。传入采集会话，并可选传入视频设备，由系统处理预览与方向。
+
 ```tsx
 <CaptureVideoPreviewView
   session={session}

@@ -1,3 +1,5 @@
+支持 iPhone、iPad 及原生 Mac 主 App 脚本。Mac 请求使用已有 Mac Provider 配置与凭据，无需会话界面。脚本退出或取消流时会取消请求。
+
 `requestStreaming` 用于向 Assistant 请求**流式输出（Streaming Response）**。
 与一次性返回完整结果不同，该 API 会在模型生成内容的过程中**持续返回数据片段（Chunk）**，调用方可以边接收边处理，从而实现：
 

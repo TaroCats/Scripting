@@ -1,4 +1,6 @@
-The `DocumentPicker` class provides an interface to the iOS document picker, allowing users to select files or directories and export files from within the Files app. This is useful for scripts that need to access user files, share content, or organize resources in a specified directory.
+The `DocumentPicker` class opens the platform's system picker for selecting files or directories and exporting data from a script.
+
+On Mac, the picker opens in the script window or the script library window that started the run. Plain selections grant access for the current run. Bookmark selections save a reusable system grant. On macOS, `shouldShowFileExtensions` has no effect. The system picker controls whether extensions are visible. Exporting one file opens a Save dialog. Exporting multiple files asks for a folder and fails if a file would overwrite an existing item.
 
 ## Type Definitions
 
@@ -16,7 +18,7 @@ Options for configuring file selection with `pickFiles`.
 
 - **`shouldShowFileExtensions`** (optional)  
   - *Type*: `boolean`
-  - *Description*: Indicates if file extensions should be visible. Defaults to `true`.
+  - *Description*: Controls whether file extensions are visible on iOS and iPadOS. Defaults to `true` on those platforms.
 
 - **`allowsMultipleSelection`** (optional)  
   - *Type*: `boolean`
@@ -40,7 +42,7 @@ Options for picking a file and saving it as a persistent bookmark.
 
 - **`shouldShowFileExtensions`** (optional)
   - *Type*: `boolean`
-  - *Description*: Indicates if file extensions should be visible. Defaults to `true`.
+  - *Description*: Controls whether file extensions are visible on iOS and iPadOS. Defaults to `true` on those platforms.
 
 ### `PickDirectoryBookmarkOptions`
 

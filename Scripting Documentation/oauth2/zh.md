@@ -1,5 +1,9 @@
 `OAuth2` 类用于在脚本中实现 OAuth 2.0 授权流程。它支持标准的授权码流程、PKCE（Proof Key for Code Exchange）、访问令牌续期及多种配置选项。
 
+Mac 小组件、分享脚本和通知内容脚本可用刷新令牌调用 `renewAccessToken()`。`authorize()` 需要主 App 接收浏览器回调。
+
+Mac 主 App 在默认浏览器中打开授权页。请在服务商处登记 `Script.createOAuthCallbackURLScheme(id)` 返回的地址。iPhone、iPad 和 Mac 的回调格式均为 `scripting://oauth_callback/{id}`。授权期间保持脚本运行，以便接收回调。
+
 ---
 
 ## 构造函数
@@ -86,7 +90,7 @@ authorize(options: {
 
 | 参数名                 | 类型                      | 是否必填 | 说明                                                |
 | ------------------- | ----------------------- | ---- | ------------------------------------------------- |
-| callbackURL         | string                  | 否    | 授权成功后的回调地址，默认为 `scripting://oauth_callback/脚本名称`。 |
+| callbackURL         | string                  | 否    | 授权成功后的回调地址。默认使用当前平台的 scheme、`oauth_callback` 和脚本名称。 |
 | scope               | string                  | 是    | 空格分隔的权限列表。                                        |
 | state               | string                  | 是    | 防止 CSRF 攻击的随机字符串。                                 |
 | parameters          | Record\<string, any>    | 否    | 附加的授权请求参数。                                        |

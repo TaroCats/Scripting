@@ -1,5 +1,7 @@
 # 同步视频与深度
 
+同步深度采集适用于带兼容相机的 iPhone 和 iPad。原生 macOS 不提供深度输出或深度帧类。Mac 可通过 `AVCaptureVideoDataOutput` 获取视频帧。
+
 将 `AVCaptureSynchronizedVideoDepthOutput` 添加到脚本创建的 `AVCaptureSession`。每次 `nextFrame()` 返回一组原生同步数据。使用 TrueDepth 或 LiDAR 等支持深度的相机，并检查视频格式是否提供 `supportedDepthDataFormats`。
 
 ```ts

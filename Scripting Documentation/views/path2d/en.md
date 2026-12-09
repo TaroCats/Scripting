@@ -5,6 +5,8 @@ with the `<PathShape>` view, or use it as a clipping / hit-testing / container s
 > The name `Path2D` is used because `Path` is already taken by the file-path utilities. The
 > drawing API itself follows SwiftUI's `Path`.
 
+Geometry queries such as `boundingRect()`, `contains()`, `isEmpty()`, and `currentPoint()` also work in Mac widget scripts.
+
 ---
 
 ## Conventions

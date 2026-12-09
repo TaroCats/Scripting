@@ -1,5 +1,7 @@
 `LocalAuth` API 是一个 iOS 本地认证框架的封装，用于在 Scripting 应用的脚本中启用生物识别或密码认证。本文档介绍了如何高效使用 `LocalAuth` API。
 
+Mac 主 App 和分享脚本使用系统 LocalAuthentication 策略，具体可用性取决于设备和当前系统会话。
+
 ## 概览
 `LocalAuth` 模块提供了检查认证可用性和执行用户认证的方法和属性。它支持的生物识别包括 Face ID、Touch ID 和 Optic ID，并提供密码作为备选方案。
 

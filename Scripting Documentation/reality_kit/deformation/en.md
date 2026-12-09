@@ -1,6 +1,6 @@
 # RealityKit skeletons, blend shapes and IK
 
-Use `entity.deformationInfo()` to check a model's skeletons, poses and deformation components. The legacy joint API works with models that expose a default joint pose. Named poses, model-space joint reads, deformable mesh creation, blend shapes and IK require iOS 18 or later.
+Use `entity.deformationInfo()` to check a model's skeletons, poses and deformation components. The legacy joint API works with models that expose a default joint pose. Named poses, model-space joint reads, deformable mesh creation, blend shapes and IK require iOS 18 or macOS 15 or later.
 
 Use `entity.skeletons()` to inspect joint names and order, parent indices, rest transforms, and inverse bind matrices when available. The matrices are column-major. `getPose({ space: "model" })` also returns the exact model-space matrix for each joint. `setPose()` accepts a batch of named, joint-local transforms. Specify a skeleton or pose ID when the model has several. Pose reads report the transforms available through RealityKit's pose component.
 

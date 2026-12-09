@@ -347,8 +347,19 @@ static getAllActivities(): Promise<LiveActivityDetail[]>
 static getAllActivitiesIds(): Promise<string[]>
 static getActivityState(activityId: string)
 static from(activityId, name)
-static endAllActivities(options?)
+static endAllActivities(options?: LiveActivityEndAllOptions): Promise<boolean>
+static waitForDismissal(activityId: string, options?: { timeoutMs?: number }): Promise<LiveActivityDismissalResult>
 ```
+
+Clean up only activities that Scripting can attribute to the current installed script:
+
+```ts
+await LiveActivity.endAllActivities({ scope: "currentScript", dismissTimeInterval: 0 })
+```
+
+Omitting `scope` keeps the existing behavior. Activities created with older versions may lack verified ownership. They are skipped by scoped cleanup. Use a previously saved activity ID to end one of those activities individually.
+
+`end()` returning `true` means the end call completed. Call `waitForDismissal(activityId)` to wait for ActivityKit to report removal. It returns `dismissed`, `timedOut`, or `unknown`, and waits up to five seconds by default. The observation is local to the native process. A missing ID in `getActivityState()` still returns `null` and cannot confirm removal. `staleDate` only marks the content as outdated. A timer reaching zero also leaves the activity running until it ends.
 
 ---
 

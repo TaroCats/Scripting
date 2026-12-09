@@ -1,5 +1,9 @@
 `HttpServer` 类提供了在本地或局域网中启动一个轻量级 HTTP 服务器的能力，可用于处理 HTTP 请求、静态文件服务、WebSocket 通信等场景。该类在脚本中常用于本地 Web 调试、远程控制、设备通信等。
 
+在 macOS 上，请在主 App 的脚本中启动服务器。脚本退出时，监听会停止。如只允许本机连接，请将 `listenAddressIPv4` 设为 `"127.0.0.1"`，再调用 `start({ port: 8080, forceIPv4: true })`。
+
+Mac 的文件路由、`FileEntity` 以及从文件路径加载的 TLS 身份都使用脚本的文件系统权限。如果需要授权，请先获得权限，再调用这些同步方法。目录路由只提供注册目录内的文件。
+
 ---
 
 ## 概述
@@ -52,7 +56,7 @@ IPv4 监听地址，仅当 `forceIPv4` 为 `true` 时使用。
 
 ### `listenAddressIPv6: string | null`
 
-IPv6 监听地址，仅当 `forceIPv6` 为 `true` 时使用。
+IPv6 监听地址，在 `forceIPv4` 为 `false`（默认值）时使用。
 
 ---
 

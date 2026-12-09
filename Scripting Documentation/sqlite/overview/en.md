@@ -2,6 +2,8 @@ The SQLite module provides a structured, type-friendly, and predictable API for 
 
 SQLite is exposed as a **global namespace** and does not require importing. It supports both disk-based and in-memory databases, and covers common use cases such as executing SQL statements, performing queries, managing transactions, defining schemas, and inspecting database structures.
 
+This API is available on iPhone, iPad, and in the native Mac app. On Mac, scripts need SQLite permission. Disk databases also follow each script's file access. See [Database Connections](../connection/en.md) for permissions and connection lifetime.
+
 ---
 
 ## Getting Started

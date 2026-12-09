@@ -1,3 +1,5 @@
+Rime is available only on iOS and iPadOS.
+
 The `Rime` namespace exposes a programmable Chinese input-method engine that ships with the main app and the keyboard extension. Use it to build custom input flows: load schemas, feed key events, render candidates yourself, and commit the chosen text.
 
 The engine is process-global; you set it up once and create one `Rime.Session` per input session.

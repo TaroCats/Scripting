@@ -1,5 +1,8 @@
 提供对 GitHub REST API 的已认证访问能力。
 
+
+在 Mac 上可通过「设置 → 开发者 → GitHub」登录或管理访问令牌。脚本首次请求某项 GitHub 权限时，请从主 App 运行并保持脚本窗口可见。Mac 小组件使用该脚本已在主 App 获得的授权。
+
 使用前提：
 
 * 需要在 `Settings → GitHub` 中配置 Personal Access Token
@@ -94,6 +97,8 @@ console.log(availability.tokenConfigured)
 ---
 
 ## 权限管理
+
+通过其他脚本启动的实例可以使用目标脚本已有的 GitHub 授权，前提是该次启动获准使用权限。在这类实例里，`requestPermissions()` 只返回已经可用的权限。要授予新权限，请直接运行目标脚本，或在它的「GitHub 访问控制」中设置。在这类实例里，`getPermissionStatus()` 对当前无法使用的权限返回 `denied`。
 
 ### getPermissionStatus()
 

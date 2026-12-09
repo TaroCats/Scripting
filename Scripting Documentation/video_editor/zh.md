@@ -13,12 +13,12 @@ namespace VideoEditor
 
 ## 功能概述
 
-* 以全屏方式展示指定视频文件的裁剪界面
+* iOS 以全屏方式展示系统裁剪界面；macOS 在脚本窗口或启动脚本的脚本库窗口打开系统裁剪面板
 * 用户可以拖动时间轴设置起止点、预览，然后确认或取消
 * 确认后返回裁剪结果的文件路径；用户取消时返回 `null`
 * 裁剪结果会写入**临时目录中的新文件**，如需保留请自行拷贝或移动
 * 同一时刻只能存在**一个**裁剪界面
-* 需要有可见的脚本界面，因此不适用于小组件与通知脚本
+* `present()` 需要可见的脚本界面。Mac 原生小组件、分享脚本和通知内容脚本可用 `canEditVideo()` 检查有权访问的视频文件。
 
 ---
 
@@ -48,6 +48,7 @@ namespace VideoEditor
 
 * 视频可以裁剪时 resolve `true`
 * 文件不存在或格式不受支持时 resolve `false`
+* macOS 上，如果脚本无权访问文件，也会 resolve `false`
 * 不会抛出错误
 
 ---
@@ -75,6 +76,8 @@ type VideoEditorQuality =
   | 'iFrame1280x720'
   | 'iFrame960x540'
 ```
+
+macOS 支持 `high`、`medium`、`low` 和 `640x480`。传入任一 iFrame 格式时，Promise 会被拒绝。Mac 裁剪面板在用户确认时检查 `maximumDuration`。如果选段过长，面板会提示用户缩短选段，再次确认。
 
 #### 返回值
 
@@ -195,5 +198,5 @@ function TrimButton({ filePath }: { filePath: string }) {
 
 * 仅支持裁剪，界面不提供其他编辑操作
 * 结果始终写入新文件，源视频不会被修改
-* 需要有可见的脚本界面，无法在小组件与通知脚本中使用
+* 裁剪界面需要可见的前台窗口。
 * `maximumDuration` 限制的是裁剪结果的长度，而不是源视频的长度

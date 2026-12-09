@@ -1,5 +1,7 @@
 # External Display
 
+This API supports iPhone and iPad through a system-managed, noninteractive external-display scene. `ExternalDisplay` is not registered in the native Mac app, which does not provide this UIKit scene host. On Mac, present supported JSX with `Navigation.present()` in the ordinary script window. Moving that window to another screen keeps its normal window behavior.
+
 Show an independent image on a connected display while keeping controls on the device. Connect AirPlay **Screen Mirroring** in Control Center, or attach a physical display; this API does not choose or connect receivers. Media output selection and screen mirroring are different system operations.
 
 `ExternalDisplay.createPresentation(): Promise<ExternalDisplayPresentation>` requires a foreground main App script with its own visible page. Call it from a button or after the page appears. It registers presentation intent and can resolve while no display is connected. Only one image handle or `ExternalDisplayContent` may own the App's external presentation; competing requests reject instead of replacing another script.

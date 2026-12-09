@@ -1,5 +1,9 @@
 Scripting app 提供了 `PDFDocument` 和 `PDFPage` 两个类，封装了 PDFKit 功能，支持加载、修改、提取、保存 PDF 文件，并支持同步或异步的操作方式。
 
+Mac 小组件脚本也可以使用 `PDFDocument` 和 `PDFPage` 处理数据及有权限的文件。
+
+原生 Mac App 复用 PDFKit 接口。`PDFPage.fromImage()` 接收 Mac 或 iOS 图像 API 返回的脚本 `UIImage` 对象。
+
 ---
 
 ## `PDFPage` 类

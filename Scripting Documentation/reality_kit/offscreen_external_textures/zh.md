@@ -1,6 +1,6 @@
 # 离屏外部纹理
 
-使用 `OffscreenRenderer.renderWithExternalTexture` 可以在一次离屏渲染中，将相机帧或像素缓冲绘制到一个平面上。使用前先检查 `RealityKit.getCapabilities().offscreenExternalTextures`。此 API 需要 iOS 27 或更高版本。
+使用 `OffscreenRenderer.renderWithExternalTexture` 可以在一次离屏渲染中，将相机帧或像素缓冲绘制到一个平面上。使用前先检查 `RealityKit.getCapabilities().offscreenExternalTextures`。此 API 需要 iOS 27 或 macOS 27 及以上版本。
 
 ## 从像素缓冲渲染
 

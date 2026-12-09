@@ -1,8 +1,10 @@
-Three lower-level companions to `AVAsset`, mirroring the iOS `AVAssetExportSession` / `AVAssetReader` / `AVAssetWriter` APIs:
+Three lower-level companions to `AVAsset`, wrapping the system’s `AVAssetExportSession` / `AVAssetReader` / `AVAssetWriter` APIs:
 
 * **`AVAssetExportSession`** — high-level transcoding / re-encoding with a preset name.
 * **`AVAssetReader` + outputs** — pull decoded video frames as `UIImage` or PCM audio as `Float32Array`.
 * **`AVAssetWriter` + `AVAssetWriterInput`** — push frames / samples produced in JS into a new mp4 / m4a file.
+
+These APIs are available on iPhone, iPad, and Mac. On Mac, use input and output paths the script can access.
 
 > **Local files only.** Both `AVAssetReader` and `AVAssetExportSession` are unreliable when fed an HTTP-streamed asset. Download remote sources to a local path first (`fetch()` + `FileManager.writeAsBytes()`), then construct the asset from that path.
 

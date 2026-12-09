@@ -1,4 +1,4 @@
-在 iOS 18 及以上，可通过 `RealityKit.OffscreenRenderer.setPostProcess(options)` 对每张离屏画面执行 Metal compute kernel。传入 `null` 清除效果。pipeline 由 [Metal](scripting://doc?title=Metal%20Compute) 创建。
+在 iOS 18 或 macOS 15 及以上，可通过 `RealityKit.OffscreenRenderer.setPostProcess(options)` 对每张离屏画面执行 Metal compute kernel。传入 `null` 清除效果。pipeline 由 [Metal](scripting://doc?title=Metal%20Compute) 创建。
 
 - kernel 在 `sourceColorIndex`（默认 0）用 `texture2d<float, access::read>` 或 `texture2d<half, access::read>` 读取渲染后的颜色。
 - 在 `targetColorIndex`（默认 1）用独立的 `texture2d<float, access::write>` 或 `texture2d<half, access::write>` 写出颜色。未写入的像素保留原色。

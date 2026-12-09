@@ -2,6 +2,8 @@ IntentMemoryStorage 是一个用于 **在多个 AppIntent 执行之间保留临�
 
 以下文档基于你之前确认的完整版结构，并加入系统行为的解释。
 
+Mac 小组件和控制中心小组件脚本可以使用 `IntentMemoryStorage`。数据只在当前执行进程内可用，进程退出即丢失。
+
 ---
 
 ## 概述

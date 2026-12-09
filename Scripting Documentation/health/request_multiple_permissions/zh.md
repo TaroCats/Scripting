@@ -52,5 +52,5 @@ await Health.queryWorkouts({ limit: 1 })
 
 ## 说明
 
-* 查询前先检查 `Health.isHealthDataAvailable`;在不支持 HealthKit 的设备上它为 `false`。
+* 跨平台脚本在查询前应先检查 `typeof Health !== "undefined" && Health.isHealthDataAvailable`。Mac 版 Scripting 不提供 `Health`。
 * 授权弹框只会列出尚未确定状态的数据类型。如果所有类型都已授权,则不会弹框,查询会立即执行。

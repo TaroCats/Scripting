@@ -6,6 +6,8 @@ Scripting 提供了一套与 SwiftUI Drag & Drop 行为模型高度一致的 API
 * **onDrop**：将当前视图声明为放置目标
 * **DropInfo / ItemProvider / UTType**：描述拖拽内容与状态的上下文对象
 
+Mac 脚本窗口支持 `onDrag`、`onDrop`、`onDropContent` 和文本命令 `copyable`、`cuttable`、`pasteDestination`。拖放配置、会话回调和拖拽容器需要 macOS 26 及以上版本。原生重排需要 macOS 27 及以上版本，此前拖放会话的 `reorderDestination` 返回 `null`。
+
 拖拽与放置是一个严格受系统控制的交互流程，部分 API 只能在特定回调中调用，文档中会明确指出这些限制。
 
 ---

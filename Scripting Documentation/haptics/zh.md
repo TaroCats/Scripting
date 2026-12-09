@@ -1,5 +1,7 @@
 `Haptics` 为脚本暴露 Core Haptics，用于创建比 `HapticFeedback` 快捷方法更精细的自定义触觉 pattern。
 
+iPhone、iPad 和 Mac 主 App 支持此 API。播放前请检查系统报告的硬件能力。Mac 上省略 `audioSession` 或传入 `null`，由系统创建原生引擎。Mac 不支持 `SharedAudioSession`。
+
 简单的一次性效果可以用 `Haptics.transient()` 或 `Haptics.continuous()`。如果需要精确时间线、包络、动态参数、AHAP 数据或可复用 player，则使用 `HapticEngine`、`HapticPattern`、`HapticEvent` 和参数对象。
 
 ```ts

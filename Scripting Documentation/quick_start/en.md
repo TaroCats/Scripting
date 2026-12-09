@@ -19,6 +19,8 @@ In Scripting, you’ll create simple UI elements by defining them with function 
 
 Before you begin coding, you need to **create a script project**. Once the project is set up, write your code in the `index.tsx` file. This is your main entry point for defining UI components and logic.
 
+On iPhone and iPad, open **More** (or **Tools** in the sidebar), then choose **Automation → Quick Actions** and select up to four scripts. Touch and hold the Scripting icon on the Home Screen, then tap a script name to run its main entry point.
+
 Example setup in `index.tsx`:
 
 ```tsx

@@ -1,6 +1,6 @@
 # 外部纹理
 
-使用 `RealityKit.ExternalTexture` 可以在 RealityKit 材质上显示 `PixelBuffer` 或 `AVCaptureVideoFrame` 的快照。此 API 需要 iOS 27 或更高版本。使用前先检查 `RealityKit.getCapabilities().externalTextures`。
+使用 `RealityKit.ExternalTexture` 可以在 RealityKit 材质上显示 `PixelBuffer` 或 `AVCaptureVideoFrame` 的快照。此 API 需要 iOS 27 或 macOS 27 及以上版本。使用前先检查 `RealityKit.getCapabilities().externalTextures`。
 
 ## 创建和绑定快照
 

@@ -1,6 +1,8 @@
-The **QuickLook API** in the Scripting app provides a simple way to preview text, images, or files within your scripts. This is a wrapper around iOS QuickLook capabilities, allowing you to quickly display previews for a wide range of content types. 
+The **QuickLook API** uses the system preview to show text, images, and files from scripts on iOS and macOS.
 
 Each method returns a promise that resolves when the QuickLook view is dismissed, enabling you to chain actions or handle post-preview logic easily.
+
+On Mac, Quick Look opens from the visible script window or the script library window that started the run. A script can open one preview at a time. For `previewURLs`, pass readable local file paths. A request rejects if the script cannot open the preview. The `fullscreen` argument controls the iOS presentation. On Mac, Quick Look controls its own display mode.
 
 ---
 

@@ -1,5 +1,7 @@
 # AVPlayerView
 
+On macOS, the main app uses the AppKit `AVPlayerView` for controller mode and the same `AVPlayerLayer` for layer mode. System PiP is supported in both modes. Automatic PiP when leaving the app and automatic full-screen transitions are iOS and iPadOS options.
+
 `AVPlayerView` displays video using a native controller or a video layer. In Scripting 3.2.2, normal pages default to `AVPlayerViewController`, while custom `contextMenu.preview` subtrees default to `AVPlayerLayer`. An explicit `renderingMode` overrides this default.
 
 The PiP, native controls, full-screen and Now Playing configuration described below applies to **controller mode**. The caller owns the AVPlayer in both modes.

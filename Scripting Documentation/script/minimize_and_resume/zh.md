@@ -5,6 +5,8 @@
 * 带有 UI 的长生命周期脚本，需要在用户收起界面后保持状态
 * 不提供 UI 但希望常驻运行的脚本，例如仅发送通知或等待外部触发
 
+在 Mac 上，`Script.supportsMinimization()` 和 `Script.isMinimized()` 返回 `false`，`Script.minimize()` 的 Promise 也返回 `false`。下拉设置和脚本最小化、恢复监听适用于 iPhone 和 iPad App。Mac 窗口可以继续使用系统自带的控制按钮。
+
 ---
 
 ## 运行机制概述

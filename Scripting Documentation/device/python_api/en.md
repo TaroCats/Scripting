@@ -1,5 +1,7 @@
 The `scripting` Python package exposes `Device` with read-only properties describing the host device — model, system version, screen, locale, battery, and orientation. Each property fires a single RPC call to fetch the current value; cache the result yourself if you read the same property in a tight loop.
 
+On macOS, device information uses the same values as the JavaScript `Device` API. Orientation is `"unknown"` and the orientation flags are false. A Mac without a battery reports `"unknown"` and `-1` for its battery state and level. Reading `proximityState` raises `RuntimeError`.
+
 ```python
 import scripting; Device = scripting.Device
 
@@ -20,6 +22,7 @@ print(Device.model, Device.systemName, Device.systemVersion)
 | `Device.systemVersion` | str | E.g. `"17.0"`. |
 | `Device.isiPhone` | bool | The current device is an iPhone. |
 | `Device.isiPad` | bool | The current device is an iPad. |
+| `Device.isMac` | bool | True in the native Mac app. |
 | `Device.isiOSAppOnMac` | bool | Running as an iOS app on Mac (Catalyst-style). |
 
 ### Screen

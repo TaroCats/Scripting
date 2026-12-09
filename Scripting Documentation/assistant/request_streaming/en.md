@@ -1,3 +1,5 @@
+Supported in iPhone, iPad and native Mac main-app scripts. Mac requests use the existing Mac Provider configuration and credentials; no conversation UI is required. Script exit or stream cancellation cancels the request.
+
 `requestStreaming` requests a **streaming response** from the Assistant.
 Instead of returning a complete result at once, the Assistant emits **chunks incrementally** as the model generates output.
 

@@ -1,6 +1,6 @@
 # 网格逐实例属性
 
-为同一个动态网格的多个副本提供不同的颜色、UV 坐标或其他网格属性。在 iOS 27 或更高版本上，可在受支持的前台 App 脚本中通过 `RealityKit.getCapabilities().meshInstanceAttributes` 检查可用性。另用 `InstanceData` 设置绘制数量和每个副本的位置。
+为同一个动态网格的多个副本提供不同的颜色、UV 坐标或其他网格属性。在 iOS 27 或 macOS 27 及以上版本上，可在受支持的前台 App 脚本中通过 `RealityKit.getCapabilities().meshInstanceAttributes` 检查可用性。另用 `InstanceData` 设置绘制数量和每个副本的位置。
 
 ## 让两个副本共享一种颜色
 

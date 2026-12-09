@@ -2,6 +2,8 @@
 
 这套系统适用于提供主操作、上下文操作或增强文本输入时的交互体验。
 
+在 macOS 上，工具栏内容显示在脚本窗口的工具栏中。`topBarLeading` 对应导航操作，`topBarTrailing` 和 `topBarPinnedTrailing` 对应主要操作。`ToolbarSpacer`、`DefaultToolbarItem` 和 `sharedBackgroundVisibility` 要求 macOS 26.0+；项目的 `visibilityPriority` 要求 macOS 26.1+，`contentMarginsRemoved` 要求 macOS 27.0+。垂直工具栏的 `axisBehavior` 选项和 `ToolbarOverflowMenu` 仍仅适用于 iOS。
+
 ---
 
 ## 定义

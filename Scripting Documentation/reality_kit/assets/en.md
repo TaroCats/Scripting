@@ -4,4 +4,4 @@
 
 Loading from a path follows the script’s file permissions. If the synchronous `Texture.load` reports a permissions error, grant file access before retrying.
 
-On iOS 18 or later, `Material.loadShaderGraph` loads a named material from a trusted local asset. Read named parameters using `parameterNames()` and `parameter(name)`. `withParameter(name, value)` returns a material with the typed value applied. Assign the returned material to the entity to use it.
+On iOS 18 or macOS 15 or later, `Material.loadShaderGraph` loads a named material from a trusted local asset. Read named parameters using `parameterNames()` and `parameter(name)`. `withParameter(name, value)` returns a material with the typed value applied. Assign the returned material to the entity to use it.

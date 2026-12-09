@@ -1,6 +1,6 @@
 # RealityKit Mesh Deformation Stacks
 
-Mesh deformation stacks apply ordered stages to meshes in foreground App scripts on iOS 27 or later. Check `RealityKit.getCapabilities().meshDeformationStacks` and `customMeshDeformers` before using them.
+Mesh deformation stacks apply ordered stages to meshes in foreground App scripts on iOS 27 or macOS 27 or later. Check `RealityKit.getCapabilities().meshDeformationStacks` and `customMeshDeformers` before using them.
 
 ## Choose targets and stages
 

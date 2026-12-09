@@ -24,17 +24,16 @@ DSP. It can optionally write the captured audio to a WAV file.
 
 ## Usage
 
-### Setup the audio session
+### Set up the audio input
 
-`AudioCapture` shares the system audio session with the rest of the app.
-Activate it once before creating the capture instance:
+On iPhone and iPad, configure and activate `SharedAudioSession` before creating
+the capture instance. On Mac, `AudioCapture` uses the system audio input directly.
 
 ```ts
-await SharedAudioSession.setActive(true)
-await SharedAudioSession.setCategory(
-  "playAndRecord",
-  ["defaultToSpeaker"]
-)
+if (!Device.isMac) {
+  await SharedAudioSession.setCategory("playAndRecord", ["defaultToSpeaker"])
+  await SharedAudioSession.setActive(true)
+}
 ```
 
 ### Create an AudioCapture instance
@@ -145,7 +144,8 @@ Requests microphone permission and constructs an instance.
 - **config.format** (`"float32" | "int16"`, optional): Sample format for
   `onBuffer.samples`. Default `"float32"`.
 - **config.saveTo** (string, optional): If set, captured audio is
-  written to this path as a 32-bit float WAV file.
+  written to this path as a 32-bit float WAV file. On Mac, use a path the
+  script can write to, such as a file in `FileManager.documentsDirectory`.
 
 Returns a `Promise<AudioCapture>`.
 
@@ -198,8 +198,10 @@ Error callback. Fires on engine startup failure or runtime issues.
 import { Path } from 'scripting'
 
 async function run() {
-  await SharedAudioSession.setActive(true)
-  await SharedAudioSession.setCategory("playAndRecord", ["defaultToSpeaker"])
+  if (!Device.isMac) {
+    await SharedAudioSession.setCategory("playAndRecord", ["defaultToSpeaker"])
+    await SharedAudioSession.setActive(true)
+  }
 
   const capture = await AudioCapture.create({
     sampleRate: 44100,

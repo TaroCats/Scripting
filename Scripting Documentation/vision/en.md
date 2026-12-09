@@ -1,4 +1,6 @@
-The global `Vision` API recognizes text in images and scans documents. It also analyzes faces, body poses and hand poses in still images and camera frames.
+The global `Vision` API recognizes text and analyzes faces, body poses, and hand poses in still images and camera frames on iOS 17 and macOS 14 or later. Document scanning is available on iOS.
+
+Mac widget scripts can use `Vision` to process supplied images. Camera capture requires an app that provides a capture session.
 
 Use [Live Text](scripting://doc?title=Live%20Text) to read all text in a still image or let people select it directly in the image.
 
@@ -66,10 +68,37 @@ Recognizes text from the provided image.
   - `text`: All recognized text combined into a single string.
   - `candidates`: Array of recognized text blocks with details.
 
+Each candidate’s `boundingBox` is normalized to the display-oriented image (0…1, origin at the bottom left). Set `includeRangeGeometry` to use `boundingBoxForRange({ location, length })` on a candidate. It returns a rectangle and four corners for a substring. Use UTF-16 offsets, as with JavaScript’s `indexOf` and `length`. The range must be nonempty and align with character boundaries. The geometry is approximate and accurate recognition usually returns word-level bounds. Use `Vision.imagePointToPixels` to convert normalized coordinates to display pixels with a top-left origin.
+
+`maxCandidates` defaults to 1 and accepts up to 10. Each text block keeps the best candidate as its main result and exposes the remaining candidates in `alternatives`. Calculate a range from the selected candidate’s own `content`.
+
+### Barcodes in images and batched text recognition
+
+`Vision.detectBarcodes(image, options?)` returns each code’s `id`, `revision`, `confidence`, `symbology`, `payload`, `boundingBox`, and `corners`. QR and linear barcodes use the same coordinates. Barcode and text results still refer to the full image when `regionOfInterest` is set. If Vision cannot decode a string, `payload` is `null` and the geometry is still available. Filter by `symbologies` and check supported formats in `Vision.getCapabilities().requests.barcodes.symbologiesByRevision`.
+
+```ts
+const [codes, text] = await Vision.perform(image, [
+  Vision.Request.barcodes({ symbologies: ['qr', 'code128'] }),
+  Vision.Request.text({ includeRangeGeometry: true }),
+])
+if (codes.kind === 'barcodes') {
+  for (const code of codes.observations) console.log(code.symbology, code.boundingBox)
+}
+if (text.kind === 'text') {
+  for (const line of text.observations) {
+    const location = line.content.indexOf('Tom Li')
+    if (location >= 0) {
+      const geometry = line.boundingBoxForRange?.({ location, length: 'Tom Li'.length })
+      console.log(geometry?.boundingBox ?? line.boundingBox)
+    }
+  }
+}
+```
+
 ---
 
 ### `scanDocument(options?: RecognizeTextOptions): Promise<string[]>`
-Scans a document using the device's camera and recognizes text.
+On iOS, scans a document using the device's camera and recognizes text. On macOS, the Promise rejects with `unsupported`. Use `Vision.recognizeText` for an existing image.
 
 - **Parameters**:
   - `options` *(optional)*: Recognition options.

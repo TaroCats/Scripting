@@ -1,3 +1,5 @@
+Rime 输入法仅支持 iOS 和 iPadOS。
+
 `Rime` namespace 暴露了一个可编程的中文输入法引擎，可在主 App 和键盘扩展中使用。脚本可以加载方案（schema）、喂入按键事件、自行绘制候选条，并提交所选文本。
 
 引擎是进程级的：调用一次 `Rime.setup()` 即可，之后每次输入会话用 `new Rime.Session()` 拿一个独立 session。

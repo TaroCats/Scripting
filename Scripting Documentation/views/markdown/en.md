@@ -85,10 +85,22 @@ If set to `true`, the Markdown view will automatically use the default highlight
 
 Default: `true`
 
-Controls whether the Markdown view is scrollable. Set to `false` to embed static Markdown content in a fixed area (e.g. inside a scrollable parent container).
+Controls horizontal scrolling of code blocks. This does not control table layout; use `tableScrollable` for tables.
 
 ```tsx
 <Markdown content="# Title" scrollable={false} />
+```
+
+---
+
+### `tableScrollable?: boolean`
+
+Default: `true`
+
+Long cell text wraps within an adaptive width. Tables that exceed the available width scroll horizontally by default. Set to `false` to fit all columns to the available width without horizontal scrolling. This setting is independent of code-block `scrollable`; it does not add a display button above the table.
+
+```tsx
+<Markdown content={report} tableScrollable={false} />
 ```
 
 ---

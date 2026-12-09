@@ -1,5 +1,7 @@
 Live Photo 是一张照片 + 拍照前后短短一段 `.mov`。`AVCapturePhotoOutput` 让你**按次**决定要不要拍——在 `capturePhoto` 时传 `livePhotoMovieFile`,resolve 出来同时包含静态图和 movie 文件路径。
 
+Live Photo 采集适用于 iPhone 和 iPad。在 macOS 上，Live Photo 能力为 `false`，编解码器列表为空，携带 `livePhotoMovieFile` 的采集请求会以 `unsupported` 错误拒绝。可以继续拍摄普通照片。
+
 ## 前置条件
 
 * `isLivePhotoCaptureSupported === true`(所有有相机的 iPhone 都满足)。

@@ -1,5 +1,7 @@
 `SSHClient` 类用于连接远程 SSH 服务器，支持执行命令、打开 TTY/PTY 会话、使用 SFTP 进行文件传输，以及通过跳板主机进行多级 SSH 跳转。该类是建立和管理 SSH 会话的核心接口。
 
+在 macOS 上，主 App 和小组件可以直连指定的 SSH 主机。将服务器的 OpenSSH 公钥传给 `trustedHostKeys` 即可验证其身份。省略此项时，客户端会接受服务器提供的公钥。交互式终端方法 `withPTY` 和 `withTTY` 需要 macOS 15 或更高版本。
+
 ---
 
 ## 静态方法
@@ -25,7 +27,7 @@
     可选的受信任服务器公钥列表。如果提供，客户端将验证服务器公钥。
 
   * `tailscale?`（`Tailscale.Session`）：
-    可选的应用内 Tailscale 会话。提供时必须设置 `trustedHostKeys`，且 `reconnect` 必须为 `"never"`。通过同一 SSH 客户端使用现有命令和 SFTP 方法，无需开启 VPN。`Tailscale` 与 `SSHClient` 均为全局 API，不需要从 `scripting` 导入。
+    可选的 iOS 应用内 Tailscale 会话。提供时必须设置 `trustedHostKeys`，且 `reconnect` 必须为 `"never"`。通过同一 SSH 客户端使用现有命令和 SFTP 方法，无需开启 VPN。`Tailscale` 与 `SSHClient` 均为全局 API，不需要从 `scripting` 导入。
 
   * `reconnect?`（`"never" | "once" | "always"`）：
     可选的重连策略，默认是 `"never"`。

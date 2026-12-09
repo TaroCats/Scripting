@@ -1,6 +1,6 @@
 脚本可以接管 App 首页的一个 Tab。在脚本项目里新增 `home_screen_default_ui.tsx`，默认导出一个函数组件，然后在 Tab 里选中该脚本，这个组件就会作为一个完整的 Tab 渲染出来，与 Scripts、Agent、Tools、Settings 并列。
 
-到 **设置** 打开 **Show Home Tab** 开关，Tab 才会出现，默认是关的。
+在 iPhone 上，从 **设置** 打开 **显示 Home 标签页**。在 iPad 和 Mac 上，从 **工具 → 脚本集成 → 首页脚本** 设置并开启最多五个脚本。在侧边栏选择脚本即可打开其界面。
 
 ## 文件
 
@@ -33,7 +33,7 @@ export default function HomeScreenView() {
 - 必须有 **默认导出**，且导出的是一个函数组件。
 - 组件占据整个 Tab，导航形态由你自己决定：`NavigationStack`、`NavigationSplitView`、或者干脆不要导航栏都行，App 不会替你套。
 
-**Reload / Choose Script / Clear Selection** 这组操作在 tab bar 上长按 Home 图标调出，App 不会往你的界面里塞任何东西。
+**Reload / Choose Script / Clear Selection** 通过首页图标的菜单打开。在 Mac 上右键点击图标，在 iPhone 和 iPad 上长按图标。
 
 运行时 `Script.env` 的值是 `"home_screen"`，可以据此和 `index.tsx` 复用同一份组件却走不同分支。
 
@@ -51,10 +51,10 @@ export default function HomeScreenView() {
 
 ## 生命周期
 
-只要 Tab 处于开启状态，实例就一直存活：
+首页首次渲染后，只要所在窗口保持打开，脚本实例就会继续运行：
 
 - 切到别的 Tab 再切回来，组件状态保留，不会重建。
-- 改了代码**不会**热更新。改完长按 tab bar 上的 Home 图标，点 **Reload**。
+- 改了代码**不会**热更新。改完打开首页图标的菜单，点 **Reload**。
 - 关闭开关、换脚本、清除选择，都会停止当前运行的实例。
 
 正因为常驻，请把它当成一个长期存在的页面来写：定时器、订阅、内存里的大数据在关闭 Tab 之前都会一直占着。
@@ -91,12 +91,14 @@ off()
 - App 退到后台再回来是另一条轴，不从这里发；那个用 SwiftUI 的 `scenePhase` 处理。
 - 回调在主线程执行，别在里面做重活。
 
+Mac 上，每个工作区窗口只向该窗口中已运行的首页脚本发送事件。
+
 ## 选择脚本
 
-选择、切换、清除都在 Tab 内完成，设置里只有那个开关：
+在 iPhone 上，通过「默认脚本」或 Home 标签页菜单选择脚本或清除选择。在 iPad 和 Mac 上，通过「首页脚本」单独管理每个槽位。关闭槽位会保留所选脚本。槽位已开启且脚本提供首页入口文件时，侧边栏会显示该脚本。
 
-- 未选择脚本、或所选脚本已不再提供该文件时，空状态上直接给出选择入口。
-- 已经在渲染时，长按 tab bar 上的 Home 图标换脚本或清除选择。
+- 在 iPhone 上，未选择脚本或所选脚本已不再提供该文件时，空状态会提供选择入口。
+- 首页正在渲染时，可通过图标菜单换脚本或清除选择。
 
 列表只显示包含 `home_screen_default_ui.tsx` 的脚本。
 
@@ -115,4 +117,4 @@ Tab 的图标取自所选脚本自己的图标，所以换个脚本图标，这�
 
 ## 默认脚本设置
 
-也可以通过 **更多 → 默认脚本 → Home Screen** 选择首页脚本，原有长按菜单仍然保留。同一页面还可选择相机控制脚本；相机入口使用 index.tsx 和 camera_control 环境，不替代 Home 组件。
+在 iPhone 上，可通过 **更多 → 默认脚本 → Home Screen** 选择首页脚本。「默认脚本」也可配置相机控制脚本。相机入口使用 `index.tsx` 和 `camera_control` 环境。

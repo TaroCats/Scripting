@@ -1,6 +1,6 @@
 # RealityKit 骨骼重定向
 
-iOS 27 或更新版本可用 `RetargetingConfiguration.automatchBiped()` 或 `automatchQuadruped()` 在兼容角色之间迁移动作。两个工厂都接收源骨架和目标骨架。RealityKit 根据两个关节层级识别解剖关节。同一匹配配置可用于源骨架的多个动画片段。
+iOS 27 或 macOS 27 及以上版本可用 `RetargetingConfiguration.automatchBiped()` 或 `automatchQuadruped()` 在兼容角色之间迁移动作。两个工厂都接收源骨架和目标骨架。RealityKit 根据两个关节层级识别解剖关节。同一匹配配置可用于源骨架的多个动画片段。
 
 ```ts
 function retargetWalk(

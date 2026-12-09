@@ -40,6 +40,8 @@
 
 是否已授权使用 Apple Notification Center Service（仅适用于支持 ANCS 的设备）。
 
+macOS 不提供 ANCS 授权状态，Mac 上此属性返回 `false`。
+
 ---
 
 ### `services: BluetoothService[] | null`

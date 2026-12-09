@@ -1,5 +1,7 @@
 The `MailUI` module allows your script to present a native mail compose view, enabling users to send emails with recipients, subject, body, and attachments prefilled. It also provides a way to check whether the device is capable of sending emails.
 
+`MailUI` and the deprecated `Mail` alias require the iOS in-app mail composer and are unavailable in the native Mac app.
+
 The original `Mail` module is deprecated and has been replaced by `MailUI`.
 
 ---

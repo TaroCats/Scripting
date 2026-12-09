@@ -1,5 +1,7 @@
 # Screen Capture: Images
 
+Native Mac requires macOS 27 or later and returns the same script `UIImage` wrapper backed by a native Mac image. Use display or system scope; image conversion and disposal follow the same rules below.
+
 `session.nextFrame({timeoutMs?, signal?, image?})` waits for a new complete/started image received after the call. Default timeout is 5000 ms; 0 waits without a deadline. Only one helper read may be pending, including conversion. An individual read signal cancels that read without ending the session; the session's own signal controls its lifetime.
 
 `latestFrame({maxAgeMs?, image?})` returns an eligible cached image or `null` immediately, without waiting. Default maximum age is 1000 ms, 0 permits only a current sample, and `Infinity` removes the age limit. Ages use monotonic native receive times. Stopping clears the cache; reading an ended session rejects `sessionEnded`.

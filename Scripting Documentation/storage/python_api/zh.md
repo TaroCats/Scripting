@@ -6,6 +6,8 @@ import scripting; Storage = scripting.Storage
 
 默认每个脚本的 key 与其他脚本隔离。`shared=True` 时操作所有脚本共享的全局域。
 
+在 Mac 上，由脚本启动的 Python 使用该脚本的存储命名空间。Agent Shell 批处理命令独立运行，没有脚本的 Storage 通道。
+
 ---
 
 ## 方法

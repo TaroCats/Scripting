@@ -2,9 +2,11 @@
 
 Use `colorEffect`, `layerEffect`, and `distortionEffect` to tint a view, vary the blur across an image, or distort the rendered content. These modifiers are available on views from `scripting`. `ShaderLibrary` and `Shader` are globals. Load libraries and create arguments with `Shader.Argument` directly in your script without importing either global.
 
-Use these modifiers in a supported SwiftUI view. The built-in library requires iOS 17 or later. Loading a precompiled library requires iOS 18 or later and a Metal device. Use `await ShaderLibrary.getCapabilities()` to check `builtIn`, `projectLibraries`, and `platform` (`iphoneos`, `iphonesimulator`, or `null`). The library can be loaded before any view is presented, including in `scripting-ts project` and saved editor previews. `projectLibraries` describes the current script context. The manifest and file permissions are checked when you call `load()`. The runnable documentation preview uses the built-in effects. To try a custom shader, run the example from a saved project with the assets below.
+Use these modifiers in a supported SwiftUI view. The built-in library requires iOS 17 or later. Loading a precompiled library requires iOS 18 or later and a Metal device. Use `await ShaderLibrary.getCapabilities()` to check `builtIn`, `projectLibraries`, and `platform` (`iphoneos`, `iphonesimulator`, `macosx`, or `null`). The library can be loaded before any view is presented, including in `scripting-ts project` and saved editor previews. `projectLibraries` describes the current script context. The manifest and file permissions are checked when you call `load()`. The runnable documentation preview uses the built-in effects. To try a custom shader, run the example from a saved project with the assets below.
 
-The capability flags describe the library API. Apply the effect in a supported foreground Scripting view. If your script cannot show a permission prompt, grant file access before running it. Use SwiftUI views such as `Image` and `Rectangle` as shader inputs. UIKit-backed views such as web views and video players can render as placeholders. [Apple's SwiftUI shader documentation](https://developer.apple.com/documentation/swiftui/shader)
+The capability flags describe the library API. You can apply the modifiers to SwiftUI views in script UIs such as Home Tab and Intent. The effect appears when the rendering host supports SwiftUI shaders. If your script cannot show a permission prompt, grant file access before running it. Use SwiftUI views such as `Image` and `Rectangle` as shader inputs. UIKit-backed views such as web views and video players can render as placeholders. [Apple's SwiftUI shader documentation](https://developer.apple.com/documentation/swiftui/shader)
+
+On native Mac, the built-in library is available from macOS 14. Project libraries require macOS 15 or later.
 
 ## Modifiers and arguments
 
@@ -205,6 +207,13 @@ jobs:
 In the repository's **Actions** tab, select **Build Metal libraries** and click **Run workflow**. After it succeeds, open the run and download **metal-libraries** from **Artifacts**. Extract the two `.metallib` files into your Scripting project's `shaders/` directory beside the manifest below. [Run a workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) · [Download artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
 
 ### Add the library to Scripting
+
+For Mac, compile a separate library with the macOS SDK and add `"macosx": "Effects.macosx.metallib"` to the manifest’s `libraries` object.
+
+```sh
+xcrun -sdk macosx metal -c Effects.metal -o Effects.macosx.air
+xcrun -sdk macosx metallib Effects.macosx.air -o Effects.macosx.metallib
+```
 
 Save this manifest as `shaders/effects.json`. Keep the JSON and compiled libraries in a project folder such as `shaders/` to include them when you share the project. You can remove the intermediate `.air` files after compilation. You can omit a platform entry if you only intend to run on the other platform.
 

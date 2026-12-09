@@ -11,7 +11,7 @@ async function stop() {
 }
 function Demo() {
   const dismiss = Navigation.useDismiss()
-  const [message, setMessage] = useState("Ready · iOS 27+")
+  const [message, setMessage] = useState(Device.systemName === "macOS" ? "Camera effects are unavailable on Mac" : "Ready · iOS 27+")
   const [image, setImage] = useState<UIImage | null>(null)
   const [busy, setBusy] = useState(false)
   const report = (text: string) => { if (alive) setMessage(text) }
@@ -52,8 +52,8 @@ function Demo() {
   }
   return <NavigationStack><List navigationTitle="Camera Effect" toolbar={{ cancellationAction: <Button title="Close" action={dismiss} /> }}>
     <Text>{message}</Text>
-    <Button title="Start in-app camera capture" action={() => { void run(begin) }} disabled={busy || !ScreenCapture.isSupported} />
-    <Button title="Switch connected camera" action={() => { void run(switchCamera) }} disabled={busy || !ScreenCapture.isSupported} />
+    <Button title="Start in-app camera capture" action={() => { void run(begin) }} disabled={busy || !ScreenCapture.isSupported || Device.systemName === "macOS"} />
+    <Button title="Switch connected camera" action={() => { void run(switchCamera) }} disabled={busy || !ScreenCapture.isSupported || Device.systemName === "macOS"} />
     <Button title="Stop / Cancel" action={() => { void stop().catch(error => report(String(error))) }} />
     {image ? <Image image={image} resizable scaleToFit /> : null}
   </List></NavigationStack>

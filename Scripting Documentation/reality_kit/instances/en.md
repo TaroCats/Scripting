@@ -1,4 +1,4 @@
-Draw multiple copies of a mesh through one entity with RealityKit mesh instances. This API is available on iOS 26 or later. Check `RealityKit.getCapabilities().meshInstances` before using it. [RealityKit Meshes](scripting://doc?title=RealityKit%20Meshes)
+Draw multiple copies of a mesh through one entity with RealityKit mesh instances. This API is available on iOS 26 or macOS 26 or later. Check `RealityKit.getCapabilities().meshInstances` before using it. [RealityKit Meshes](scripting://doc?title=RealityKit%20Meshes)
 
 ## Create instance data
 
@@ -39,7 +39,7 @@ Every binding to the same `InstanceData` sees its updates. Entity clones share t
 
 Use `instances.compute()` to update those shared transforms with a Metal kernel. [RealityKit Instance Compute](scripting://doc?title=RealityKit%20Instance%20Compute)
 
-On iOS 27 or later, use [per-instance mesh attributes](scripting://doc?title=RealityKit%20Per-Instance%20Mesh%20Attributes) to vary colors or UVs across those copies.
+On iOS 27 or macOS 27 or later, use [per-instance mesh attributes](scripting://doc?title=RealityKit%20Per-Instance%20Mesh%20Attributes) to vary colors or UVs across those copies.
 
 The instance transforms are relative to the entity's transform. Instances are drawn within one scene entity, and collision components belong to the entity.
 

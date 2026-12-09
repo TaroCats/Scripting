@@ -1,6 +1,22 @@
 `Python` 全局对象可以从 JavaScript 或 TypeScript 运行 Python 代码片段和文件，与 Python 入口脚本共用内嵌解释器。
 
-内嵌运行时包含 [NumPy](scripting://doc?title=NumPy)，可用于数组计算和线性代数。
+`Python.run` 和 `Python.runFile` 使用调用脚本的 `pythonExecution` 权限。开启按脚本申请权限时，首次调用会为尚未设置的权限弹窗。被拒绝时，调用在执行前以 `SCRIPT_API_ACCESS_DENIED` 失败。
+
+## macOS
+
+每次调用都会在 Scripting 的沙盒中启动随包的 CPython 3.13.11 子进程。导入的模块、变量和环境修改仅对本次调用有效。工作目录默认为脚本项目，可用 `options.cwd` 选择项目内的目录。关闭脚本会取消其子进程。Mac 随包提供标准库、SQLite 和 SSL。NumPy 随 iOS/iPadOS 运行时提供。
+
+打开**工具 → Python 包**可从 PyPI 安装纯 Python 包，例如 `six==1.17.0`。包及其依赖都需要提供适用于 Python 3.13 的跨平台 wheel。安装内容保存在本机，`index.py`、`Python.run` 和选择 `runtime=python` 的 Agent Shell 工具都可导入。可从包的快捷菜单删除它。
+
+Python 项目请在现有 `script.json` 中将 `entry` 设为 `"index.py"`。库卡片及普通项目运行操作会使用当前所选库中配置的入口，以项目源目录为工作目录，并跳过 npm 安装。与 iPhone、iPad 一样，从卡片启动后会显示该次进程的控制台。可在“运行中的脚本”中重新打开控制台，使用“停止脚本”或运行中条目的关闭操作停止进程。关闭控制台后进程继续运行；完成输出和失败信息沿用原运行日志。
+
+需要可见脚本窗口的交互调用使用该次进程已打开的控制台。没有可见脚本窗口时，继续返回原有的不可用或无法提示结果。Mac Python 可在原执行线程使用 `ScriptSession.call(name, message, timeout=30000)` 调用已安装的 JavaScript、TypeScript 或 Python 服务。已安装的 Python 项目可在 `index.py` 中通过 `ScriptSession.serve` 注册同步处理函数。在 Mac 上，可从可见的 Python 控制台通过 `Script.run` 调用已安装的 JavaScript、TypeScript 或 Python 脚本并等待它退出时返回的值。
+
+Mac 上的 Python `Device` 命名空间与 `Storage` 复用同一条本地 RPC 连接。无需打开脚本窗口，即可读取 `Device.systemName`（`"macOS"`）、机型、系统版本、区域、电池、屏幕和外观属性。返回值沿用 Mac 的 JavaScript `Device` API：设备方向为 `"unknown"`，方向标志均为 `False`；没有内建电池时，电池状态和电量分别为 `"unknown"`、`-1`。macOS 不支持 `Device.proximityState`，读取时会抛出 `RuntimeError`。未绑定 JavaScript 脚本窗口时，屏幕和外观取当前主显示器与 App 外观。
+
+## iOS 与 iPadOS
+
+iOS 和 iPadOS 的内嵌运行时包含 [NumPy](scripting://doc?title=NumPy)，可用于数组计算和线性代数。
 
 每次 `Python.run` 调用都使用新的顶层变量。解释器会在调用间保留，并可能复用已导入的库。请在 `code` 中写明本次使用的导入和计算。
 

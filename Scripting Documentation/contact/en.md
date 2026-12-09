@@ -1,5 +1,9 @@
 The `Contact` module in the Scripting app allows you to access and manage contacts on the device. You can create, query, update, and delete contacts, as well as manage contact groups and containers.
 
+On macOS, the app uses the same Contacts API. The script needs per-script Contacts permission, and Scripting needs access to Contacts in System Settings. If either is denied, the operation rejects.
+
+Mac widgets also expose `Contact`. Grant any required script permission in the main app. The widget cannot display Scripting's permission prompt.
+
 ## Overview of Data Structures
 
 | Type | Description |

@@ -345,8 +345,19 @@ static getAllActivities(): Promise<LiveActivityDetail[]>
 static getAllActivitiesIds(): Promise<string[]>
 static getActivityState(activityId: string)
 static from(activityId, name)
-static endAllActivities(options?)
+static endAllActivities(options?: LiveActivityEndAllOptions): Promise<boolean>
+static waitForDismissal(activityId: string, options?: { timeoutMs?: number }): Promise<LiveActivityDismissalResult>
 ```
+
+只清理由 Scripting 确认可归属于当前安装脚本的活动：
+
+```ts
+await LiveActivity.endAllActivities({ scope: "currentScript", dismissTimeInterval: 0 })
+```
+
+省略 `scope` 时沿用现有行为。旧版本创建的活动可能没有可验证的归属，本次批量清理会跳过这些条目。若之前已保存具体活动 ID，可照常单独结束。
+
+`end()` 返回 `true` 表示结束调用已完成。`waitForDismissal(activityId)` 等待 ActivityKit 确认移除，返回 `dismissed`、`timedOut` 或 `unknown`，默认最多等待五秒。观察结果只在当前原生进程有效。`getActivityState()` 查不到 ID 时仍返回 `null`，无法据此确认移除。`staleDate` 只将内容标为过期，倒计时归零也不会结束活动。
 
 ---
 

@@ -1,3 +1,11 @@
+> For new Agent chats, use [ScriptingAgent](../../scripting_agent/en.md). Pass the first message and its attachments to `openNewChat`. By default, the Agent page opens with an editable draft. Its separate `autoSend` option and permissions are described in the ScriptingAgent documentation.
+
+On native macOS, `Assistant.startConversation()`, `present()`, `stopConversation()` and `dismiss()` each reject their Promise with an error directing the script to `ScriptingAgent`. The legacy conversation flags stay `false`. The lifecycle described below applies to iPhone and iPad.
+
+On Mac, `startConversation({ message, autoStart: false })` also rejects before creating a conversation. Configuring a Provider, opening a visible script window or using `presentModelPicker()` does not enable these legacy conversation methods. `isAvailable` can be `true` while the conversation UI remains unavailable.
+
+On native Mac, `ScriptingAgent.openNewChat()` returns its own `{ sessionId }` when the Agent chat opens or its initial message is submitted. `Assistant.present()` on iPhone/iPad instead waits for the legacy chat page to be dismissed. `Assistant.dismiss()` and `stopConversation()` do not control Agent chats. Use the ScriptingAgent API for that separate session lifecycle.
+
 The Conversation APIs are used to **start, control, and present a system-hosted Assistant chat session**.
 A conversation corresponds to a **fully managed chat page**, where Scripting handles the UI, streaming output, provider selection, and message lifecycle.
 
@@ -22,7 +30,7 @@ A typical conversation follows this lifecycle:
 
 Important rules:
 
-* **Only one active conversation can exist at a time**
+* Each running script can have one active conversation. Closing the chat page keeps that conversation in memory. Stopping the conversation or ending the script releases it.
 * Calling `startConversation` while a conversation is active throws an error
 * Calling `stopConversation` automatically calls `dismiss`
 
@@ -147,7 +155,7 @@ function present(): Promise<void>
 ### Behavior
 
 * Presents the Assistant chat page for the current conversation
-* If the page is already presented, calling this has no effect
+* The promise rejects if the script has no active conversation or its chat page is already presented.
 * Can be called:
 
   * After `startConversation`
@@ -170,7 +178,7 @@ Promise<void>
 ### API Definition
 
 ```ts
-function dismiss(): Promise<void>
+function dismiss(): Promise<boolean>
 ```
 
 ---
@@ -191,8 +199,11 @@ Typical use cases:
 ### Return Value
 
 ```ts
-Promise<void>
+Promise<boolean>
 ```
+
+* `true`: a presented legacy Assistant chat page was dismissed
+* `false`: no legacy chat page was presented on iPhone or iPad
 
 ---
 
@@ -233,6 +244,7 @@ const isAvailable: boolean
 
 * Indicates whether the current user has access to the Assistant
 * If `false`, all Conversation APIs are unavailable
+* `true` does not indicate platform support for conversation UI. Check the [platform availability table](../en.md)
 
 ---
 

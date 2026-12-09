@@ -4,7 +4,7 @@ The `scripting` Python package exposes `Dialog`, mirroring the JS-side `Dialog` 
 import scripting; Dialog = scripting.Dialog
 ```
 
-The dialog is displayed on top of the currently visible view controller, so this only makes sense when the host app is in the foreground (e.g. when the user explicitly ran the script from the app).
+On iPhone and iPad, dialogs appear on the visible view controller. On Mac, they open as a sheet in the calling script’s window or Python console. With no available window, `alert`, `prompt`, and `actionSheet` return `None`, and `confirm` returns `False`. Confirming an empty text field returns `""`. The first action has index `0`.
 
 ---
 

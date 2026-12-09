@@ -4,6 +4,7 @@ import {
 } from "scripting"
 
 const zh = Device.systemLocales[0]?.startsWith("zh") ?? false
+const isMac = Device.systemName === "macOS"
 const t = (en: string, cn: string) => zh ? cn : en
 let currentSession: ScreenCaptureSession | null = null
 let currentController: AbortController | null = null
@@ -12,7 +13,7 @@ function Recorder() {
   const dismiss = Navigation.useDismiss()
   const [phase, setPhase] = useState("idle")
   const [systemAudio, setSystemAudio] = useState(true)
-  const [showMic, setShowMic] = useState(true)
+  const [showMic, setShowMic] = useState(!isMac)
   const [micEnabled, setMicEnabled] = useState(false)
   const [duration, setDuration] = useState(0)
   const [bytes, setBytes] = useState(0)
@@ -124,10 +125,10 @@ function Recorder() {
     cancellationAction: <Button title={t("Close", "关闭")} action={dismiss} />,
   }}>
     <Section header={<Text>{t("Capture", "采集")}</Text>}>
-      <Text>{t("Requires iOS 27 or later. Choose Share Entire Screen in the system picker, then switch to another app. Stop here or from the system recording indicator.", "需要 iOS 27 或更新系统。在系统选择器中选择共享整个屏幕，然后可切换到其他 App。返回此处停止，或使用系统录制指示器停止。")}</Text>
+      <Text>{t("Requires iOS 27 or macOS 27 or later. Choose Share Entire Screen in the system picker, then switch to another app. Stop here or from the system recording indicator.", "需要 iOS 27 或 macOS 27 及以上系统。在系统选择器中选择共享整个屏幕，然后可切换到其他 App。返回此处停止，或使用系统录制指示器停止。")}</Text>
       <Toggle title={t("Include system audio", "包含系统声音")} value={systemAudio} onChanged={setSystemAudio} disabled={busy} />
-      <Toggle title={t("Show microphone option", "显示麦克风选项")} value={showMic} onChanged={setShowMic} disabled={busy} />
-      <Text>{t("Enable the microphone in the system picker if you want narration. This script saves a local file and does not upload it.", "如需录制讲解，请在系统选择器中启用麦克风。本脚本仅保存本地文件，不会上传。")}</Text>
+      <Toggle title={t("Show microphone option", "显示麦克风选项")} value={showMic} onChanged={setShowMic} disabled={busy || isMac} />
+      <Text>{isMac ? t("Mac uses the capture choices provided by the system picker. This script saves a local file and does not upload it.", "Mac 使用系统选择器提供的采集选项。本脚本仅保存本地文件，不会上传。") : t("Enable the microphone in the system picker if you want narration. This script saves a local file and does not upload it.", "如需录制讲解，请在系统选择器中启用麦克风。本脚本仅保存本地文件，不会上传。")}</Text>
       <HStack>
         <Button title={t("Start recording", "开始录制")} action={() => { void begin() }} disabled={busy || !ScreenCapture.isSupported} />
         <Button title={t("Stop / Cancel", "停止 / 取消")} action={() => { void stop() }} disabled={!busy} />

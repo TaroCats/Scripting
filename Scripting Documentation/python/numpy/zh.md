@@ -1,6 +1,6 @@
 # NumPy
 
-Scripting 的内嵌 Python 已包含 NumPy 2.5.2.post1。可以在 Python 脚本或 `Python.run` 中使用 `import numpy`，离线运行数组计算、广播、线性代数、随机采样和 FFT。
+iOS 和 iPadOS 上，Scripting 的内嵌 Python 已包含 NumPy 2.5.2.post1。可以在 Python 脚本或 `Python.run` 中使用 `import numpy`，离线运行数组计算、广播、线性代数、随机采样和 FFT。Mac 版的「Python 包」页面支持安装纯 Python wheel。
 
 ```python
 import numpy as np

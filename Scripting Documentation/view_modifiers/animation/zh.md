@@ -1,7 +1,7 @@
 Scripting 通过 `Observable` / `useObservable`、`Animation`、`Transition`、`withAnimation` 以及视图的 `animation` / `transition` 属性，基本对齐了 SwiftUI 的动画能力，包括：
 
 * **属性动画**：数值、颜色、布局等属性随状态变化平滑过渡
-* **过渡动画**：视图插入 / 移除时的进出效果（如淡入淡出、滑入滑出、翻转）
+* **过渡动画**：视图插入 / 移除时的进出效果（如淡入淡出、滑入滑出、翻转）。Mac 脚本窗口使用相同的 `Transition` 方法。
 * **显式动画**：通过 `withAnimation` 包裹一段「状态更新代码」统一加动画
 
 ##  Animation 类

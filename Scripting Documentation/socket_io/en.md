@@ -1,5 +1,7 @@
 The `Socket.IO` API provides robust tools for managing real-time, bidirectional communication between clients and servers. It includes a `SocketManager` for handling multiple namespaces and a `SocketIOClient` for individual socket connections. This document provides an overview of the API, including setup, configuration, and usage.
 
+Mac widget scripts can also create `SocketManager` and `SocketIOClient` clients.
+
 ---
 
 ## Getting Started

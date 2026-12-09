@@ -1,6 +1,7 @@
 The `AppStore` API allows you to display App Store app information **directly inside the Scripting app**, without navigating users away to the system App Store application.
 
 This API is built on top of Apple’s native App Store presentation components and is suitable for scenarios such as **app recommendations, app collections, related app discovery, and ecosystem entry points**.
+Available in the iPhone, iPad, and Mac apps. On Mac, the system product page opens as a sheet attached to the script window or the script library window that started the run.
 
 ---
 

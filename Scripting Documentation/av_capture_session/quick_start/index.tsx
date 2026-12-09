@@ -65,7 +65,7 @@ function View() {
       }
 
       // iPhone 16 Camera Control: 系统缩放滑块 + 自定义曝光滑块 + 硬件按键拍照
-      if (session.supportsControls) {
+      if (session.supportsControls && typeof AVCaptureEventInteraction !== "undefined") {
         supportsControls.setValue(true)
         const zoom = new AVCaptureSystemZoomSlider(camera)
         const ev = new AVCaptureSlider("EV", "sun.max", {
@@ -127,7 +127,7 @@ function View() {
 
   async function takePhoto() {
     try {
-      const result = await photoOutput.capturePhoto({ codec: "hevc" })
+      const result = await photoOutput.capturePhoto(Device.isMac ? undefined : { codec: "hevc" })
       await Dialog.alert({
         title: "Captured",
         message: `Photo size: ${result.image.width} × ${result.image.height}`,

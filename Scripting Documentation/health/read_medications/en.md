@@ -1,6 +1,6 @@
 The Scripting app provides read access to the **Medications** a person tracks in the Health app, together with their logged **dose events**, using `Health.queryMedications()` and `Health.queryMedicationDoseEvents()`.
 
-> Requires iOS 26.0 or later. On earlier systems both functions reject with an error.
+> Requires iOS 26 or iPadOS 26 or later. On earlier iOS and iPadOS versions, both functions reject with an error. Scripting for Mac does not expose the `Health` module.
 
 This guide explains how to list a person's medications and how to read the doses they logged.
 

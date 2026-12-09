@@ -1,6 +1,6 @@
 # 对 RealityKit 纹理执行 Metal 计算
 
-使用 `LowLevelTexture.compute(pipeline, options)` 在 GPU 上处理 RealityKit 低层纹理。材质可以通过同一个 `texture` 属性显示结果。此 API 适用于 iOS 18 或更高版本，并且需要在前台 App 中可用的 Metal 设备和低层纹理功能。
+使用 `LowLevelTexture.compute(pipeline, options)` 在 GPU 上处理 RealityKit 低层纹理。材质可以通过同一个 `texture` 属性显示结果。此 API 适用于 iOS 18 或 macOS 15 及以上版本，并且需要在前台 App 中可用的 Metal 设备和低层纹理功能。
 
 ## 缩放纹理
 

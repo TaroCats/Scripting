@@ -1,6 +1,6 @@
 # Vision Optical Flow
 
-Use `Vision.createOpticalFlowSession()` on iOS 17 or later to read a field of displacement vectors between consecutive images. Set `accuracy` to `low`, `medium`, `high`, or `veryHigh`. Use `format: "float32"` for the default, `"float16"` for half precision, or `"network"` for the raw model output.
+Use `Vision.createOpticalFlowSession()` on iOS 17 and macOS 14 or later to read a field of displacement vectors between consecutive images. Set `accuracy` to `low`, `medium`, `high`, or `veryHigh`. Use `format: "float32"` for the default, `"float16"` for half precision, or `"network"` for the raw model output.
 
 ```ts
 const session = Vision.createOpticalFlowSession({ accuracy: "low", format: "float16" })

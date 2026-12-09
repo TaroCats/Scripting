@@ -1,6 +1,10 @@
 `CalendarEvent` API 用于在 iOS 日历中创建、读取、编辑与管理事件。
 开发者可以操作事件的标题、时间、地点、参与者、重复规则、提醒（EventAlarm）、事件可用性以及地理位置信息，并且可以使用系统提供的创建/编辑界面。
 
+Mac 版复用 EventKit 的事件查询、新建、修改及删除方法。macOS 没有 EventKitUI 编辑器，因此 `presentEditView()` 和 `presentCreateView()` 会返回错误。
+
+Mac 小组件提供相同的 EventKit 操作。需要授予脚本权限时，请在主 App 中操作。
+
 ---
 
 ## 一、类型说明

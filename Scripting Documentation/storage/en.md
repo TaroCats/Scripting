@@ -1,5 +1,7 @@
 The `Storage` module provides a lightweight persistent key-value storage system for scripts. It allows scripts to save and retrieve simple typed data as well as binary data (`Data`). All data is persisted asynchronously in the background.
 
+The native Mac app and its widget extension use the same Storage API. Script-scoped keys stay separate by script name, while shared keys use the Mac app's shared storage group. Storage is local to the device.
+
 By default, all values are stored in the **private domain** of the current script, which means other scripts cannot access them. To share data across multiple scripts, set the `shared: true` option to use the **shared domain** instead.
 
 ---

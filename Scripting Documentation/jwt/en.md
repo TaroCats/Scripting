@@ -1,5 +1,7 @@
 The `JWT` class provides synchronous APIs to sign, verify, and decode JSON Web Tokens.
 
+The same `JWT` API is available in Mac widget scripts.
+
 ---
 
 ## Constructor

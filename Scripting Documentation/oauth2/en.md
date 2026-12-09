@@ -1,5 +1,9 @@
 The `OAuth2` class provides a robust interface for managing OAuth 2.0 authorization flows in Scripting. It supports standard authorization code flows, PKCE (Proof Key for Code Exchange), access token renewal, and customizable token handling.
 
+Mac widgets, Share scripts, and notification content scripts can call `renewAccessToken()` with a refresh token. `authorize()` requires the main app to receive the browser callback.
+
+The Mac app opens authorization in the default browser. Register the exact callback URL returned by `Script.createOAuthCallbackURLScheme(id)` with the provider. On iPhone, iPad, and Mac the callback is `scripting://oauth_callback/{id}`. Keep the script running to receive it.
+
 ---
 
 ## Constructor
@@ -86,7 +90,7 @@ authorize(options: {
 
 | Name                | Type                    | Required    | Description                                                                               |
 | ------------------- | ----------------------- | ----------- | ----------------------------------------------------------------------------------------- |
-| callbackURL         | string                  | No          | Custom redirect URI. Default is `scripting://oauth_callback/{current_script_encoded_name}`. |
+| callbackURL         | string                  | No          | Custom redirect URI. The default uses the platform scheme, `oauth_callback`, and the current script name. |
 | scope               | string                  | Yes         | Space-separated list of requested scopes.                                                 |
 | state               | string                  | Yes         | A unique string used to prevent CSRF attacks.                                             |
 | parameters          | Record\<string, any>    | No          | Extra query parameters to send in the authorization request.                              |

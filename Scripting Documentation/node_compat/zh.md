@@ -2,6 +2,14 @@
 
 Scripting 在 JavaScriptCore 上提供 Node 兼容层。本文列出实际注册的内置模块、可用 API 子集与限制。App Shell 中的 `node` 命令也使用这个环境，不会启动桌面版 Node 可执行文件。`process.version` / `process.versions.node` 是兼容基线，不代表完整支持对应版本。小组件、键盘、Safari、隔离 `vm` context 的能力可能不同；本文链接的网络示例面向 App 普通脚本。
 
+## 在 Mac 的 Agent 中运行 Node 和 npm
+
+在 Agent 的 Shell 工具中选择 `action=exec`，分别传入内置运行时和参数。例如 `runtime=node`、`argv=["index.js", "hello world"]` 会把含空格的字符串作为一个参数传给脚本。入口文件和当前目录均须位于已批准的工作区。Node 沿用该 Agent 工作区的脚本权限和用户配置的 Shell 环境。批处理模式会关闭标准输入，并返回输出和退出码。
+
+使用 `runtime=npm`、`argv=["install"]` 安装当前项目声明的依赖，也可在 `install` 后传入包名。包体存于 Mac 本机，项目清单和锁文件写入当前工作目录。`argv=["run", "build"]` 会执行项目的构建脚本以及相应的前置、后置脚本。项目脚本里单独的普通 Node 调用走内置运行时。Shell 表达式、管道、Shell 文件和终端中输入的命令由 macOS Shell 按当前环境解析。
+
+Mac 运行时包含随包提供的 JavaScript 模块、Buffer、定时器及已接入的原生加密和文件操作。下文的套接字、TLS、Bonjour、Worker 和嵌套 VM 接口适用于完整的 iOS/iPadOS 运行时。
+
 ## 应该从哪里导入
 
 | 来源 | 例子 | 使用方式 |
@@ -52,7 +60,7 @@ console.log(process.version, process.platform, process.cwd())
 | `zlib` | gzip/gunzip/deflate/inflate 与 raw 变体，sync/回调/stream 形式 | 纯 JS 压缩，不支持 Brotli、Zstd |
 | `fs`、`fs/promises` | 文件读写、目录、stats、逻辑文件句柄、流、opendir/Dir | 遵循沙箱与宿主权限。回调/Promise 可能封装同步工作，不保证后台线程 I/O。watch 不监听真实变更，chmod/chown/时间设置含兼容空操作 |
 | `os` | homedir/tmpdir、CPU 数量、内存、uptime 与系统信息 | homedir 对应 App 文档目录，freemem 为 App 可用内存；逐核速度/时间及部分 Unix 字段为占位 |
-| `http` | request/get、请求响应事件、缓冲式 createServer 适配器 | 服务端依赖 Scripting HttpServer；缓冲请求/响应，Agent/socket 字段简化，不提供 Node 原始 Socket/upgrade 契约 |
+| `http` | `request/get` 流式响应；`createServer` 支持 HTTP/1.1 流式请求和响应、持久连接及分级关闭 | 服务端需要完整脚本运行时；客户端 Agent/socket 字段简化，服务端尚无协议升级 |
 | `https` | request/get，使用系统 HTTPS 网络栈 | https.createServer 共享 HTTP 适配器，**不会配置证书 TLS**；需要托管 HTTPS 时使用 Scripting 独立 HttpServer TLS API |
 | `net` | TCP Socket/connect/createConnection、流、Server/createServer、数字 IPv4/IPv6 监听 | 服务端需 App 主 context，有资源上限，无 Unix Socket/UDP/cluster。[完整回显示例](../node_tcp/zh.md) |
 | `tls` | 验证证书的 TLS 客户端 connect、secureConnect、流、SNI/ALPN/自定义 CA | 无 TLS 服务端、STARTTLS/Socket 包装、PSK 或跳过证书验证。[完整 HTTPS 示例](../node_tls/zh.md) |
@@ -77,7 +85,7 @@ Bonjour 是 Scripting 全局 API，不是 Node 内置模块，见[发布/浏览/
 | `child_process` | spawn/exec/execFile/fork 及 sync 形式抛错，不创建子进程 |
 | `cluster` | 单进程标志与管理空操作，fork 抛错 |
 | `worker_threads` | 主线程标志；构造 Worker 抛错，MessageChannel/MessagePort 是占位 |
-| `async_hooks` | hook 无实际效果；AsyncLocalStorage 会调用回调，但不传播 store，getStore 返回 undefined |
+| `async_hooks` | `AsyncResource.runInAsyncScope` 可调用回调，`emitDestroy` 可调用；没有异步资源事件或跨回调的 store 传播 |
 | `diagnostics_channel` | 无真实订阅/发布，tracing 包装直接调用传入函数 |
 | `perf_hooks` | 基本计时；观察器/entries 主要为占位，不采集完整 PerformanceObserver 记录 |
 | `tty` | isatty 为 false；ReadStream/WriteStream 为占位 |
@@ -88,7 +96,11 @@ Bonjour 是 Scripting 全局 API，不是 Node 内置模块，见[发布/浏览/
 
 ## 第三方 npm 包如何判断能否运行
 
-可通过“工具 → npm 包”或在 App Shell 执行 `npm install <真实包名>` 安装。解析、格式化、校验和数据处理等纯 JavaScript 包，在依赖都使用上表实际能力时通常适合。兼容性取决于**包版本、依赖树和实际执行路径**，没有通用的 npm 全版本白名单。仅 import/require 成功不能证明网络、子进程或原生路径可用。
+在 Mac 上，从库中的普通脚本卡片运行时，会检查该项目声明的 npm 依赖。缺包或依赖不完整时，原 npm 页面会列出状态，并提供“安装并运行”。关闭页面会取消本次启动；安装成功后，脚本会等待页面关闭再运行。准备期间若切换配置库、重新安装脚本或修改依赖文件，请从卡片重新发起。本次确认仅用于该卡片启动，不会让编辑器运行、外部文件夹或小组件自动安装包。
+
+在 Mac、iPhone 和 iPad 上，可通过“**工具 → 包和环境 → npm 包**”管理共享包存储。提交搜索后，选择包及版本进行安装；已安装列表按版本展示，点击可通过目录浏览器查看包内文件。长按或右键菜单中的“删除”，以及“编辑”操作可移除版本；若有脚本引用该版本，会先显示原有的确认警告。包存储位于各设备本机，不通过 iCloud 同步；移除被引用的版本会影响共享它的脚本。
+
+也可在 App Shell 执行 `npm install <真实包名>` 安装。解析、格式化、校验和数据处理等纯 JavaScript 包，在依赖都使用上表实际能力时通常适合。兼容性取决于**包版本、依赖树和实际执行路径**，没有通用的 npm 全版本白名单。仅 import/require 成功不能证明网络、子进程或原生路径可用。
 
 采用一个包前：
 

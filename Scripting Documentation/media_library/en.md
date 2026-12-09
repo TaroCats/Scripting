@@ -1,5 +1,7 @@
 The `MediaLibrary` module provides read-only access to the user's local media library, allowing scripts to query songs, albums, artists, and playlists, and retrieve artwork.
 
+Available on iPhone and iPad. The native Mac app does not have access to this system media-library API.
+
 Important notes:
 
 * The user must grant permission to access the media library.

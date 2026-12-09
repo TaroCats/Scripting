@@ -1,5 +1,7 @@
 The `LocalAuth` API is a wrapper around the iOS Local Authentication framework, enabling biometric or passcode authentication in your Scripting app scripts. This document explains how to use the `LocalAuth` API effectively.
 
+The Mac app and Share scripts use the system’s LocalAuthentication policy. Availability depends on the Mac and the current system session.
+
 ## Overview
 The `LocalAuth` module provides methods and properties for checking authentication availability and performing user authentication. It supports biometrics like Face ID, Touch ID, and Optic ID, as well as fallback options like passcodes.
 

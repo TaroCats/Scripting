@@ -2,6 +2,8 @@
 
 用于主 App 脚本页面的原生输出选择按钮，从 `"scripting"` 导入。可独立于 AirPlay JS API 使用。
 
+macOS 支持两种颜色设置及菜单打开、关闭回调。输出设备由系统排序。`prioritizesVideoDevices` 适用于 iPhone 和 iPad。
+
 也可以在脚本页面直接放置按钮：
 
 ```tsx

@@ -1,6 +1,10 @@
 The `CalendarEvent` API enables creating, reading, editing, and managing events in the iOS calendar.
 Developers can configure event details such as title, time, location, participants, recurrence rules, alarms, availability, and structured locations, and can display system-provided interfaces for creating or editing events.
 
+The Mac app uses the same EventKit operations to find, create, edit, and remove events. `presentEditView()` and `presentCreateView()` reject on Mac because macOS does not provide the EventKitUI editor.
+
+Mac widgets expose the same EventKit operations. Grant any required script permission in the main app.
+
 ---
 
 ## 1. Types

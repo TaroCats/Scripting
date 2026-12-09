@@ -1,6 +1,6 @@
 A script can take over a tab on the app's home screen. Add a `home_screen_default_ui.tsx` file to the script project, default-export a function component from it, and pick that script in the tab. The component is then rendered as a full tab, right next to Scripts, Agent, Tools and Settings.
 
-Turn on **Show Home Tab** in **Settings** to reveal the tab — it is off by default.
+On iPhone, turn on **Show Home Tab** in **Settings**. On iPad and Mac, open **Tools → Script Integrations → Home Tab Scripts** to assign and enable up to five scripts. Select a script in the sidebar to open its UI.
 
 ## The File
 
@@ -33,7 +33,7 @@ Requirements:
 - It must have a **default export**, and that export must be a function component.
 - The component owns the whole tab, and the navigation container is yours: `NavigationStack`, `NavigationSplitView`, or no navigation bar at all — the app does not add one.
 
-The **Reload / Choose Script / Clear Selection** actions live behind a long press on the Home icon in the tab bar. The app never injects anything into your own UI.
+The **Reload / Choose Script / Clear Selection** actions are available from the Home icon. Right-click it on Mac or long-press it on iPhone and iPad.
 
 At runtime `Script.env` is `"home_screen"`, so a shared component can branch on it to behave differently than it does under `index.tsx`.
 
@@ -51,10 +51,10 @@ The script runs with its own identity and its declared permissions, exactly like
 
 ## Lifecycle
 
-The instance stays alive while the tab is enabled:
+After its first render, the Home script stays alive while the window remains open:
 
 - Switching to another tab and back keeps the component state — it is not rebuilt.
-- Editing the file does **not** hot-reload the tab. After changing the code, long-press the Home icon in the tab bar and pick **Reload**.
+- Editing the file does **not** hot-reload the tab. After changing the code, open the Home icon’s menu and pick **Reload**.
 - Turning the toggle off, choosing a different script, or clearing the selection stops the running instance.
 
 Because it stays resident, treat it like a long-lived app screen: timers, subscriptions and large in-memory data keep costing you until the tab is turned off.
@@ -94,14 +94,14 @@ them, so there is no ordering to reason about.
   the Home tab first).
 - Sending the app to the background is a different axis and is not reported here; use
   SwiftUI's `scenePhase` for that.
-- The callback runs on the main thread, so keep it light.
+- The callback runs on the main thread, so keep it light. On Mac each workspace window delivers events only to its own running Home script.
 
 ## Choosing the Script
 
-Picking, switching and clearing all happen in the tab itself; Settings only has the toggle.
+On iPhone, use **Default Scripts** or the Home tab menu to choose or clear a script. On iPad and Mac, use **Home Tab Scripts** to manage each slot. Turning off a slot keeps its script selection. An enabled slot appears in the sidebar when its script provides the Home entry file.
 
-- When nothing is selected, or the selected script no longer provides the file, the empty state offers a picker.
-- While a script is rendering, long-press the Home icon in the tab bar to switch scripts or clear the selection.
+- On iPhone, the empty state offers a picker when nothing is selected or the selected script no longer provides the file.
+- While a script is rendering, use the Home icon’s menu to switch scripts or clear the selection.
 
 Only scripts that contain `home_screen_default_ui.tsx` are listed.
 
@@ -120,4 +120,4 @@ The preview is a separate instance and is not the tab itself, so it receives **n
 
 ## Default script settings
 
-You can now select the Home script in **More → Default Scripts → Home Screen**. The existing long-press menu remains available. The same page also configures Camera Control; its script uses index.tsx with env camera_control and does not replace the Home component.
+On iPhone, select the Home script in **More → Default Scripts → Home Screen**. **Default Scripts** also configures Camera Control, which uses `index.tsx` and the `camera_control` environment.

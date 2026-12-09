@@ -3,6 +3,8 @@
 
 `MediaTime` 既可以表示**确定的数值时间**，也可以表示**无效、无限或不确定时间**，并支持严格的时间运算与比较。
 
+`MediaTime` 在 Mac 和 iOS 主 App 都可用。`MediaComposer` 处理接口目前在 iOS 可用。
+
 ---
 
 ## 核心特性

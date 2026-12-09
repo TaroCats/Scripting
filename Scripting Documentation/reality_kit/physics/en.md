@@ -4,7 +4,7 @@ Use colliders, rigid bodies and capsule characters in a foreground RealityKit sc
 
 Call `entity.setCollision()` with a box, sphere, capsule or a mesh-based shape. Use `setColliders({ shapes, ...options })` to combine up to 32 box, sphere and capsule shapes. Sizes are in meters. Each shape can have a local `offset` and quaternion `rotation` in `[x, y, z, w]` order. Capsule height includes both caps.
 
-A filter uses unsigned 32-bit `group` and `mask` bit fields. Choose matching bits on both sides of a pair. The `trigger` mode reports overlaps and allows objects through. Install triggers without a rigid body. The `default` mode uses RealityKit's default interaction, and `colliding` enables solid collider behavior on iOS 18 or later. On that system, `static` is an optional collision optimization hint, and `fullContactInformation` asks RealityKit to include contact points. Use `collisionInfo()` to inspect the installed collider.
+A filter uses unsigned 32-bit `group` and `mask` bit fields. Choose matching bits on both sides of a pair. The `trigger` mode reports overlaps and allows objects through. Install triggers without a rigid body. The `default` mode uses RealityKit's default interaction, and `colliding` enables solid collider behavior on iOS 18 or macOS 15 or later. On that system, `static` is an optional collision optimization hint, and `fullContactInformation` asks RealityKit to include contact points. Use `collisionInfo()` to inspect the installed collider.
 
 ```ts
 const checkpoint = RealityKit.Entity.create({ name: "Checkpoint" })
@@ -16,11 +16,11 @@ const listener = checkpoint.onCollision(event => {
 })
 ```
 
-`onCollision()` returns a subscription. Call `dispose()` to stop listening. In each callback, `entityA` is the entity you subscribed to and `entityB` is the other entity, also available as `other`. `began` and `updated` include the average position and impulse. The position is in the nearest physics simulation's coordinates. On iOS 18 or later, RealityKit can include contact points and normals in scene coordinates. The normal points from `entityB` toward `entityA`. `ended` identifies the pair. Contact updates are delivered in bounded batches, so use `updated` to observe contact as it changes.
+`onCollision()` returns a subscription. Call `dispose()` to stop listening. In each callback, `entityA` is the entity you subscribed to and `entityB` is the other entity, also available as `other`. `began` and `updated` include the average position and impulse. The position is in the nearest physics simulation's coordinates. On iOS 18 or macOS 15 or later, RealityKit can include contact points and normals in scene coordinates. The normal points from `entityB` toward `entityA`. `ended` identifies the pair. Contact updates are delivered in bounded batches, so use `updated` to observe contact as it changes.
 
 ## Rigid bodies
 
-Install collision shapes, then call `setPhysicsBody()`. A static body acts as fixed geometry. A kinematic body moves with its authored velocity. A dynamic body responds to forces, impulses and gravity. Give a body a mass in kilograms or density in kilograms per cubic meter. RealityKit computes the mass properties from the current shapes. You can override inertia, center of mass and inertia orientation, set friction and restitution, lock translation or rotation axes, and enable continuous collision detection. Gravity per body and linear and angular damping are available on iOS 18 or later.
+Install collision shapes, then call `setPhysicsBody()`. A static body acts as fixed geometry. A kinematic body moves with its authored velocity. A dynamic body responds to forces, impulses and gravity. Give a body a mass in kilograms or density in kilograms per cubic meter. RealityKit computes the mass properties from the current shapes. You can override inertia, center of mass and inertia orientation, set friction and restitution, lock translation or rotation axes, and enable continuous collision detection. Gravity per body and linear and angular damping are available on iOS 18 or macOS 15 or later.
 
 ```ts
 const ball = RealityKit.Entity.create({ name: "Ball", physics: true })
@@ -36,7 +36,7 @@ ball.applyPhysicsAction({ kind: "linearImpulse", vector: [0, 4, 0] })
 
 ## Local simulations
 
-On iOS 18 or later, use `setPhysicsSimulation()` on a parent entity to define a local physics world. Descendants use their nearest simulation. Each world can have a gravity vector in the root's local coordinates, collision reporting for kinematic pairs, solver iterations and an optional `AnimationClock`. Keep bodies that should interact in the same world.
+On iOS 18 or macOS 15 or later, use `setPhysicsSimulation()` on a parent entity to define a local physics world. Descendants use their nearest simulation. Each world can have a gravity vector in the root's local coordinates, collision reporting for kinematic pairs, solver iterations and an optional `AnimationClock`. Keep bodies that should interact in the same world.
 
 ```ts
 const world = RealityKit.Entity.create({ name: "Sideways gravity" })

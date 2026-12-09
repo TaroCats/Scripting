@@ -2,6 +2,12 @@ The Location API provides access to the device’s geographic location, geocodin
 
 The API respects system permissions, user-selected accuracy levels, and platform limitations, and is suitable for scripts, interactive views, and supported widget scenarios.
 
+## macOS
+
+The Mac app uses Core Location for coordinates, location updates and geocoding. Grant both per-script Location permission and system Location Services access. A heading read may return no value. The heading stream, iOS background location mode, background indicator and map picker are unavailable on macOS. Enabling either background setting throws, and `pickFromMap()` rejects.
+
+Mac widgets also expose `Location`. Grant the script and system permissions in the main app. Check `Location.isAuthorizedForWidgetUpdates` before requesting the current location in a widget. Mac Share scripts and notification content scripts use existing system Location Services authorization.
+
 ## LocationAccuracy
 
 Defines the desired accuracy level for location data.
@@ -134,6 +140,23 @@ type Heading = {
   Raw geomagnetic field values for the three axes, measured in microteslas.
 
 ## Authorization and Configuration
+
+### Authorization status listener
+
+```ts
+const onAuthorizationStatus = (status: Location.AuthorizationStatus) => {
+  console.log(status)
+}
+
+Location.addAuthorizationStatusListener(onAuthorizationStatus)
+
+// When you no longer need updates:
+// Location.removeAuthorizationStatusListener(onAuthorizationStatus)
+```
+
+The listener receives the current system location authorization asynchronously, then receives updates when it changes. The possible values are `notDetermined`, `restricted`, `denied`, `whenInUse`, and `always`. Changing only the Precise Location toggle does not trigger a callback.
+
+Registering a listener does not request system authorization or start location updates. If your script needs permission to use `Location`, grant it before registering. Registering the same function again has no effect. Call `Location.removeAuthorizationStatusListener()` to remove all authorization listeners for this script. Listeners are also removed when the script exits.
 
 ### isAuthorizedForWidgetUpdates
 

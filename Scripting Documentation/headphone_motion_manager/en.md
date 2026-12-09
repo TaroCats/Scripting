@@ -1,5 +1,7 @@
 The `HeadphoneMotionManager` namespace streams motion data from headphones that support spatial audio with dynamic head tracking, such as **AirPods Pro**, **AirPods Max**, and **AirPods 3**.
 
+Available on iPhone and iPad. On Mac, the app, native widgets, Share scripts, and notification content scripts expose this API. Check `isAvailable` before starting updates. The headset must support motion updates and the system must allow motion access.
+
 It wraps Apple's `CMHeadphoneMotionManager` and exposes attitude, rotation rate, user acceleration, gravity, and connection events to your scripts.
 
 ---
@@ -9,9 +11,11 @@ It wraps Apple's `CMHeadphoneMotionManager` and exposes attitude, rotation rate,
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | `isAvailable` | `boolean` | Whether headphone motion data is currently available. Returns `false` on simulators or when no compatible headphones are reachable. |
-| `isActive` | `boolean` | Whether motion updates are currently being delivered. |
-
-> Authorization is handled internally — your script does not need to query or request permission. The first call to `startDeviceMotionUpdates` triggers the system prompt automatically; if the user later denies access, subsequent calls reject with a clear error.
+| `isActive` | `boolean` | Whether Core Motion has activated updates. The first sample can still be pending. |
+| `authorizationStatus` | `MotionAuthorizationStatus` | The system's `notDetermined`, `denied`, `restricted`, or `authorized` state for headphone motion. |
+| `connectionStatus` | `'unknown' \| 'connected' \| 'disconnected'` | Last observed connection of the motion source. Automatic Ear Detection can cause a disconnect when you remove the earbuds. |
+| `latest` | `HeadphoneDeviceMotion \| null` | Last sample from your script's current subscription. This can retain an older sample while the stream is interrupted. |
+| `stats` | `{ hz: number \| null; lastSampleAt: number \| null }` | Observed rate over recent samples and last sample time in seconds since boot. `hz` is `null` until two samples arrive and during an interruption. |
 
 ---
 
@@ -19,21 +23,32 @@ It wraps Apple's `CMHeadphoneMotionManager` and exposes attitude, rotation rate,
 
 ### `startDeviceMotionUpdates(options): Promise<boolean>`
 
-Begin streaming motion samples. Resolves with `true` once the stream is started.
+Request motion updates. The promise resolves with `true` after submitting the request. `onUpdate` confirms a sample has arrived.
 
 ```ts
 startDeviceMotionUpdates(options: {
   onUpdate: (motion: HeadphoneDeviceMotion) => void
-  onError?: (error: Error) => void
+  onError?: (error: Error & { code: string; nativeDomain?: string; nativeCode?: number }) => void
+  onStateChange?: (state: HeadphoneMotionStreamState) => void
 }): Promise<boolean>
 ```
 
 | Option | Type | Required | Description |
 | ------ | ---- | -------- | ----------- |
 | onUpdate | `(motion: HeadphoneDeviceMotion) => void` | Yes | Called for every motion sample. |
-| onError  | `(error: Error) => void` | No | Called if CoreMotion reports an error during streaming. |
+| onError | `(error: Error & { code: string }) => void` | No | Called if Core Motion reports a streaming error. |
+| onStateChange | `(state: HeadphoneMotionStreamState) => void` | No | Called when sample delivery starts, stops arriving, or resumes. |
 
-Only one active subscription is supported at a time. Calling `startDeviceMotionUpdates` again replaces the previous handler.
+A successful new start replaces the current subscription. Stopping also cancels pending starts.
+
+`HeadphoneMotionStreamState` is `{ streaming: true }` while samples arrive. Its other form is `{ streaming: false, reason }`:
+
+- `waitingForData` while waiting for the first sample after starting or reconnecting.
+- `disconnected` after Core Motion reports a disconnect.
+- `noData` after about three seconds without samples in the foreground. The sample gap alone does not identify its cause.
+- `notAuthorized` when Core Motion reports denied or restricted access.
+
+A new sample restores `streaming: true`. The system prompts for permission when needed. Known denial can reject startup with `error.code === 'notAuthorized'`; `unavailable` means Core Motion cannot currently provide headphone motion. If `noData` arrives while permission is undecided, check `authorizationStatus`.
 
 ### `stopDeviceMotionUpdates(): void`
 
@@ -114,4 +129,3 @@ if (!HeadphoneMotionManager.isAvailable) {
 ## Notes
 
 * `Info.plist` must include `NSMotionUsageDescription`. Scripting already declares it.
-* The first call to `startDeviceMotionUpdates` automatically triggers the system Motion & Fitness permission prompt. If the user denies it (now or later from Settings), `startDeviceMotionUpdates` rejects with a clear error so your script can surface a helpful message.

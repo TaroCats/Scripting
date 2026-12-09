@@ -11,7 +11,7 @@ async function stop() {
 }
 function Demo() {
   const dismiss = Navigation.useDismiss()
-  const [message, setMessage] = useState("Ready · iOS 27+")
+  const [message, setMessage] = useState("Ready · iOS / macOS 27+")
   const [image, setImage] = useState<UIImage | null>(null)
   const [busy, setBusy] = useState(false)
   const report = (text: string) => { if (alive) setMessage(text) }
@@ -32,7 +32,7 @@ function Demo() {
     return owned
   }
   async function begin() {
-    const owned = await prepare({ scope: "display", picker: { showsMicrophoneControl: true }, configuration: { capturesAudio: true } })
+    const owned = await prepare({ scope: "display", picker: { showsMicrophoneControl: Device.systemName !== "macOS" }, configuration: { capturesAudio: true } })
     const video = await owned.addVideoOutput({ maxFPS: 5, buffering: { capacity: 2, overflow: "dropOldest" } })
     const system = await owned.addAudioOutput({ source: "system" })
     const mic = owned.selection.isMicrophoneEnabled ? await owned.addAudioOutput({ source: "microphone" }) : null

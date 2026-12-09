@@ -1,5 +1,9 @@
 `Keychain` provides secure access to the system keychain for storing **sensitive and persistent data** inside the Scripting environment. It is designed for:
 
+Mac widget scripts can access the same script-scoped Keychain entries. The key picker requires a foreground script window.
+
+The native Mac app uses the same Keychain API and synchronization options. `Keychain.pick()` opens the key picker in the active script window.
+
 * Authentication tokens
 * Login credentials
 * License and subscription states

@@ -5,6 +5,8 @@ These capabilities are suitable for:
 * UI-based scripts that need to preserve runtime state after the user hides the interface
 * Non-UI scripts that remain alive in the background (for example, notification-driven scripts)
 
+On Mac, `Script.supportsMinimization()` and `Script.isMinimized()` return `false`, and `Script.minimize()` resolves to `false`. The swipe setting and script minimize and resume listeners are available in the iPhone and iPad app. Mac windows still have their standard system controls.
+
 ---
 
 ## Runtime Model Overview

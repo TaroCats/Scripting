@@ -1,4 +1,6 @@
-The `Translation` API enables text translation between different languages. It supports both individual and batch translation use cases and is available on **iOS 18.0 or later**.
+The `Translation` API enables text translation between different languages. It supports both individual and batch translation use cases and is available on **iOS/iPadOS 18 or macOS 15 and later**.
+
+On Mac, Share scripts can use the installed-language methods on macOS 26 and later. `translate()` and `translateBatch()` require an app window.
 
 ## Overview
 

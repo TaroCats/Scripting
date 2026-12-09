@@ -1,5 +1,7 @@
 # 屏幕采集：视频、音频与时钟
 
+原生 Mac 需要 macOS 27 及以上版本。屏幕/系统音频样本、时间信息、复制和输出释放使用同一 API。仅当原生选择结果报告麦克风已启用时才接受麦克风输出；Mac 不提供 iOS 选择器的麦克风控件选项。
+
 需要最初样本时，在启动前挂载 `addVideoOutput({maxFPS?, buffering?})` 和 `addAudioOutput({source, buffering?})`。音频来源为 `system` 或 `microphone`。系统声音要求 `configuration.capturesAudio`，麦克风要求用户在选择器启用。麦克风实际格式独立于系统音频的 sampleRate/channelCount 配置。
 
 每个输出提供单消费者异步序列 `samples`、`closed`、`getStatistics()`、`onError` 和 `dispose()`。退出迭代仅移除该输出，不停止会话，也不释放脚本仍持有的样本。每个已交付样本务必在 `finally` 中 dispose。复制方法返回独立 `Data`，释放原样本不影响已复制数据。

@@ -1,4 +1,4 @@
-`PixelBuffer.writePlanes()` 可以原地更新原生像素缓冲区，支持整图、矩形区域和同一调用内的多个平面。`AVSampleBufferDisplayLayer.enqueuePixelBuffer()` 可通过 `SampleBufferView` 显示 BGRA8 或 8 位 NV12 的快照。
+`PixelBuffer.writePlanes()` 可以原地更新原生像素缓冲区，支持整图、矩形区域和同一调用内的多个平面。在 iOS 上，`AVSampleBufferDisplayLayer.enqueuePixelBuffer()` 可通过 `SampleBufferView` 显示 BGRA8 或 8 位 NV12 的快照。
 
 ## 像素平面
 

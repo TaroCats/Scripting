@@ -1,5 +1,7 @@
 iOS 18 引入了 **Camera Control**——iPhone 16 及以上机型上专门的硬件按键（其它设备上是屏幕侧拉控件），让用户不进入你的 UI 也能调拍摄参数。AVFoundation 把它建模为挂在运行中的 `AVCaptureSession` 上的一组 `AVCaptureControl`。Scripting 把它们都桥过来了。
 
+macOS 15 及以上提供滑块、索引选择器和系统采集控件。通过 `session.supportsControls` 和 `canAddControl` 检测当前配置。`AVCaptureEventInteraction` 及硬件 Camera Control 事件仅适用于 iPhone。
+
 ## 能力探测
 
 硬件 Camera Control 仅 iPhone 16 起才有。先做特性检测：

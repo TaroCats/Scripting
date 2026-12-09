@@ -1,5 +1,8 @@
 Provides authenticated access to the GitHub REST API.
 
+
+On Mac, open Settings → Developer → GitHub to sign in or manage a token. When a script needs a new GitHub permission, run it from the main app with its window visible. Mac widgets use the permissions already granted to that script in the main app.
+
 Prerequisites:
 
 * A Personal Access Token must be configured in `Settings → GitHub`
@@ -94,6 +97,8 @@ console.log(availability.tokenConfigured)
 ---
 
 ## Permission Management
+
+A script launched by another script can use its own saved GitHub permissions if the launch was allowed to use permissions. In that instance, `requestPermissions()` returns only the permissions already available. To grant a new permission, run the target script directly or use its GitHub Access Control. In a delegated instance, `getPermissionStatus()` returns `denied` for any permission it cannot use.
 
 ### getPermissionStatus()
 

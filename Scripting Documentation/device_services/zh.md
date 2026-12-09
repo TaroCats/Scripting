@@ -1,6 +1,10 @@
 # DeviceServices
 
+在 macOS 主 App 中，使用 `DeviceServices.connect` 通过 TCP 连接已有的 plist 服务。连接提供 `writePlist`、`readPlist` 和 `close`。连接局域网设备时，macOS 可能会请求访问本地网络。
+
 `DeviceServices` 是 App 脚本主线程的全局 API，**不需要从 `scripting` 或 Node 包导入**。它提供原生设备服务连接、带长度前缀的 plist 消息和 AFC 文件传输。配对、TLS、签名和安装等流程由脚本自行组织；RSD 会话可通过传入的原生隧道解析服务名称，这里没有安装专用接口。
+
+下文的 AFC 和原生隧道示例适用于 iOS。
 
 ## plist 消息
 
@@ -69,7 +73,8 @@ async function transfer(host: string, port: number, localInput: string, localOut
 - `readDirectory(path)` 返回服务端目录项名称，可能包含 `.` 和 `..`。
 - `stat(path)` 返回服务端字符串元数据，如 `st_size`、`st_ifmt`。
 - `makeDirectory(path)`、`rename(source,destination)`、`remove(path)` 发出 AFC 文件操作。`remove` 不递归遍历目录；`rename` 是否替换目标由服务端决定。
-- 上传和下载返回 `{ result, cancel() }`。`result` 成功返回 `{bytesTransferred,seconds,sha256}`。哈希覆盖本地读写的字节，不代表远端持久化校验。
+- `upload()` 遇到含可识别的未加密 LZFSE 条目的 ZIP 时，会将转换后的包直接写入 AFC。LZFSE 条目转成不压缩的 `STORE`，其余条目的压缩数据逐字节复制。标准 ZIP 和普通文件原样上传。检测到 ZIP 格式错误或条目完整性校验失败时，任务以 `ERR_DEVICE_INVALID_ZIP` 拒绝。
+- 上传和下载返回 `{ result, cancel() }`。`result` 成功返回 `{ bytesTransferred, seconds, sha256 }`。进度与 SHA‑256 都以实际传输的内容为准，发生 ZIP 转换时以转换后的包为准。远端持久化取决于 AFC 服务端。
 - 文件分块和消息处理在原生执行，内存有界。有回调时约每 250 毫秒报告进度，包含最终字节数；不传回调不会产生进度事件或日志。最终字节数更新之后仍有关闭/发布检查，以 `result` 成功为准。
 - 上传先写入唯一临时文件，再检查目标不存在并重命名。AFC 没有原子的“不覆盖重命名”，请使用脚本独占路径。连接丢失时只能尽力清理，远端可能残留自有 `.scripting-<UUID>` 临时文件。
 - 上传会继续读取合法的短块；提前 EOF 或大小变化会拒绝。当源文件时间戳变化时，会从已打开的文件句柄再次分块读取并比较内容哈希，一致后才发布，不会仅因元数据变化就冒充内容变化。

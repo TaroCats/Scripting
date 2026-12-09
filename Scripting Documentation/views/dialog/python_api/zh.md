@@ -4,7 +4,7 @@
 import scripting; Dialog = scripting.Dialog
 ```
 
-对话框显示在当前可见的视图控制器之上,因此**仅在宿主 app 处于前台**时有意义(例如用户明确从 app 运行脚本)。
+iPhone 和 iPad 在当前可见的视图控制器中显示对话框。Mac 使用调用脚本的窗口或 Python 控制台呈现弹层。没有可用窗口时，`alert`、`prompt` 和 `actionSheet` 返回 `None`，`confirm` 返回 `False`。确认空文本会返回 `""`，操作表第一项的索引为 `0`。
 
 ---
 

@@ -1,4 +1,4 @@
-通过 RealityKit 网格实例，在同一个实体中绘制网格的多个副本。此 API 适用于 iOS 26 或更高版本。使用前先检查 `RealityKit.getCapabilities().meshInstances`。[RealityKit 网格](scripting://doc?title=RealityKit%20Meshes)
+通过 RealityKit 网格实例，在同一个实体中绘制网格的多个副本。此 API 适用于 iOS 26 或 macOS 26 及以上版本。使用前先检查 `RealityKit.getCapabilities().meshInstances`。[RealityKit 网格](scripting://doc?title=RealityKit%20Meshes)
 
 ## 创建实例数据
 
@@ -39,7 +39,7 @@ entity.setMeshInstances({ instances })
 
 使用 `instances.compute()` 可通过 Metal 计算内核更新这些共享变换。[RealityKit 实例计算](scripting://doc?title=RealityKit%20Instance%20Compute)
 
-在 iOS 27 或更高版本上，可用[网格逐实例属性](scripting://doc?title=RealityKit%20Per-Instance%20Mesh%20Attributes)为这些副本设置不同的颜色或 UV。
+在 iOS 27 或 macOS 27 及以上版本上，可用[网格逐实例属性](scripting://doc?title=RealityKit%20Per-Instance%20Mesh%20Attributes)为这些副本设置不同的颜色或 UV。
 
 实例变换以实体的变换为基准。实例在同一个场景实体中绘制，碰撞组件属于该实体。
 

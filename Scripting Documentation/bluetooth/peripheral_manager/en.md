@@ -8,6 +8,8 @@ The `BluetoothPeripheralManager` API enables your device to act as a Bluetooth L
 
 This API is ideal for building custom sensor devices, BLE peripheral simulators, controllers, and similar use cases.
 
+On Mac, this API is exposed to scripts in the app, native widgets, and Share scripts. Bluetooth operations require system authorization and run within the script host’s lifetime.
+
 ---
 
 ## Core Status Property

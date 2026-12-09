@@ -1,5 +1,7 @@
 # Synchronized Video and Depth
 
+Synchronized depth capture is available on supported iPhone and iPad cameras. Native macOS does not expose the depth output or frame classes. On Mac, use `AVCaptureVideoDataOutput` for video frames.
+
 Add `AVCaptureSynchronizedVideoDepthOutput` to an `AVCaptureSession` created by your script. Each `nextFrame()` delivers one native synchronized collection. Use a depth-capable camera, such as TrueDepth or LiDAR, and check that its video format exposes `supportedDepthDataFormats`.
 
 ```ts

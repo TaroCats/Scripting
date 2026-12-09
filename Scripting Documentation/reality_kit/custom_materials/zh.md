@@ -43,15 +43,15 @@ if (device && RealityKit.getCapabilities().customMaterials) {
 | `blending`、`opacityThreshold` | `'opaque'` 或 `{ opacity: { scale, texture } }`，以及可选透明度阈值。 |
 | `faceCulling`、`primaryUV`、`secondaryUV` | 面剔除可选 `'none'`、`'front'` 或 `'back'`。UV 变换接受 `offset`、`scale` 与 `rotation`。 |
 | `custom` | `{ value, texture }`，用于传递四分量值与一张附加纹理。 |
-| `clearcoatNormal`、`triangleFillMode`、`readsDepth`、`writesDepth` | iOS 18 或更高版本支持的额外纹理、填充模式（`'fill'` 或 `'lines'`）与深度控制。 |
+| `clearcoatNormal`、`triangleFillMode`、`readsDepth`、`writesDepth` | iOS 18 或 macOS 15 及以上版本支持的额外纹理、填充模式（`'fill'` 或 `'lines'`）与深度控制。 |
 
-省略参数或其子字段时保留当前值。传入 `null` 可清除纹理或 `opacityThreshold`。材质标量的 `scale` 和 `opacityThreshold` 取值范围为 0 至 1。纹理输入为格式兼容浮点采样的二维 `RealityKit.Texture`。iOS 18 或更高版本还可用 `{ texture, swizzle }` 选择四个通道。通道名为 `red`、`green`、`blue`、`alpha`、`zero` 与 `one`。自定义着色器按 MSL 中指定的采样器和坐标采样纹理。
+省略参数或其子字段时保留当前值。传入 `null` 可清除纹理或 `opacityThreshold`。材质标量的 `scale` 和 `opacityThreshold` 取值范围为 0 至 1。纹理输入为格式兼容浮点采样的二维 `RealityKit.Texture`。iOS 18 或 macOS 15 及以上版本还可用 `{ texture, swizzle }` 选择四个通道。通道名为 `red`、`green`、`blue`、`alpha`、`zero` 与 `one`。自定义着色器按 MSL 中指定的采样器和坐标采样纹理。
 
 ## 现有材质槽与可复用程序
 
 通过 `entity.materialCount()` 查询材质槽数量。`entity.material(slot)` 返回当前材质或 `null`，槽索引从零开始。将它作为 `from` 传给 `Material.custom`，可继承原生材质的参数和光照模型。只传几何修改器时，会在可用的情况下沿用原材质的原生表面着色器。使用 `entity.setMaterial(slot, material)` 替换该槽并保留网格。
 
-在 iOS 18 或更高版本上，检查 `RealityKit.getCapabilities().customMaterialPrograms` 后可调用 `CustomMaterialProgram.create({ surface, geometry, lightingModel, blendMode, signal })`。程序可选择 `'lit'`、`'unlit'` 或 `'clearcoat'` 光照，以及 `'opaque'`、`'alpha'` 或 `'additive'` 混合。iOS 18 或更高版本的着色器描述可传入按名称指定的布尔或数值 Metal 函数常量。`program.info` 提供光照与混合模式及函数名。未设置几何修改器时，`geometry` 为 `null`。调用 `Material.fromCustomProgram(program, { parameters })` 可创建参数独立的材质。完成创建后可释放程序句柄。
+在 iOS 18 或 macOS 15 及以上版本上，检查 `RealityKit.getCapabilities().customMaterialPrograms` 后可调用 `CustomMaterialProgram.create({ surface, geometry, lightingModel, blendMode, signal })`。程序可选择 `'lit'`、`'unlit'` 或 `'clearcoat'` 光照，以及 `'opaque'`、`'alpha'` 或 `'additive'` 混合。iOS 18 或 macOS 15 及以上版本的着色器描述可传入按名称指定的布尔或数值 Metal 函数常量。`program.info` 提供光照与混合模式及函数名。未设置几何修改器时，`geometry` 为 `null`。调用 `Material.fromCustomProgram(program, { parameters })` 可创建参数独立的材质。完成创建后可释放程序句柄。
 
 ## 渲染效果
 

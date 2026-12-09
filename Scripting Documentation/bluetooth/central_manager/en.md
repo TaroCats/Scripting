@@ -1,5 +1,7 @@
 The `BluetoothCentralManager` namespace provides core functionality for managing Bluetooth Low Energy (BLE) operations as a central device. It supports scanning, connecting, disconnecting, and retrieving known or connected peripherals. This API is ideal for building custom Bluetooth workflows, interacting with smart devices, wearables, and IoT peripherals.
 
+On Mac, this API is exposed to scripts in the app, native widgets, and Share scripts. Bluetooth operations require system authorization and run within the script host’s lifetime.
+
 ---
 
 ## Properties
@@ -186,6 +188,8 @@ console.log(`Found ${connected.length} connected devices with Battery Service`)
   * `notifyOnDisconnection?: boolean` - Whether to notify when the connection is disconnected
   * `notifyOnNotification?: boolean` - Whether to notify when a notification is received
 
+On Mac, foreground BLE uses the same central manager. `connect` and `startSession` reject with `BLUETOOTH_UNSUPPORTED_CONNECTION_OPTIONS` when `enableTransportBridging` or `requiresANCS` is enabled.
+
 #### Returns
 
 * `Promise<void>`
@@ -217,16 +221,35 @@ console.log("Connected")
 #### Notes
 
 * Physical disconnection is not guaranteed if other apps are connected to the same peripheral.
-* From the app's perspective, the device is considered disconnected and `onDisconnected` will be triggered.
+* The Promise resolves after Scripting submits the cancellation. `onDisconnected` is a separate event and requires the original callback and script context to still be available.
 
 #### Example
 
 ```ts
 await BluetoothCentralManager.disconnect(peripheral)
-console.log("Disconnected")
+console.log("Cancellation requested")
 ```
 
 ---
+
+## Cancel and inspect a managed session
+
+Use `startSession(peripheral, options)` when a later action may need to cancel the connection. It returns a `token` and a session-specific `peripheral` before the connection is ready. Call `waitUntilConnected()` when you need to use the session's peripheral. Its operations cannot be reused after cancellation.
+
+```ts
+const session = await BluetoothCentralManager.startSession(peripheral, {
+  enableAutoReconnect: false,
+})
+// Keep session.token with this operation. A later action can cancel even while connecting.
+const result = await BluetoothCentralManager.cancelSession(session.token, { timeoutMs: 1800 })
+if (result.status === "terminated" || result.status === "alreadyTerminated") {
+  console.log("Local termination confirmed", result.sessionToken)
+}
+```
+
+`getSessionState(token)` reports `connecting`, `connected`, `disconnecting`, `terminated`, or `unknown`. `cancelSession` waits up to `timeoutMs` (1,800 ms by default). `timedOut` stops waiting, while the native cancellation can still finish. `unknown` means there is no verifiable result in this process. Neither outcome confirms that a protected request can be released. A write already sent to the device cannot be undone.
+
+A new context of the same installed script can use the token when the originating session was managed by the same native process. A widget action that runs in the app can share that process. An action that runs in Widget Extension owns a separate session, and opening the app cannot take it over. The token does not restore a session after the originating process exits. `BluetoothBackground` handles only its own registered tasks.
 
 ## Workflow Example
 

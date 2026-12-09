@@ -1,5 +1,7 @@
 # 屏幕采集：相机效果
 
+相机视频效果及选择器的相机控件仅适用于 iOS/iPadOS 27。原生 Mac 不提供 `SCVideoEffectOutput`，`addVideoEffectOutput()` 以 `notSupported` 拒绝。需要相机来源时可独立使用普通采集 API。
+
 使用 `scope: "app"` 并配置 `picker.showsCameraControl: true`。用户在系统选择器启用相机后，检查 `selection.isCameraEnabled`，获取已有 `AVCaptureDevice` 并调用 `addVideoEffectOutput(device)`，同时需要独立相机系统权限。整屏共享不支持这种应用内相机输出。
 
 系统管理浮动相机预览并自动挂到应用 key window；框架没有自定义 JSX 预览或可导出的原生 view。`cameraDevice` 读取当前设备，`setCameraDevice(device)` 切换其他已连接的视频设备，不限制只能使用前置相机。

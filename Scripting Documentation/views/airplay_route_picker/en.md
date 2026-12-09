@@ -2,6 +2,8 @@
 
 A native output-selection button for main App script pages. Import it from `"scripting"`. The component can be used independently of the AirPlay JS APIs.
 
+On macOS, the button supports both colors and both menu callbacks. The system orders destinations. `prioritizesVideoDevices` applies on iPhone and iPad.
+
 For a button directly in a script page:
 
 ```tsx

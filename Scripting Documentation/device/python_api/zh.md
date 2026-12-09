@@ -1,5 +1,7 @@
 `scripting` Python 包提供了 `Device` 命名空间,以只读属性形式暴露宿主设备的信息 —— 型号、系统版本、屏幕、语言、电池、方向等。每次属性访问都会触发一次 RPC 调用读取当前值;如果在紧凑循环里多次读同一属性,自行缓存结果。
 
+macOS 使用与 JavaScript `Device` 相同的设备信息。设备方向为 `"unknown"`，方向标志均为 `False`。没有电池时，电池状态和电量分别为 `"unknown"` 和 `-1`。读取 `proximityState` 会抛出 `RuntimeError`。
+
 ```python
 import scripting; Device = scripting.Device
 
@@ -20,6 +22,7 @@ print(Device.model, Device.systemName, Device.systemVersion)
 | `Device.systemVersion` | str | 例如 `"17.0"`。 |
 | `Device.isiPhone` | bool | 当前设备是 iPhone。 |
 | `Device.isiPad` | bool | 当前设备是 iPad。 |
+| `Device.isMac` | bool | 原生 Mac App 中为 `True`。 |
 | `Device.isiOSAppOnMac` | bool | 当前以"iOS app on Mac" 形态运行。 |
 
 ### 屏幕

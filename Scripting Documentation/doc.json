@@ -28,574 +28,82 @@
         "children": [
           {
             "title": {
-              "en": "SwiftUI Shader Effects",
-              "zh": "SwiftUI 着色器特效"
+              "en": "Video Playback",
+              "zh": "视频播放"
             },
             "subtitle": {
-              "en": "Added global ShaderLibrary and Shader, plus the colorEffect, layerEffect, and distortionEffect modifiers. Use built-in tint, variable blur, wave, and displacement effects on iOS 17 or later. On iOS 18 or later, load Mac-compiled Metal libraries using a manifest in your project or at an absolute path. Project shader libraries also load in scripting-ts and saved editor previews.",
-              "zh": "新增全局 ShaderLibrary 和 Shader，以及 colorEffect、layerEffect 和 distortionEffect 修饰符。iOS 17 或更新版本可使用内置着色、可变模糊、波浪和位移效果。iOS 18 或更新版本可通过项目内或绝对路径指定的清单，加载在 Mac 上预编译的 Metal 库。 项目着色器库也可在 scripting-ts 和编辑器预览中加载。"
+              "en": "Added scriptable playback for local videos and streams, with resume, seek previews, subtitles, on-device speech translation, and a mini player. Record or export clips from supported local videos. See Video Playback for formats and examples.",
+              "zh": "新增脚本视频播放功能，支持本地视频和网络串流、续播、拖动预览、字幕、设备端语音翻译和迷你播放器。受支持的本地视频可录制和导出片段。格式和示例见「视频播放」文档。"
+            },
+            "readme": "video_playback/",
+            "example": "video_playback/index"
+          },
+          {
+            "title": {
+              "en": "Navigation and Custom Alerts",
+              "zh": "Navigation 与自定义弹窗"
+            },
+            "subtitle": {
+              "en": "Added isModalInPresentation to Navigation.present for custom alerts with more content and explicit confirmation or cancellation. Added Navigation API documentation with a previewable demo.",
+              "zh": "新增 Navigation.present 的 isModalInPresentation 选项，支持展示更多内容并通过确认或取消按钮关闭的自定义弹窗；新增 Navigation API 文档与可预览示例。"
             },
             "keywords": [
-              "Shader",
-              "ShaderLibrary",
-              "colorEffect",
-              "layerEffect",
-              "distortionEffect",
-              "variableBlur",
-              "displacement",
-              "metallib",
-              "着色器",
-              "可变模糊",
-              "位移"
+              "Navigation",
+              "present",
+              "useDismiss",
+              "isModalInPresentation",
+              "overFullScreen",
+              "alert",
+              "弹窗"
             ],
+            "readme": "navigation/",
+            "example": "navigation/index"
+          },
+          {
+            "title": {
+              "en": "Custom SwiftUI Shader Effects",
+              "zh": "SwiftUI 自定义着色器效果"
+            },
+            "subtitle": {
+              "en": "Added SwiftUI shader effects for changing colors, distorting views and applying custom visual effects.",
+              "zh": "新增 SwiftUI 着色器效果，可修改视图颜色、扭曲画面或应用自定义视觉效果。"
+            },
             "readme": "view_modifiers/shader_effects/",
             "example": "view_modifiers/shader_effects/index"
           },
           {
             "title": {
-              "en": "RealityKit Mesh Deformation Stacks",
-              "zh": "RealityKit 网格变形栈"
-            },
-            "subtitle": {
-              "en": "Added RealityKit mesh deformation stacks on iOS 27 or later. Apply ordered stages to selected mesh parts and deform vertex positions with CPU offsets or Metal kernels.",
-              "zh": "新增 RealityKit 网格变形栈，适用于 iOS 27 或更新版本。可对选定网格部件按顺序应用变形阶段，并使用 CPU 偏移或 Metal 内核修改顶点位置。"
-            },
-            "readme": "reality_kit/mesh_deformation/",
-            "example": "reality_kit/mesh_deformation/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Physics and Collisions",
-              "zh": "RealityKit 物理与碰撞"
-            },
-            "subtitle": {
-              "en": "Added RealityKit rigid bodies, collision events, and capsule characters. Create local gravity simulations on iOS 18 or later.",
-              "zh": "新增 RealityKit 刚体、碰撞事件和胶囊角色。可在 iOS 18 或更新版本上创建局部重力模拟。"
-            },
-            "readme": "reality_kit/physics/",
-            "example": "reality_kit/physics/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Physics Joints and Casts",
-              "zh": "RealityKit 物理关节与扫描"
-            },
-            "subtitle": {
-              "en": "Added RealityKit physics joints on iOS 18 or later, plus ray and shape casts for collision queries.",
-              "zh": "新增 RealityKit 物理关节，适用于 iOS 18 或更新版本，并支持射线和形状扫描来查询碰撞体。"
-            },
-            "readme": "reality_kit/physics_joints/",
-            "example": "reality_kit/physics_joints/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Particle Emitters",
-              "zh": "RealityKit 粒子发射器"
-            },
-            "subtitle": {
-              "en": "Added RealityKit particle emitters with built-in presets, custom textures, bursts, and playback controls on iOS 18 or later.",
-              "zh": "新增 RealityKit 粒子发射器，支持内置预设、自定义纹理、爆发和播放控制（iOS 18 或更高版本）。"
-            },
-            "readme": "reality_kit/particles/",
-            "example": "reality_kit/particles/index"
-          },
-          {
-            "title": {
-              "en": "Metal Compute",
-              "zh": "Metal 计算"
-            },
-            "subtitle": {
-              "en": "Added Metal compute for running GPU kernels from Metal source or precompiled libraries, with reusable buffers and byte readback.",
-              "zh": "新增 Metal 计算，可运行 Metal 源代码或预编译库中的 GPU 内核，并支持复用缓冲区和读回字节。"
-            },
-            "keywords": [
-              "Metal",
-              "MSL",
-              "GPU",
-              "metallib",
-              "compute",
-              "GPU 计算",
-              "着色器"
-            ],
-            "readme": "metal/",
-            "example": "metal/index"
-          },
-          {
-            "title": {
-              "en": "Metal Compute Batches",
-              "zh": "Metal 批量计算"
-            },
-            "subtitle": {
-              "en": "Added ordered Metal compute batches to run up to 32 dispatches with one submission.",
-              "zh": "新增 Metal 批量计算，一次提交按顺序运行最多 32 条调度命令。"
-            },
-            "keywords": [
-              "Metal",
-              "dispatchBatch",
-              "GPU",
-              "批量计算"
-            ],
-            "readme": "metal/",
-            "example": "metal/index"
-          },
-          {
-            "title": {
-              "en": "Metal PixelBuffer Textures",
-              "zh": "Metal PixelBuffer 纹理"
-            },
-            "subtitle": {
-              "en": "Added shared Metal texture views for compatible Core ML and PixelBuffer storage, including Float16 and BGRA8.",
-              "zh": "新增 Metal 共享纹理视图，可读取兼容的 Core ML 和 PixelBuffer 存储，支持 Float16 和 BGRA8。"
-            },
-            "keywords": [
-              "Metal",
-              "PixelBuffer",
-              "Float16",
-              "IOSurface",
-              "Metal 纹理",
-              "共享像素"
-            ],
-            "readme": "metal/pixel_textures/",
-            "example": "metal/pixel_textures/index"
-          },
-          {
-            "title": {
-              "en": "Metal Camera Textures",
-              "zh": "Metal 相机纹理"
-            },
-            "subtitle": {
-              "en": "Added read-only Metal views of BGRA and NV12 camera frames, including both NV12 planes.",
-              "zh": "新增只读 Metal 相机纹理视图，可读取 BGRA 和 NV12 帧及其两个 NV12 平面。"
-            },
-            "keywords": [
-              "Metal",
-              "AVCaptureVideoFrame",
-              "NV12",
-              "IOSurface",
-              "Metal 相机纹理",
-              "亮度和色度"
-            ],
-            "readme": "metal/camera_textures/",
-            "example": "metal/camera_textures/index"
-          },
-          {
-            "title": {
-              "en": "Metal GPU Errors and Transfer Limits",
-              "zh": "Metal GPU 错误与传输上限"
-            },
-            "subtitle": {
-              "en": "Improved Metal GPU error messages and documented transfer limits and foreground execution.",
-              "zh": "改进 Metal GPU 错误提示，并说明传输上限与前台运行要求。"
-            },
-            "keywords": [
-              "Metal",
-              "GPU",
-              "background",
-              "resourceLimit",
-              "后台",
-              "传输上限"
-            ],
-            "readme": "metal/"
-          },
-          {
-            "title": {
-              "en": "Metal Buffer Uploads",
-              "zh": "Metal 缓冲区上传"
-            },
-            "subtitle": {
-              "en": "Improved Metal buffer uploads from typed arrays.",
-              "zh": "改进 Metal 缓冲区的 TypedArray 上传速度。"
-            },
-            "keywords": ["Metal", "TypedArray", "buffer", "缓冲区"],
-            "readme": "metal/",
-            "example": "metal/index"
-          },
-          {
-            "title": { "en": "Metal Buffer Readback", "zh": "Metal 缓冲区读回" },
-            "subtitle": {
-              "en": "Improved Metal buffer readback speed and reduced temporary memory use. On iOS 26 and later, private buffer reads begin sooner.",
-              "zh": "改进 Metal 缓冲区的读回速度，减少临时内存占用。iOS 26 及以上版本可更快开始私有缓冲区读回。"
-            },
-            "keywords": ["Metal", "buffer", "read", "Uint8Array", "读回"],
-            "readme": "metal/",
-            "example": "metal/index"
-          },
-          {
-            "title": { "en": "CoreML MultiArray Transfers", "zh": "CoreML MultiArray 传输" },
-            "subtitle": {
-              "en": "Improved Core ML MultiArray uploads and readback for contiguous arrays.",
-              "zh": "改进 Core ML 连续 MultiArray 的上传和读回速度。"
-            },
-            "keywords": ["CoreML", "MultiArray", "TypedArray"],
-            "readme": "coreml/multi_array/"
-          },
-          {
-            "title": { "en": "RealityKit Audio on iOS 17", "zh": "iOS 17 上的 RealityKit 音频" },
-            "subtitle": {
-              "en": "Fixed an iOS 17 launch crash related to RealityKit audio.",
-              "zh": "修复 iOS 17 上与 RealityKit 音频有关的启动闪退。"
-            },
-            "keywords": ["RealityKit", "AudioResource", "iOS 17", "音频"],
-            "readme": "reality_kit/audio/",
-            "example": "reality_kit/audio/index"
-          },
-          {
-            "title": { "en": "CoreML UIImage Inputs", "zh": "CoreML UIImage 输入" },
-            "subtitle": {
-              "en": "Improved Core ML prediction speed for UIImage inputs.",
-              "zh": "改进 Core ML 使用 UIImage 输入时的预测速度。"
-            },
-            "keywords": ["CoreML", "UIImage", "PixelBuffer", "图像"],
-            "readme": "coreml/model/",
-            "example": "coreml/model/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Custom Metal Materials",
-              "zh": "RealityKit 自定义 Metal 材质"
-            },
-            "subtitle": {
-              "en": "Added RealityKit custom Metal materials with surface shaders, geometry modifiers, and material-slot editing. iOS 18 or later supports reusable shader programs.",
-              "zh": "新增 RealityKit 自定义 Metal 材质，支持表面着色器、几何修改器和材质槽编辑。iOS 18 或更高版本可复用着色器程序。"
-            },
-            "keywords": [
-              "CustomMaterial",
-              "CustomMaterialProgram",
-              "geometryModifier",
-              "surfaceShader",
-              "Metal",
-              "材质",
-              "着色器"
-            ],
-            "readme": "reality_kit/custom_materials/",
-            "example": "reality_kit/custom_materials/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Mesh Compute",
-              "zh": "RealityKit 网格 GPU 写入"
-            },
-            "subtitle": {
-              "en": "Added Metal compute for RealityKit dynamic meshes on iOS 18 or later. Update vertices, indices, and mesh parts while the scene is running.",
-              "zh": "新增 RealityKit 动态网格的 Metal 计算支持（iOS 18 或更高版本），可在场景运行时更新顶点、索引和网格部件。"
-            },
-            "keywords": [
-              "Mesh.compute",
-              "meshCompute",
-              "LowLevelMesh",
-              "Metal",
-              "vertices",
-              "indices",
-              "网格",
-              "索引"
-            ],
-            "readme": "reality_kit/mesh_compute/",
-            "example": "reality_kit/mesh_compute/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit External Textures",
-              "zh": "RealityKit 外部纹理"
-            },
-            "subtitle": {
-              "en": "Added RealityKit external textures on iOS 27 or later. Display BGRA camera frames and Core ML pixel buffers on scene materials.",
-              "zh": "新增 RealityKit 外部纹理（iOS 27 或更高版本），可在场景材质上显示 BGRA 相机帧和 Core ML 像素缓冲区。"
-            },
-            "keywords": [
-              "ExternalTexture",
-              "IOSurface",
-              "PixelBuffer",
-              "AVCaptureVideoFrame",
-              "BGRA",
-              "相机",
-              "纹理"
-            ],
-            "readme": "reality_kit/external_textures/",
-            "example": "reality_kit/external_textures/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Low-Level Textures",
-              "zh": "RealityKit 低层纹理"
-            },
-            "subtitle": {
-              "en": "Added RealityKit low-level textures for regional updates and pixel readback on iOS 18 or later.",
-              "zh": "新增 RealityKit 低层纹理，支持更新局部区域和读回像素（iOS 18 或更高版本）。"
-            },
-            "readme": "reality_kit/low_level_textures/",
-            "example": "reality_kit/low_level_textures/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit View Depth Post-Processing",
-              "zh": "RealityKit 视图深度后处理"
-            },
-            "subtitle": {
-              "en": "Added scene depth for Metal effects in mounted RealityKit views on compatible devices.",
-              "zh": "新增 RealityKit 视图的场景深度，可在兼容设备的 Metal 后处理效果中使用。"
-            },
-            "keywords": [
-              "RealityKit",
-              "RealityView",
-              "setPostProcess",
-              "sourceDepthIndex",
-              "sourceDepthPixelFormatCode",
-              "depth2d",
-              "depth32Float",
-              "场景深度"
-            ],
-            "readme": "reality_kit/mounted_depth/",
-            "example": "reality_kit/mounted_depth/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit View Post-Processing",
-              "zh": "RealityKit 视图后处理"
-            },
-            "subtitle": {
-              "en": "Added Metal post-processing for live RealityKit views, with camera projection and scene time for effects that appear in snapshots.",
-              "zh": "新增 RealityKit 实时视图的 Metal 后处理，可用相机投影和场景时间控制效果，并在截图中呈现。"
-            },
-            "keywords": [
-              "RealityKit",
-              "RealityView",
-              "mountedPostProcessing",
-              "setPostProcess",
-              "frameUniformIndex",
-              "projection",
-              "elapsedTime",
-              "Metal",
-              "视图后处理"
-            ],
-            "readme": "reality_kit/mounted_post_processing/",
-            "example": "reality_kit/mounted_post_processing/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Offscreen Post-Processing",
-              "zh": "RealityKit 离屏后处理"
-            },
-            "subtitle": {
-              "en": "Added Metal post-processing for RealityKit offscreen rendering on iOS 18 or later.",
-              "zh": "新增 RealityKit 离屏渲染的 Metal 后处理，支持 iOS 18 及以上。"
-            },
-            "keywords": [
-              "RealityKit",
-              "offscreenPostProcessing",
-              "setPostProcess",
-              "Metal",
-              "离屏渲染",
-              "后处理"
-            ],
-            "readme": "reality_kit/offscreen_post_processing/",
-            "example": "reality_kit/offscreen_post_processing/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Offscreen External Textures",
-              "zh": "RealityKit 离屏外部纹理"
-            },
-            "subtitle": {
-              "en": "Added offscreen RealityKit rendering from BGRA camera frames and pixel buffers on iOS 27 or later.",
-              "zh": "新增 RealityKit 离屏外部纹理。iOS 27 或更高版本可直接渲染 BGRA 相机帧和像素缓冲区。"
-            },
-            "keywords": [
-              "RealityKit",
-              "OffscreenRenderer",
-              "renderWithExternalTexture",
-              "IOSurface",
-              "BGRA8",
-              "相机帧",
-              "离屏纹理"
-            ],
-            "readme": "reality_kit/offscreen_external_textures/",
-            "example": "reality_kit/offscreen_external_textures/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Offscreen Rendering",
-              "zh": "RealityKit 离屏渲染"
-            },
-            "subtitle": {
-              "en": "Added RealityKit offscreen rendering on iOS 18 or later. Render images and advance animations by a chosen time step.",
-              "zh": "新增 RealityKit 离屏渲染。iOS 18 或更高版本可渲染图像，并按指定时间步长推进动画。"
-            },
-            "keywords": [
-              "OffscreenRenderer",
-              "RealityRenderer",
-              "BGRA8",
-              "RGBA16Float",
-              "frame",
-              "离屏",
-              "渲染"
-            ],
-            "readme": "reality_kit/offscreen_rendering/",
-            "example": "reality_kit/offscreen_rendering/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Metal Texture Compute",
-              "zh": "RealityKit Metal 纹理计算"
-            },
-            "subtitle": {
-              "en": "Added GPU updates for RealityKit low-level textures. Run Metal kernels and display their results in an existing material on iOS 18 or later.",
-              "zh": "新增 RealityKit 低层纹理的 GPU 更新。iOS 18 或更高版本可运行 Metal 内核，并在现有材质中显示计算结果。"
-            },
-            "keywords": [
-              "Metal",
-              "compute",
-              "LowLevelTexture",
-              "GPU",
-              "shaderWrite",
-              "纹理",
-              "着色器"
-            ],
-            "readme": "reality_kit/texture_compute/",
-            "example": "reality_kit/texture_compute/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Mesh Instancing",
-              "zh": "RealityKit 网格实例化"
-            },
-            "subtitle": {
-              "en": "Added RealityKit mesh instancing on iOS 26 or later, with shared transforms and per-part control.",
-              "zh": "新增 RealityKit 网格实例化，支持共享变换及按部件设置实例（iOS 26 或更高版本）。"
-            },
-            "readme": "reality_kit/instances/",
-            "example": "reality_kit/instances/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Instance Compute",
-              "zh": "RealityKit 实例缓冲 GPU 写入"
-            },
-            "subtitle": {
-              "en": "Added Metal compute for RealityKit instance transforms on iOS 26 or later. Update selected transforms and the number of visible instances.",
-              "zh": "新增 RealityKit 实例变换的 Metal 计算支持（iOS 26 或更高版本），可更新选定实例的变换和可见实例数量。"
-            },
-            "keywords": [
-              "InstanceData.compute",
-              "instanceCompute",
-              "LowLevelInstanceData",
-              "Metal",
-              "实例",
-              "变换"
-            ],
-            "readme": "reality_kit/instance_compute/",
-            "example": "reality_kit/instance_compute/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Per-Instance Mesh Attributes",
-              "zh": "RealityKit 逐实例网格属性"
-            },
-            "subtitle": {
-              "en": "Added per-instance mesh attributes on iOS 27 or later. Give copies of the same mesh different colors or texture coordinates.",
-              "zh": "新增逐实例网格属性（iOS 27 或更高版本），可为同一网格的不同实例设置各自的颜色或纹理坐标。"
-            },
-            "keywords": [
-              "meshInstanceAttributes",
-              "instanceCapacity",
-              "stepFunction",
-              "stepRate",
-              "perInstance",
-              "颜色",
-              "逐实例"
-            ],
-            "readme": "reality_kit/instance_attributes/",
-            "example": "reality_kit/instance_attributes/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Video Surfaces",
-              "zh": "RealityKit 视频表面"
-            },
-            "subtitle": {
-              "en": "Added RealityKit video materials for playing video on meshes. iOS 18 or later also supports automatic screen sizing and sample-buffer sources.",
-              "zh": "新增 RealityKit 视频表面，可在网格上播放视频。iOS 18 或更高版本支持自动设置屏幕尺寸和样本缓冲来源。"
-            },
-            "readme": "reality_kit/video/",
-            "example": "reality_kit/video/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Spatial Audio",
-              "zh": "RealityKit 空间音频"
-            },
-            "subtitle": {
-              "en": "Added RealityKit spatial audio. Play sounds from 3D entities and choose a listening position, with sound libraries and mix groups on iOS 18 or later.",
-              "zh": "新增 RealityKit 空间音频。可从三维实体播放声音并选择监听位置，iOS 18 或更新版本支持音频资源库和混音组。"
-            },
-            "readme": "reality_kit/audio/",
-            "example": "reality_kit/audio/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Animation Graphs",
-              "zh": "RealityKit 动画图"
-            },
-            "subtitle": {
-              "en": "Added RealityKit animation graphs on iOS 27 or later. Import graphs from Reality Composer Pro or compile them from JSON, control graph parameters, and blend animations with joint masks.",
-              "zh": "新增 RealityKit 动画图，适用于 iOS 27 或更新版本。可从 Reality Composer Pro 导入或从 JSON 编译动画图、控制图参数，并使用关节遮罩混合动画。"
-            },
-            "readme": "reality_kit/animation_graph/",
-            "example": "reality_kit/animation_graph/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Skeleton Resources and Retargeting",
-              "zh": "RealityKit 骨架资源和重定向"
-            },
-            "subtitle": {
-              "en": "Added reusable RealityKit skeletons, joint mask definitions, and animation retargeting for bipeds and quadrupeds on iOS 27 or later.",
-              "zh": "新增 RealityKit 可复用骨架、关节遮罩定义，以及双足和四足角色的动画重定向，适用于 iOS 27 或更新版本。"
-            },
-            "readme": "reality_kit/retargeting/",
-            "example": "reality_kit/retargeting/index"
-          },
-          {
-            "title": {
-              "en": "RealityKit Animation and Deformation",
-              "zh": "RealityKit 动画与变形"
-            },
-            "subtitle": {
-              "en": "Added RealityKit animation playback and programmatic clips, plus skeletal poses, blend shapes, and inverse kinematics on iOS 18 or later.",
-              "zh": "新增 RealityKit 动画播放和程序动画，并在 iOS 18 或更新版本上支持骨骼姿势、混合形状和逆向运动学。"
-            },
-            "readme": "reality_kit/animation/"
-          },
-          {
-            "title": {
               "en": "RealityKit 3D Scenes",
-              "zh": "RealityKit 三维场景"
+              "zh": "RealityKit 3D 场景"
             },
             "subtitle": {
-              "en": "Added RealityKit scenes, 3D model loading, materials and RealityView, with dynamic meshes on iOS 18 or later.",
-              "zh": "新增 RealityKit 场景、三维模型加载、材质和 RealityView，并在 iOS 18 或更新版本上支持动态网格。"
+              "en": "Added RealityKit for building interactive 3D scenes with animation, physics, particles, spatial audio and video textures. Scripts can render scenes in a view or to an image.",
+              "zh": "新增 RealityKit，支持用动画、物理、粒子、空间音频和视频纹理构建交互式 3D 场景。脚本可在界面中呈现场景，也可将场景渲染为图像。"
             },
             "readme": "reality_kit/"
           },
           {
             "title": {
-              "en": "Accelerate Fourier Transforms",
-              "zh": "Accelerate 傅里叶变换"
+              "en": "Metal",
+              "zh": "Metal"
             },
             "subtitle": {
-              "en": "Added Accelerate Fourier transforms for Float32 and Float64 real and complex signals, with inverse transforms and normalization options.",
-              "zh": "新增 Accelerate 傅里叶变换，支持 Float32 与 Float64 实数和复数信号的正反变换及归一化。"
+              "en": "Added Metal APIs for GPU computing with buffers, images and camera frames. Scripts can reuse shader libraries and submit GPU work in batches.",
+              "zh": "新增 Metal API，支持在 GPU 上处理缓冲区、图像和相机帧。脚本可复用着色器库并批量提交计算任务。"
             },
-            "keywords": [
-              "Accelerate",
-              "FFT",
-              "DFT",
-              "vDSP",
-              "spectrum",
-              "傅里叶变换",
-              "频谱"
-            ],
-            "readme": "accelerate/fourier/",
-            "example": "accelerate/fourier/index"
+            "readme": "metal/",
+            "example": "metal/index"
+          },
+          {
+            "title": {
+              "en": "Core ML",
+              "zh": "Core ML"
+            },
+            "subtitle": {
+              "en": "Added on-device Core ML predictions with images and numeric data. Scripts can inspect models, run batch predictions and work with tensors.",
+              "zh": "新增 Core ML 本机推理，支持图像和数值数据。脚本可查看模型信息、批量预测和处理张量。"
+            },
+            "readme": "coreml/"
           },
           {
             "title": {
@@ -603,90 +111,10 @@
               "zh": "Accelerate 数值计算"
             },
             "subtitle": {
-              "en": "Added Accelerate for Float32 and Float64 vector and matrix operations, linear systems and least-squares fitting, with reusable buffers.",
-              "zh": "新增 Accelerate，支持 Float32 和 Float64 向量与矩阵运算、线性方程求解和最小二乘拟合，并可复用数值缓冲。"
+              "en": "Added Accelerate APIs for vector and matrix math, linear algebra and Fourier transforms.",
+              "zh": "新增 Accelerate API，支持向量与矩阵运算、线性代数和傅里叶变换。"
             },
-            "keywords": [
-              "Accelerate",
-              "BLAS",
-              "LAPACK",
-              "vDSP",
-              "vForce",
-              "FloatBuffer",
-              "DoubleBuffer",
-              "gemv",
-              "gemm",
-              "leastSquares",
-              "数值计算"
-            ],
-            "children": [
-              {
-                "title": {
-                  "en": "Accelerate Overview",
-                  "zh": "Accelerate 概览"
-                },
-                "subtitle": {
-                  "en": "Overview and supported numerical capabilities.",
-                  "zh": "概览与支持的数值能力。"
-                },
-                "readme": "accelerate/"
-              },
-              {
-                "title": {
-                  "en": "Accelerate Buffers",
-                  "zh": "Accelerate 数值缓冲"
-                },
-                "subtitle": {
-                  "en": "Create, upload, read and reuse numerical buffers.",
-                  "zh": "创建、上传、读取与复用数值缓冲。"
-                },
-                "readme": "accelerate/buffers/"
-              },
-              {
-                "title": {
-                  "en": "Accelerate BLAS",
-                  "zh": "Accelerate BLAS"
-                },
-                "subtitle": {
-                  "en": "Vector and matrix operations in Float32 and Float64.",
-                  "zh": "Float32 与 Float64 向量和矩阵运算。"
-                },
-                "readme": "accelerate/blas/"
-              },
-              {
-                "title": {
-                  "en": "Accelerate Vector",
-                  "zh": "Accelerate 向量运算"
-                },
-                "subtitle": {
-                  "en": "Elementwise arithmetic, math functions and reductions.",
-                  "zh": "逐元素运算、数学函数与归约。"
-                },
-                "readme": "accelerate/vector/"
-              },
-              {
-                "title": {
-                  "en": "Accelerate Linear Algebra",
-                  "zh": "Accelerate 线性代数"
-                },
-                "subtitle": {
-                  "en": "Solve linear systems and fit least-squares solutions.",
-                  "zh": "线性方程求解与最小二乘拟合。"
-                },
-                "readme": "accelerate/linear_algebra/"
-              },
-              {
-                "title": {
-                  "en": "Accelerate Lifecycle",
-                  "zh": "Accelerate 生命周期"
-                },
-                "subtitle": {
-                  "en": "Layouts, cancellation, ownership and errors.",
-                  "zh": "布局、取消、资源所有权与错误。"
-                },
-                "readme": "accelerate/runtime/"
-              }
-            ]
+            "readme": "accelerate/"
           },
           {
             "title": {
@@ -707,632 +135,59 @@
           },
           {
             "title": {
-              "en": "Vision Image Analysis",
-              "zh": "Vision 图像分析"
+              "en": "Vision and Live Text",
+              "zh": "Vision 与实况文本"
             },
             "subtitle": {
-              "en": "Added Vision still-image face detection, facial landmarks, 2D body and hand poses, with request batches and coordinate conversion.",
-              "zh": "新增 Vision 静态图像人脸检测、面部关键点、二维人体与手部姿态，支持请求批处理和坐标转换。"
+              "en": "Added Vision for analyzing images and camera frames, including Live Text, object tracking, body poses and custom Core ML requests.",
+              "zh": "新增 Vision 图像和相机帧分析，支持实况文本、物体追踪、人体姿态检测和自定义 Core ML 请求。"
             },
-            "keywords": [
-              "Vision",
-              "detectFaces",
-              "detectFaceLandmarks",
-              "detectBodyPose",
-              "detectHandPose",
-              "Request",
-              "perform"
-            ],
             "readme": "vision/"
           },
           {
             "title": {
-              "en": "NumPy",
-              "zh": "NumPy"
+              "en": "Built-in NumPy",
+              "zh": "内置 NumPy"
             },
             "subtitle": {
-              "en": "Added built-in NumPy for offline array operations, linear algebra, random sampling, and FFT in Python.",
-              "zh": "新增内置 NumPy，可在 Python 中离线进行数组运算、线性代数、随机采样和 FFT。"
+              "en": "Added built-in NumPy for Python scripts, with arrays, linear algebra and Fourier transforms.",
+              "zh": "新增 Python 内置 NumPy，支持数组、线性代数和傅里叶变换。"
             },
-            "keywords": [
-              "NumPy",
-              "numpy",
-              "ndarray",
-              "linalg",
-              "FFT",
-              "数组",
-              "线性代数"
-            ],
             "readme": "python/numpy/",
             "example": "python/numpy/index"
           },
           {
             "title": {
-              "en": "Synchronized Video and Depth",
-              "zh": "同步视频与深度"
+              "en": "Camera Frames and Depth",
+              "zh": "相机帧与深度"
             },
             "subtitle": {
-              "en": "Added synchronized camera video and depth with native timestamps, drop reasons, depth maps, and camera calibration on supported devices.",
-              "zh": "新增同步相机视频与深度，可在支持的设备上读取原生时间戳、丢帧原因、深度图与相机校准数据。"
+              "en": "Added access to live camera frames and synchronized depth data on supported cameras.",
+              "zh": "新增实时相机帧读取功能，可从受支持的相机获取与画面同步的深度数据。"
             },
-            "keywords": [
-              "AVCaptureSynchronizedVideoDepthOutput",
-              "AVCaptureDepthFrame",
-              "depth",
-              "disparity",
-              "camera calibration",
-              "深度",
-              "校准"
-            ],
-            "readme": "av_capture_session/synchronized_depth/",
-            "example": "av_capture_session/synchronized_depth/index"
-          },
-          {
-            "title": {
-              "en": "Live Camera Frames",
-              "zh": "实时相机帧"
-            },
-            "subtitle": {
-              "en": "Added live camera frames from AVCaptureSession with timestamps, color information, and BGRA or NV12 pixel data.",
-              "zh": "新增 AVCaptureSession 实时相机帧，支持读取时间戳、色彩信息及 BGRA 或 NV12 像素数据。"
-            },
-            "keywords": [
-              "AVCaptureVideoDataOutput",
-              "AVCaptureVideoFrame",
-              "nextFrame",
-              "copyPlanes",
-              "BGRA",
-              "NV12",
-              "视频帧"
-            ],
             "readme": "av_capture_session/video_frames/",
             "example": "av_capture_session/video_frames/index"
           },
           {
             "title": {
-              "en": "ARKit Body Tracking",
-              "zh": "ARKit 全身跟踪"
+              "en": "ARKit Tracking and Scene Data",
+              "zh": "ARKit 跟踪与场景数据"
             },
             "subtitle": {
-              "en": "Added ARKit full-body tracking on supported devices, with live 3D joint transforms, 2D landmarks, and camera tracking data.",
-              "zh": "新增 ARKit 全身跟踪，支持在兼容设备上实时读取三维关节变换、二维关键点和相机跟踪数据。"
+              "en": "Added ARKit for tracking faces, bodies and the device, saving world maps, and reading scene depth and meshes on supported devices.",
+              "zh": "新增 ARKit，支持追踪人脸、人体和设备位姿、保存空间地图，以及在受支持的设备上读取场景深度和网格。"
             },
-            "keywords": [
-              "ARKit",
-              "body tracking",
-              "ARBodyAnchor",
-              "skeleton",
-              "squat",
-              "全身跟踪",
-              "骨架",
-              "下蹲"
-            ],
-            "readme": "ar_kit/body_tracking/",
-            "example": "ar_kit/body_tracking/index"
+            "readme": "ar_kit/"
           },
           {
             "title": {
-              "en": "ARKit Face Tracking",
-              "zh": "ARKit 人脸跟踪"
+              "en": "PixelBuffer Image Processing",
+              "zh": "PixelBuffer 图像处理"
             },
             "subtitle": {
-              "en": "Added ARKit face tracking on supported devices, with a live 3D face mesh, expression weights, and eye movements.",
-              "zh": "新增 ARKit 人脸跟踪，可在兼容设备上实时读取三维人脸网格、表情权重和眼部运动。"
+              "en": "Added PixelBuffer for reading and updating raw pixels and sharing image data between camera capture, model input and display.",
+              "zh": "新增 PixelBuffer，支持读取和更新原始像素，并在相机采集、模型输入和显示之间共用图像数据。"
             },
-            "keywords": [
-              "ARKit",
-              "ARFaceAnchor",
-              "ARFaceGeometry",
-              "face tracking",
-              "face mesh",
-              "blend shapes",
-              "人脸跟踪",
-              "人脸网格",
-              "表情"
-            ],
-            "readme": "ar_kit/face_tracking/",
-            "example": "ar_kit/face_tracking/index"
-          },
-          {
-            "title": {
-              "en": "ARKit World Tracking",
-              "zh": "ARKit 世界跟踪"
-            },
-            "subtitle": {
-              "en": "Added ARKit world tracking on supported devices, with plane detection, raycasts, and spatial anchors.",
-              "zh": "新增 ARKit 世界跟踪，可在兼容设备上检测平面、执行射线查询及放置空间锚点。"
-            },
-            "keywords": [
-              "ARKit",
-              "ARPlaneAnchor",
-              "world tracking",
-              "raycast",
-              "世界跟踪",
-              "平面检测",
-              "射线查询",
-              "空间锚点"
-            ],
-            "readme": "ar_kit/world_tracking/",
-            "example": "ar_kit/world_tracking/index"
-          },
-          {
-            "title": {
-              "en": "ARKit World Maps",
-              "zh": "ARKit 世界地图"
-            },
-            "subtitle": {
-              "en": "Added ARKit world maps to save a scanned space and restore its anchors in another session.",
-              "zh": "新增 ARKit 世界地图，可保存扫描的空间，并在另一个会话恢复其中的锚点。"
-            },
-            "keywords": [
-              "ARKit",
-              "ARWorldMap",
-              "world map",
-              "relocalization",
-              "世界地图",
-              "重定位",
-              "空间锚点"
-            ],
-            "readme": "ar_kit/world_maps/",
-            "example": "ar_kit/world_maps/index"
-          },
-          {
-            "title": {
-              "en": "ARKit Scene Depth",
-              "zh": "ARKit 场景深度"
-            },
-            "subtitle": {
-              "en": "Added raw and smoothed ARKit scene depth, with confidence maps on supported LiDAR devices.",
-              "zh": "新增 ARKit 原始和平滑场景深度，可在兼容 LiDAR 设备上读取置信图。"
-            },
-            "keywords": [
-              "ARKit",
-              "LiDAR",
-              "scene depth",
-              "confidence",
-              "场景深度",
-              "置信度",
-              "激光雷达"
-            ],
-            "readme": "ar_kit/scene_depth/",
-            "example": "ar_kit/scene_depth/index"
-          },
-          {
-            "title": {
-              "en": "ARKit Scene Mesh",
-              "zh": "ARKit 场景网格"
-            },
-            "subtitle": {
-              "en": "Added ARKit scene mesh reconstruction, with triangle geometry and optional surface classifications on supported LiDAR devices.",
-              "zh": "新增 ARKit 场景网格，可在兼容 LiDAR 设备上读取三角网格及可选的表面分类。"
-            },
-            "keywords": [
-              "ARKit",
-              "LiDAR",
-              "scene mesh",
-              "ARMeshAnchor",
-              "场景网格",
-              "表面分类",
-              "激光雷达"
-            ],
-            "readme": "ar_kit/scene_mesh/",
-            "example": "ar_kit/scene_mesh/index"
-          },
-          {
-            "title": {
-              "en": "Vision Tracking",
-              "zh": "Vision 跟踪"
-            },
-            "subtitle": {
-              "en": "Added Vision tracking of object boxes and rectangle corners across image sequences and live camera frames.",
-              "zh": "新增 Vision 连续跟踪，可在图像序列和实时相机帧中跟踪物体边界框及矩形角点。"
-            },
-            "keywords": [
-              "Vision",
-              "VNSequenceRequestHandler",
-              "createTrackingSession",
-              "trackingLevel",
-              "VNTrackRectangleRequest",
-              "连续跟踪"
-            ],
-            "readme": "vision/tracking/",
-            "example": "vision/tracking/index"
-          },
-          {
-            "title": {
-              "en": "Vision Image Registration",
-              "zh": "Vision 图像配准"
-            },
-            "subtitle": {
-              "en": "Added Vision translation and perspective alignment for image sequences and live camera frames.",
-              "zh": "新增 Vision 平移和透视配准，可对齐图像序列与实时相机帧。"
-            },
-            "keywords": [
-              "Vision",
-              "createRegistrationSession",
-              "homography",
-              "registration",
-              "平移配准",
-              "透视配准"
-            ],
-            "readme": "vision/registration/",
-            "example": "vision/registration/index"
-          },
-          {
-            "title": {
-              "en": "Vision Trajectory Detection",
-              "zh": "Vision 轨迹检测"
-            },
-            "subtitle": {
-              "en": "Added Vision trajectory detection for moving objects in image sequences and live camera frames.",
-              "zh": "新增 Vision 轨迹检测，可在图像序列和实时相机帧中识别运动物体的抛物线轨迹。"
-            },
-            "keywords": [
-              "Vision",
-              "createTrajectorySession",
-              "VNDetectTrajectoriesRequest",
-              "trajectory",
-              "parabola",
-              "轨迹",
-              "抛物线"
-            ],
-            "readme": "vision/trajectory/",
-            "example": "vision/trajectory/index"
-          },
-          {
-            "title": {
-              "en": "Vision Optical Flow",
-              "zh": "Vision 光流"
-            },
-            "subtitle": {
-              "en": "Added Vision optical flow with Float32, Float16, and raw network output for consecutive frames.",
-              "zh": "新增 Vision 光流分析，支持连续帧的 Float32、Float16 和原始网络输出。"
-            },
-            "keywords": [
-              "Vision",
-              "createOpticalFlowSession",
-              "VNTrackOpticalFlowRequest",
-              "optical flow",
-              "光流",
-              "像素运动"
-            ],
-            "readme": "vision/optical_flow/",
-            "example": "vision/optical_flow/index"
-          },
-          {
-            "title": {
-              "en": "Live Text",
-              "zh": "实况文本"
-            },
-            "subtitle": {
-              "en": "Added LiveText.analyze to read text from still images and LiveTextView to select and copy text directly in script views. Available on supported iPhone and iPad models with iOS or iPadOS 17 or later.",
-              "zh": "新增 LiveText.analyze，可读取静态图片中的文字。新增 LiveTextView，可直接在脚本界面的图片中选取和复制文字。适用于运行 iOS 或 iPadOS 17 及更新版本的受支持 iPhone 和 iPad。"
-            },
-            "keywords": [
-              "LiveText.analyze",
-              "LiveTextView",
-              "实况文本"
-            ],
-            "readme": "vision/live_text/",
-            "example": "vision/live_text/index"
-          },
-          {
-            "title": {
-              "en": "Vision Core ML Requests",
-              "zh": "Vision Core ML 请求"
-            },
-            "subtitle": {
-              "en": "Added Vision requests for Core ML image models, with classification, object detection, image and feature results.",
-              "zh": "新增 Vision 的 Core ML 图像模型请求，可返回分类、目标检测、图像和模型特征。"
-            },
-            "keywords": [
-              "Vision",
-              "CoreML",
-              "VNCoreMLRequest",
-              "cropAndScale",
-              "classification",
-              "recognizedObject",
-              "目标检测"
-            ],
-            "readme": "vision/coreml_requests/",
-            "example": "vision/coreml_requests/index"
-          },
-          {
-            "title": {
-              "en": "Vision Camera Frames",
-              "zh": "Vision 相机帧"
-            },
-            "subtitle": {
-              "en": "Added Vision analysis of live camera frames for faces, facial landmarks, body poses, and hands.",
-              "zh": "新增 Vision 实时相机帧分析，支持人脸、面部关键点、人体姿态和手部检测。"
-            },
-            "keywords": [
-              "Vision",
-              "AVCaptureVideoFrame",
-              "camera",
-              "orientation",
-              "实时视觉",
-              "相机帧"
-            ],
-            "readme": "vision/capture_frames/",
-            "example": "vision/capture_frames/index"
-          },
-          {
-            "title": {
-              "en": "Vision 3D Body Pose",
-              "zh": "Vision 三维人体姿态"
-            },
-            "subtitle": {
-              "en": "Added Vision 3D body pose on iOS 17 or later. Estimate 17 joints from a full-body photo and project them onto the image.",
-              "zh": "新增 Vision 三维人体姿态，支持 iOS 17 或更新版本。可从全身照片估计 17 个关节，并将关节投影到图像上。"
-            },
-            "keywords": [
-              "Vision",
-              "detectBodyPose3D",
-              "bodyPose3D",
-              "3D body pose",
-              "三维人体姿态"
-            ],
-            "readme": "vision/body_pose_3d/",
-            "example": "vision/body_pose_3d/index"
-          },
-          {
-            "title": {
-              "en": "CoreML Models",
-              "zh": "CoreML 模型"
-            },
-            "subtitle": {
-              "en": "Added CoreML for local model inference, batch prediction and supported model updates with saving. Model functions and stateful prediction require iOS 18 or later.",
-              "zh": "新增 CoreML，可执行本地模型推理、批量预测，并更新与保存支持的模型。模型函数和有状态预测需要 iOS 18 或更新系统。"
-            },
-            "keywords": [
-              "CoreML",
-              "Model",
-              "ModelAsset",
-              "State",
-              "UpdateTask",
-              "predict",
-              "predictBatch"
-            ],
-            "children": [
-              {
-                "title": {
-                  "en": "CoreML Overview",
-                  "zh": "CoreML 概览"
-                },
-                "subtitle": {
-                  "en": "Start here for global APIs, supported systems and the documentation map.",
-                  "zh": "从全局 API、系统要求与文档导航开始。"
-                },
-                "keywords": [
-                  "CoreML",
-                  "getCapabilities"
-                ],
-                "readme": "coreml/"
-              },
-              {
-                "title": {
-                  "en": "CoreML.Model",
-                  "zh": "模型与特征"
-                },
-                "subtitle": {
-                  "en": "Load models, validate features, predict and save supported models.",
-                  "zh": "加载模型、校验特征、执行推理及保存支持的模型。"
-                },
-                "keywords": [
-                  "CoreML.Model",
-                  "FeatureValue",
-                  "predict",
-                  "predictBatch",
-                  "isAllowedValue",
-                  "save"
-                ],
-                "readme": "coreml/model/",
-                "example": "coreml/model/index"
-              },
-              {
-                "title": {
-                  "en": "CoreML.ModelAsset",
-                  "zh": "模型资产与配置"
-                },
-                "subtitle": {
-                  "en": "Compile assets, provide weights, select functions and configure execution.",
-                  "zh": "编译模型资产、提供权重、选择函数并配置执行方式。"
-                },
-                "keywords": [
-                  "ModelAsset",
-                  "compile",
-                  "blobMapping",
-                  "functionName",
-                  "computeUnits",
-                  "getCacheInfo"
-                ],
-                "readme": "coreml/model_asset/"
-              },
-              {
-                "title": {
-                  "en": "CoreML.State",
-                  "zh": "状态、批量与输出缓冲"
-                },
-                "subtitle": {
-                  "en": "Manage model state, ordered batches and reusable output buffers.",
-                  "zh": "管理模型状态、有序批量推理与输出缓冲复用。"
-                },
-                "keywords": [
-                  "State",
-                  "makeState",
-                  "copyBuffer",
-                  "writeBuffer",
-                  "outputBackings"
-                ],
-                "readme": "coreml/state/"
-              },
-              {
-                "title": {
-                  "en": "CoreML.UpdateTask",
-                  "zh": "模型更新"
-                },
-                "subtitle": {
-                  "en": "Update supported models, observe progress, cancel and save results.",
-                  "zh": "更新支持的模型、观察进度、取消任务并保存结果。"
-                },
-                "keywords": [
-                  "UpdateTask",
-                  "training",
-                  "onProgress",
-                  "finished",
-                  "getUpdatedModel"
-                ],
-                "readme": "coreml/update_task/"
-              },
-              {
-                "title": {
-                  "en": "CoreML Lifecycle",
-                  "zh": "生命周期、能力与错误"
-                },
-                "subtitle": {
-                  "en": "Check capabilities and manage cancellation, disposal, limits and errors.",
-                  "zh": "查询能力并管理取消、释放、资源上限及错误。"
-                },
-                "keywords": [
-                  "getCapabilities",
-                  "AbortSignal",
-                  "dispose",
-                  "resourceLimit",
-                  "nativeDomain"
-                ],
-                "readme": "coreml/runtime/"
-              }
-            ]
-          },
-          {
-            "title": {
-              "en": "CoreML Arrays, Tensors and Model Inspection",
-              "zh": "CoreML 数组、张量与模型检查"
-            },
-            "subtitle": {
-              "en": "Added CoreML.MultiArray and CoreML.Tensor for numerical data and calculations, plus model structure and compute-plan inspection. Tensor requires iOS 18 or later.",
-              "zh": "新增 CoreML.MultiArray 和 CoreML.Tensor，用于数值数据与计算，并支持查看模型结构和计算计划。Tensor 需要 iOS 18 或更新系统。"
-            },
-            "keywords": [
-              "CoreML.MultiArray",
-              "CoreML.Tensor",
-              "getModelStructure",
-              "getComputePlan"
-            ],
-            "children": [
-              {
-                "title": {
-                  "en": "CoreML.MultiArray",
-                  "zh": "数值数组"
-                },
-                "subtitle": {
-                  "en": "Work with typed values, shapes, strides, slices and pixel-buffer storage.",
-                  "zh": "使用带类型的数据、形状、步长、切片及像素缓冲存储。"
-                },
-                "keywords": [
-                  "MultiArray",
-                  "float16",
-                  "strides",
-                  "sliced",
-                  "fromPixelBuffer"
-                ],
-                "readme": "coreml/multi_array/"
-              },
-              {
-                "title": {
-                  "en": "CoreML.Tensor",
-                  "zh": "张量计算"
-                },
-                "subtitle": {
-                  "en": "Create tensors, calculate, transform, index and copy results.",
-                  "zh": "创建张量、计算、变换、索引并拷出结果。"
-                },
-                "keywords": [
-                  "Tensor",
-                  "matmul",
-                  "gather",
-                  "scatter",
-                  "predictTensors"
-                ],
-                "readme": "coreml/tensor/"
-              },
-              {
-                "title": {
-                  "en": "CoreML Model Inspection",
-                  "zh": "模型结构与计算计划"
-                },
-                "subtitle": {
-                  "en": "Inspect model structure, expected compute devices and estimated costs.",
-                  "zh": "查看模型结构、预期计算设备与估算成本。"
-                },
-                "keywords": [
-                  "getModelStructure",
-                  "getComputePlan",
-                  "deviceUsage",
-                  "estimatedCost"
-                ],
-                "readme": "coreml/model_structure/"
-              }
-            ]
-          },
-          {
-            "title": {
-              "en": "PixelBuffer Camera Frames",
-              "zh": "PixelBuffer 相机帧"
-            },
-            "subtitle": {
-              "en": "Added PixelBuffer camera frame copying with resizing, orientation and model image formats.",
-              "zh": "新增 PixelBuffer 相机帧复制，支持调整尺寸、方向和转换为模型所需的图像格式。"
-            },
-            "keywords": [
-              "PixelBuffer",
-              "fromCaptureFrame",
-              "AVCaptureVideoFrame",
-              "CoreML",
-              "BGRA",
-              "NV12",
-              "相机帧"
-            ],
-            "readme": "pixel_buffer/camera_frames/",
-            "example": "pixel_buffer/camera_frames/index"
-          },
-          {
-            "title": {
-              "en": "PixelBuffer Updates and Display",
-              "zh": "PixelBuffer 更新与显示"
-            },
-            "subtitle": {
-              "en": "Added PixelBuffer region updates, NV12 planes, and timed display of raw pixel buffers.",
-              "zh": "新增 PixelBuffer 区域更新、NV12 像素平面和原始像素的定时显示。"
-            },
-            "keywords": [
-              "PixelBuffer",
-              "writePlanes",
-              "NV12",
-              "enqueuePixelBuffer",
-              "SampleBufferView",
-              "像素更新",
-              "原始像素"
-            ],
-            "readme": "pixel_buffer/updates_and_display/",
-            "example": "pixel_buffer/updates_and_display/index"
-          },
-          {
-            "title": {
-              "en": "Model Image Buffers",
-              "zh": "模型图像缓冲"
-            },
-            "subtitle": {
-              "en": "Added PixelBuffer for model image inputs and outputs, with pixel copying and UIImage conversion.",
-              "zh": "新增 PixelBuffer，可用于模型图像输入与输出，支持拷出像素并与 UIImage 转换。"
-            },
-            "keywords": [
-              "PixelBuffer",
-              "copyPlanes",
-              "fromImage",
-              "toImage"
-            ],
             "readme": "pixel_buffer/"
           },
           {
@@ -1449,71 +304,13 @@
           },
           {
             "title": {
-              "en": "Device and Window Geometry",
-              "zh": "设备与窗口几何"
+              "en": "Device and Display",
+              "zh": "设备与显示"
             },
             "subtitle": {
-              "en": "Added Device APIs to read the hardware model, check Dynamic Island support, and inspect screen and window geometry. On iOS 27.1 and later, Device.occlusionRegions reports areas covered by system elements.",
-              "zh": "新增 Device API，可读取硬件型号、查询灵动岛支持情况，并获取屏幕和窗口几何。iOS 27.1 及以上可通过 Device.occlusionRegions 读取系统遮挡区域。"
+              "en": "Added Device APIs for screen and window geometry, capture status, brightness, refresh rate, Low Power Mode and thermal state.",
+              "zh": "新增 Device API，可读取屏幕与窗口尺寸、屏幕捕获状态、刷新率、低电量模式和温度状态，并调节屏幕亮度。"
             },
-            "keywords": [
-              "hardwareModel",
-              "hasDynamicIsland",
-              "nativeScreen",
-              "safeAreaInsets",
-              "statusBar",
-              "sceneBounds",
-              "interfaceOrientation",
-              "occlusionRegions"
-            ],
-            "readme": "device/"
-          },
-          {
-            "title": {
-              "en": "Screen Capture Status",
-              "zh": "屏幕捕获状态"
-            },
-            "subtitle": {
-              "en": "Added Device screen capture status and change notifications for screen recording and mirroring.",
-              "zh": "新增 Device 屏幕捕获状态与变化通知，脚本可感知录屏和镜像的启停。"
-            },
-            "keywords": [
-              "isScreenCaptured",
-              "onScreenCaptureChanged"
-            ],
-            "readme": "device/"
-          },
-          {
-            "title": {
-              "en": "Screen Brightness",
-              "zh": "屏幕亮度"
-            },
-            "subtitle": {
-              "en": "Added Device APIs to read, adjust, and monitor the main screen brightness.",
-              "zh": "新增 Device API，可读取、调节并监听主屏幕亮度。"
-            },
-            "keywords": [
-              "brightness",
-              "setBrightness",
-              "onBrightnessChanged",
-              "亮度"
-            ],
-            "readme": "device/"
-          },
-          {
-            "title": {
-              "en": "Display and Power State",
-              "zh": "显示与电源状态"
-            },
-            "subtitle": {
-              "en": "Added the display's maximum refresh rate, Low Power Mode status, and thermal state to Device.",
-              "zh": "新增 Device 设备状态，可读取显示器最高刷新率、低电量模式及系统热状态。"
-            },
-            "keywords": [
-              "maximumFramesPerSecond",
-              "isLowPowerModeEnabled",
-              "thermalState"
-            ],
             "readme": "device/"
           },
           {
@@ -1568,18 +365,6 @@
             },
             "readme": "tailscale/",
             "example": "tailscale/sftp/index"
-          },
-          {
-            "title": {
-              "en": "VideoPlaybackController",
-              "zh": "视频播放控制"
-            },
-            "subtitle": {
-              "en": "Local/network playback, composable controls, tracks, subtitles, danmaku and frames.",
-              "zh": "本地与网络播放、可组合控件、轨道、字幕、弹幕及视频帧。"
-            },
-            "readme": "video_playback/",
-            "example": "video_playback/index"
           }
         ]
       },
@@ -1603,18 +388,18 @@
             "pro": true
           },
           {
-            "title": {
-              "en": "AV1 MP4 Decoding",
-              "zh": "AV1 MP4 解码"
-            },
-            "subtitle": {
-              "en": "Choose system or software decoding and inspect the selected backend.",
-              "zh": "选择系统或软件解码，并查看实际使用的后端。"
-            },
-            "readme": "sample_buffer_rendering/av1/",
-            "example": "sample_buffer_rendering/av1/index",
-            "pro": true
-          },
+        "title": {
+          "en": "AV1 MP4 Decoding",
+          "zh": "AV1 MP4 解码"
+        },
+        "subtitle": {
+          "en": "Choose system or software decoding and inspect the selected backend.",
+          "zh": "选择系统或软件解码，并查看实际使用的后端。"
+        },
+        "readme": "sample_buffer_rendering/av1/",
+        "example": "sample_buffer_rendering/av1/index",
+        "pro": true
+      },
           {
             "title": {
               "en": "WebView Browser Controls",
@@ -2194,7 +979,8 @@
               "stop",
               "dispose"
             ],
-            "readme": "video_picture_in_picture/"
+            "readme": "video_picture_in_picture/",
+            "example": "video_picture_in_picture/index"
           },
           {
             "title": {
@@ -4891,6 +3677,17 @@
       "zh": "在控制中心或锁屏界面添加按钮（Button）或开关（Toggle）控件。"
     },
     "readme": "control_widget/"
+  },
+  {
+    "title": {
+      "en": "Mac desktop scripts",
+      "zh": "Mac 桌面脚本"
+    },
+    "subtitle": {
+      "en": "Menu bar items, screen panels and global keyboard shortcuts",
+      "zh": "菜单栏、屏幕面板和全局快捷键"
+    },
+    "readme": "mac_desktop_scripts/"
   },
   {
     "pro": true,
@@ -8190,6 +6987,17 @@
     "readme": "translation_ui_provider/"
   },
   {
+    "title": {
+      "en": "ScriptingAgent",
+      "zh": "ScriptingAgent"
+    },
+    "subtitle": {
+      "en": "Configure custom providers, manage skills, and open Agent chats from a script.",
+      "zh": "从脚本配置自定义服务商、管理技能并打开 Agent 聊天。"
+    },
+    "readme": "scripting_agent/"
+  },
+  {
     "pro": true,
     "title": {
       "en": "Assistant",
@@ -8262,6 +7070,27 @@
     "children": [
       {
         "title": {
+          "en": "Navigation and Custom Alerts",
+          "zh": "Navigation 与自定义弹窗"
+        },
+        "subtitle": {
+          "en": "Added isModalInPresentation to Navigation.present for custom alerts with more content and explicit confirmation or cancellation. Added Navigation API documentation with a previewable demo.",
+          "zh": "新增 Navigation.present 的 isModalInPresentation 选项，支持展示更多内容并通过确认或取消按钮关闭的自定义弹窗；新增 Navigation API 文档与可预览示例。"
+        },
+        "keywords": [
+          "Navigation",
+          "present",
+          "useDismiss",
+          "isModalInPresentation",
+          "overFullScreen",
+          "alert",
+          "弹窗"
+        ],
+        "readme": "navigation/",
+        "example": "navigation/index"
+      },
+      {
+        "title": {
           "en": "Script",
           "zh": "Script"
         },
@@ -8296,8 +7125,8 @@
           "zh": "Script（Python）"
         },
         "subtitle": {
-          "en": "Python-side Script API for index scripts: Script.name / queryParameters / metadata / documentsDirectory, plus Script.run and Script.exit for cross-script calls and result delivery.",
-          "zh": "Python 索引脚本可用的 Script API: Script.name / queryParameters / metadata / documentsDirectory,以及用于跨脚本调用和返回结果的 Script.run 与 Script.exit。"
+          "en": "Read the Python script context, run a JavaScript or Python script, run a TypeScript helper, and return JSON results.",
+          "zh": "读取 Python 脚本上下文，调用 JavaScript 或 Python 脚本，执行 TypeScript 辅助文件并返回 JSON 结果。"
         },
         "keywords": [
           "Python",
@@ -8342,6 +7171,12 @@
         "subtitle": {"en": "Call another script's public service, or exchange requests with the same script's main session and supported App extensions.", "zh": "调用其他脚本的公开服务，或与同脚本主会话和支持的 App 扩展收发请求。"},
         "keywords": ["ScriptSession", "serve", "call", "register", "request", "unregister", "AppIntent"],
         "readme": "script_session/"
+      },
+      {
+        "title": {"en": "ScriptSession (Python)", "zh": "ScriptSession（Python）"},
+        "subtitle": {"en": "Provide a Python service and call Python or JavaScript services on iOS and iPadOS.", "zh": "在 iOS 和 iPadOS 上提供 Python 服务，调用 Python 或 JavaScript 服务。"},
+        "keywords": ["Python", "ScriptSession", "ScriptSession.serve", "ScriptSession.call", "ScriptSession.unregister"],
+        "readme": "script_session/python_api/"
       },
       {
         "title": {"en": "Node API Compatibility", "zh": "Node API 兼容性"},
@@ -9308,6 +8143,7 @@
           "zh": "创建、读取和变换图像，支持原始像素输入与输出。"
         },
         "readme": "ui_image/",
+        "example": "ui_image/index",
         "keywords": [
           "UIImage",
           "fromPixels",
@@ -9935,6 +8771,17 @@
         "readme": "remote_push/"
       },
       {
+        "title": {
+          "en": "DeviceMotion",
+          "zh": "设备运动数据"
+        },
+        "subtitle": {
+          "en": "Read the iPhone or iPad's orientation, rotation rate, gravity, and user acceleration.",
+          "zh": "读取 iPhone 或 iPad 的设备姿态、旋转速率、重力和用户加速度。"
+        },
+        "readme": "device_motion/"
+      },
+      {
         "pro": true,
         "title": {
           "en": "HeadphoneMotionManager",
@@ -10318,6 +9165,7 @@
           "en": "Haptic feedback provides a tactile response, such as a tap, that draws attention and reinforces both actions and events.",
           "zh": "触觉反馈提供了触感响应，例如轻点，以引起注意并强化动作或事件。"
         },
+        "readme": "haptic_feedback/",
         "example": "haptic_feedback/index"
       },
       {
@@ -10706,7 +9554,8 @@
           "en": "You can share data from your script using this interface.",
           "zh": "您可以通过此接口从脚本中共享数据。"
         },
-        "example": "share_sheet/index"
+        "example": "share_sheet/index",
+        "readme": "share_sheet/"
       },
       {
         "title": {
@@ -11345,6 +10194,18 @@
           },
           {
             "title": {
+              "en": "360° Video",
+              "zh": "360° 全景视频"
+            },
+            "subtitle": {
+              "en": "Look around a local equirectangular video using RealityKit.",
+              "zh": "用 RealityKit 播放本地等距柱状视频并转动视角。"
+            },
+            "readme": "video_playback/panorama/",
+            "example": "video_playback/panorama/index"
+          },
+          {
+            "title": {
               "en": "VideoPlayer",
               "zh": "视频播放器"
             },
@@ -11376,7 +10237,8 @@
               "stop",
               "dispose"
             ],
-            "readme": "video_picture_in_picture/"
+            "readme": "video_picture_in_picture/",
+            "example": "video_picture_in_picture/index"
           },
           {
             "title": {
@@ -11520,8 +10382,8 @@
           "zh": "健康"
         },
         "subtitle": {
-          "en": "This interface provides access to health-related data, allowing you to read and write health records.",
-          "zh": "该接口提供对健康相关数据的访问，允许您读取和写入健康记录。"
+          "en": "Read and write HealthKit data on iPhone and on iPad running iPadOS 17 or later.",
+          "zh": "在 iPhone 和运行 iPadOS 17 或更高版本的 iPad 上读写 HealthKit 数据。"
         },
         "children": [
           {
@@ -12619,11 +11481,11 @@
         "pro": true,
         "title": {
           "en": "BackgroundKeeper",
-          "zh": "后台保活"
+          "zh": "后台运行"
         },
         "subtitle": {
-          "en": "Request background keep-alive and inspect actual audio activity, interruptions and your script's request with getState().",
-          "zh": "申请后台保活，通过 getState() 检查实际音频活动、中断和当前脚本的申请状态。"
+          "en": "Request audio or location updates during a background task and inspect your script's active resources.",
+          "zh": "为后台任务申请音频或位置更新，并查看当前脚本可用的资源。"
         },
         "readme": "background_keeper/"
       }

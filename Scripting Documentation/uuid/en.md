@@ -1,5 +1,7 @@
 The `UUID` module provides an easy way to generate unique UUID strings.
 
+`UUID.string()` also works in Mac widget and Control Widget scripts.
+
 ---
 
 ## Functions

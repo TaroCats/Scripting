@@ -2,6 +2,10 @@
 coordinate. Pair with the `<LookAroundPreview>` view to render the scene
 interactively.
 
+The Mac widget script runtime also provides `MapLookAround` scene queries.
+
+On the native Mac app, `MapLookAround.request()` and `LookAroundPreview` use MapKit and the system SwiftUI view.
+
 ```tsx
 import { LookAroundPreview, useEffect, useState } from "scripting"
 

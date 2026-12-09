@@ -1,4 +1,6 @@
 `fetch()` 是用于发起 HTTP/HTTPS 网络请求的通用方法，返回一个表示响应 (`Response`) 的 Promise。
+
+iPhone、iPad 和 Mac 的主 App 与小组件脚本均可发送 HTTP/HTTPS 请求。小组件仍受系统的时间线调度和执行时限约束。
 它在 Scripting 中的行为与浏览器标准 Fetch API 基本一致，但进行了原生增强以更好地支持 iOS 本地运行环境（包括文件请求、Data 对象、FormData 上传、可控重定向、信号中止与调试标签等）。
 
 ---

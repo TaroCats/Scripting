@@ -1,3 +1,11 @@
+> 新建 Agent 聊天请使用 [ScriptingAgent](../../scripting_agent/zh.md)。将首条消息和附件传给 `openNewChat`，默认会在 Agent 页面打开可编辑的草稿。其独立的 `autoSend` 选项和权限要求详见 ScriptingAgent 文档。
+
+原生 macOS 上，`Assistant.startConversation()`、`present()`、`stopConversation()` 和 `dismiss()` 均拒绝 Promise，错误信息指引脚本使用 `ScriptingAgent`。旧会话的两个状态属性始终为 `false`。以下生命周期适用于 iPhone 和 iPad。
+
+Mac 上的 `startConversation({ message, autoStart: false })` 也会在创建会话前拒绝。配置 Provider、打开可见的脚本窗口或使用 `presentModelPicker()`，都不会启用这些旧会话方法；`isAvailable` 为 `true` 时，会话 UI 仍可能不可用。
+
+原生 Mac 中，`ScriptingAgent.openNewChat()` 在 Agent 聊天打开或首条消息提交后返回自己的 `{ sessionId }`；iPhone/iPad 的 `Assistant.present()` 则等待旧聊天页面关闭。`Assistant.dismiss()` 和 `stopConversation()` 不会控制 Agent 聊天，应使用 ScriptingAgent API 管理其独立的会话生命周期。
+
 Conversation API 用于**启动、控制和展示一个由系统托管的 Assistant 对话会话**。
 该会话对应一个**完整的聊天页面（Chat Page）**，由 Scripting App 统一管理 UI、状态和模型交互。
 
@@ -22,7 +30,7 @@ Conversation API 用于**启动、控制和展示一个由系统托管的 Assist
 
 重要约束：
 
-* **同一时间只能存在一个活动会话**
+* 每个运行中的脚本可以有一个活动会话。关闭聊天页面后，会话仍保留在内存中。停止会话或结束脚本时会释放它。
 * 若已有会话在运行，再次调用 `startConversation` 会抛出错误
 * 调用 `stopConversation` 会自动触发 `dismiss`
 
@@ -147,7 +155,7 @@ function present(): Promise<void>
 ### 行为说明
 
 * 展示当前会话对应的 Assistant 聊天页面
-* 若页面已展示，调用不会产生额外效果
+* 如果当前脚本尚未创建会话，或聊天页面已经展示，返回的 Promise 会被拒绝。
 * 可在以下场景调用：
 
   * `startConversation` 之后首次展示
@@ -170,7 +178,7 @@ Promise<void>
 ### API 定义
 
 ```ts
-function dismiss(): Promise<void>
+function dismiss(): Promise<boolean>
 ```
 
 ---
@@ -191,10 +199,11 @@ function dismiss(): Promise<void>
 ### 返回值
 
 ```ts
-Promise<void>
+Promise<boolean>
 ```
 
-* 页面成功关闭后 resolve
+* `true`：已关闭正在展示的旧 Assistant 聊天页面
+* `false`：没有正在展示的旧聊天页面（iPhone 和 iPad）
 
 ---
 
@@ -234,6 +243,7 @@ const isAvailable: boolean
 ```
 
 * 表示当前用户是否**具备使用 Assistant 的权限**
+* 为 `true` 不代表当前平台支持会话 UI，请查看[平台支持表](../zh.md)
 * 若为 `false`：
 
   * 所有 Conversation API 均不可用

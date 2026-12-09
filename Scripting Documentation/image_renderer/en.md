@@ -1,5 +1,7 @@
 The `ImageRenderer` API provides a convenient way to render virtual views written in TSX into images. This document explains how to use the API to create images in various formats, with examples and best practices.
 
+On Mac, the main app, Share extension, and notification content extension use the same SwiftUI renderer for `toUIImage`, `toPNGData`, and `toJPEGData`. The default scale comes from the display hosting the script window, or the script library window that started the foreground run. A host without either window uses the main display. Views backed by AppKit or WebKit and some composited effects such as Liquid Glass may be absent from the result.
+
 ---
 
 ## Overview
@@ -17,12 +19,15 @@ An optional configuration object to customize rendering behavior.
 #### Properties:
 
 - **`opaque`**: `boolean`
-    - Indicates whether the rendering context has an alpha channel.
+    - Declares that the output area is fully opaque. To paint a solid base color, set `background`.
     - Defaults to `false`.
 
 - **`scale`**: `number`
     - The display scale of the rendering context.
     - Defaults to the `scale` of the main screen.
+
+- **`background`**: `Color`
+    - Paints the full output bounds behind the view. Pass `{ background: 'white', opaque: true }` for an opaque white base.
 
 ### ImageRenderer
 
@@ -44,6 +49,22 @@ A class for rendering views into images or data.
 ---
 
 ## Common Use Cases
+
+### Draw an offscreen image
+
+`drawToUIImage(size, draw, options?)` runs the same drawing commands as `Canvas` and returns a `UIImage`. The size and drawing coordinates are in points, with the origin at the top-left. Use `scale` to set the pixel density. The draw callback receives a canvas rendering context for drawing images, filling and clipping paths, and drawing text. `destination-out` erases the canvas, revealing the optional output background.
+
+```ts
+import { ImageRenderer, Path2D } from "scripting"
+
+const image = await ImageRenderer.drawToUIImage({ width: 160, height: 80 }, ctx => {
+  const mark = new Path2D(p => p.addRect({ x: 20, y: 16, width: 120, height: 48 }))
+  ctx.fillStyle = "black"
+  ctx.fill(mark)
+  ctx.globalCompositeOperation = "destination-out"
+  ctx.fillRect(40, 30, 20, 20)
+}, { scale: 2, background: "white" })
+```
 
 ### Render a View to a UIImage
 

@@ -6,6 +6,8 @@ It is controlled by the **system’s management of the Extension process**, whic
 
 This document describes its real behavior, its storage scopes, how the system manages JSContexts in Shortcuts, Widgets, and Live Activities, and how developers should use it safely.
 
+Mac widget and Control Widget scripts can use `IntentMemoryStorage`. Values are available only within the executing process and are lost when it exits.
+
 ---
 
 ## Overview

@@ -1,8 +1,10 @@
-三个 `AVAsset` 的低层伴随 API,对应 iOS 的 `AVAssetExportSession` / `AVAssetReader` / `AVAssetWriter`:
+三个与 `AVAsset` 配合使用的底层 API，分别对应系统的 `AVAssetExportSession` / `AVAssetReader` / `AVAssetWriter`:
 
 * **`AVAssetExportSession`** —— 高层转码 / 重压缩,按 preset 名启动。
 * **`AVAssetReader` + 输出类** —— 拉取已解码视频帧（`UIImage`）或 PCM 音频（`Float32Array`）。
 * **`AVAssetWriter` + `AVAssetWriterInput`** —— 把 JS 端生成的帧 / 采样推入新的 mp4 / m4a 文件。
+
+这些 API 适用于 iPhone、iPad 和 Mac。使用 Mac 时，输入与输出路径须位于脚本有权访问的位置。
 
 > **仅支持本地文件。** `AVAssetReader` 与 `AVAssetExportSession` 在 HTTP 流式 asset 上不可靠。请先用 `fetch()` + `FileManager.writeAsBytes()` 把远程文件下载到本地,再从本地路径构造 asset。
 

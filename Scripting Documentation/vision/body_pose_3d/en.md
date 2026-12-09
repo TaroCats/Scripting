@@ -1,6 +1,6 @@
 # 3D body pose
 
-Use `Vision.detectBodyPose3D(image, options?)` to estimate the pose of the most prominent person in a still photo on iOS 17 or later. Choose a photo with the whole person visible. The result is an array containing one observation when Vision detects a pose, or an empty array when it detects none.
+Use `Vision.detectBodyPose3D(image, options?)` to estimate the pose of the most prominent person in a still photo on iOS 17 and macOS 14 or later. Choose a photo with the whole person visible. The result is an array containing one observation when Vision detects a pose, or an empty array when it detects none.
 
 ```ts
 const image = UIImage.fromFile('/path/to/full-body-photo.jpg')

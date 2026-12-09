@@ -8,6 +8,8 @@ Instances of this class are typically created through:
 const sftp = await ssh.openSFTP()
 ```
 
+SFTP paths refer to files on the remote SSH server. In the Mac main app, reads return `Data` and writes accept `Data`.
+
 ---
 
 ## Properties

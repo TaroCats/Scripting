@@ -1,5 +1,9 @@
 The `WebViewController` class allows you to display and interact with embedded web content inside your script. It is designed for use cases like custom in-app browsers, rendering dynamic HTML, or communicating with JavaScript running in a web context.
 
+Mac widgets, Share scripts, and notification content scripts can load pages and evaluate JavaScript without opening a window. `present()` requires a script window in the main app.
+
+On macOS, the same controller supports headless loading, JavaScript evaluation, the embedded `WebView` component and presentation as a sheet in the script window or the script library window that started the run. Full-screen presentation rejects. Check `getCapabilities()` before supplying options or settings. iOS-specific settings are omitted by `getSettings()` on Mac, and setting an unsupported option returns an `invalidArgument` error. In the Mac app, script WebViews support microphone and camera requests. Widgets, remote rendering and Mac app extensions do not provide media capture.
+
 ---
 
 ## Class: `WebViewController`
@@ -55,6 +59,14 @@ Creation options are fixed for the controller's lifetime. Set them before the fi
 | `settings` | `Partial<WebViewSettings>` | Initial values for the runtime settings below. |
 
 Unknown new options, invalid enum values and non-boolean flags throw an error with `code: "invalidArgument"`. Existing `ephemeral` behavior is preserved.
+
+### Media capture permissions
+
+Use `mediaCapture` in the constructor to set the policy for `microphone` and `camera` independently. In the app, `"prompt"` is the default and lets WebKit handle the website permission. `"deny"` rejects capture for that device. A combined request is denied if either device is denied. A combined request with a `"prompt"` policy uses the WebKit prompt.
+
+`"grant"` skips the website prompt after an explicitly loaded HTTPS origin commits in the main frame. The user must already have granted system permission for the requested device and explicitly granted the script `audioEngine` access for the microphone. In custom keyboards, an explicit microphone `"grant"` requires Full Access and remains subject to iOS support and permission. WebKit may reuse a website permission for a later request. Start recording in response to a user action and expose the recording state and a stop control to VoiceOver.
+
+`(await controller.getCapabilities()).mediaCapture` lists the devices handled by the host policy. Recording still depends on system permission and an available device.
 
 ### Runtime settings
 
@@ -312,7 +324,7 @@ Presents the WebView in a modal sheet.
 
 * **Options**:
 
-  * `fullscreen`: If `true`, displays the WebView in fullscreen mode.
+  * `fullscreen`: On iPhone and iPad, set this to `true` for full-screen presentation. On Mac, omit it or pass `false` to present a sheet.
   * `navigationTitle`: Optional title for the navigation bar.
 * **Returns**: `Promise<void>`
 

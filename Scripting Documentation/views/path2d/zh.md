@@ -3,6 +3,8 @@
 
 > 之所以叫 `Path2D`,是因为 `Path` 这个名字已被文件路径工具占用。绘制 API 本身遵循 SwiftUI 的 `Path`。
 
+Mac 小组件脚本也支持 `boundingRect()`、`contains()`、`isEmpty()` 和 `currentPoint()` 等几何查询。
+
 ---
 
 ## 约定

@@ -1,6 +1,10 @@
 `ItemProvider` represents a **deferred data provider** used to access content such as files, images, text, or URLs in a controlled and secure way.
 It is commonly used in scenarios like drag and drop, file importing, and content selection from Photos or Files.
 
+The Mac widget script runtime also provides `ItemProvider`.
+
+In the native Mac app, images from a provider are exposed as script `UIImage` objects. `canLoadLivePhoto()` and `loadLivePhoto()` are iOS-only because macOS does not support loading `PHLivePhoto` from `NSItemProvider`.
+
 An `ItemProvider` does not store the data itself. Instead, it describes **how and under what constraints the data can be accessed**.
 
 ---

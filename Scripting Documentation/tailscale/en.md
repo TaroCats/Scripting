@@ -2,12 +2,16 @@
 
 Connect to your own computer or NAS from Scripting without enabling VPN. Add and sign in to a connection in **More → Development → App Tailscale** first. The App registers a separate device from its VPN connection. Your Tailnet ACLs and each service's authentication still apply.
 
+On Mac, open **Tools → Development → App Tailscale**. Scripting uses its own tailnet node and can run alongside the Tailscale client on your Mac. Only requests that select the in-app connection use it. System routes and DNS stay under system control. Scripting syncs connection settings through its iCloud container and eligible credentials through its iCloud Keychain. The Mac keeps its own node identity locally.
+
+Choose the connection in the Agent custom provider editor to use it for model requests, model discovery, and supported usage queries.
+
 Available to scripts running in the main App. Widgets, intents and extensions cannot open these connections. One App connection can run at a time; scripts and Agent operations share it with separate permissions. Closing your session closes your requests and SSH clients; it preserves the saved login and other consumers. Disconnecting in the App closes every consumer of that App connection.
 
 ## First connection to your device
 
 1. Open the page above, tap Add, enter a connection name, keep the default control server and choose Browser Sign In. Save, tap Connect / Sign In, finish signing in to your own Tailscale account, then return to confirm Connected. The App registers its own Tailnet device; your Tailnet administrator may need to approve it.
-2. Your computer or NAS must also belong to the Tailnet and have its HTTP, SSH or SFTP service enabled. Keep Scripting in the foreground. The system VPN can stay off.
+2. Your computer or NAS must also belong to the Tailnet and have its HTTP, SSH or SFTP service enabled. Start the App connection in the foreground. The system VPN can stay off.
 3. For an authenticated service, open **More → Development → App Tailscale → your connection → Service Authentication**. Add an SSH password, Ed25519/RSA private key, or HTTP Authorization/Cookie directly. Use Choose Device to fill the host. For SSH, enter the port, username and credentials, then verify the host fingerprint when saving. For HTTP, save the exact scheme, host and port and the complete header value.
 4. Choose a saved service in the examples below. No credential setup script or repeated password, private-key or host-key prompts are needed. HTTP requests without authentication can also be sent directly.
 5. Ask Agent: “Use the tailscale tool to list my App connections, online devices and saved services. After my approval, use my saved NAS service for [target URL or operation]. Do not start VPN or ask for passwords.”
@@ -233,7 +237,7 @@ The App Agent has a `tailscale` tool for saved connections, `list_services`, sta
 
 Use `peers` to discover devices on a signed-in connection on demand. The `connect` command keeps the selected connection active after the call, subject to the App lifecycle. The `disconnect` command ends active App, script and Agent operations on that connection and preserves its sign-in and saved service authentication.
 
-These connections follow iOS App lifecycle limits. Backgrounding or locking can end work; reopening a session may be necessary on return. Writes and remote commands are never automatically replayed. A running system VPN can affect the underlying connection; this feature does not promise to bypass it.
+Moving to the background does not disconnect an established App connection. Scripts and Agent can continue using it while Scripting is allowed to run. Tailscale does not request background keep-alive. System suspension or network changes can interrupt work, and reopening a session may be necessary on return. Writes and remote commands are never automatically replayed. A running system VPN can affect the underlying connection.
 
 Handle `capabilityUnavailable` by running in the main App, `authenticationRequired` by signing in there, and `connectionClosed` by opening a new session after the user reconnects. Target, trust, permission, timeout and resource-limit failures must be handled explicitly.
 

@@ -1,6 +1,6 @@
 # AV1 MP4 解码
 
-系统缺少合适的解码器时，`MediaSampleReader` 可用软件解码本地 AV1 MP4 视频。音频继续通过现有系统读取器处理。需要在 iOS 17 或更高版本的主 App 中运行。
+系统缺少合适的解码器时，`MediaSampleReader` 可用软件解码本地 AV1 MP4 视频。音频继续通过现有系统读取器处理。需要在 iOS 17 或 macOS 14 及以上的主 App 中运行。
 
 ## 选择解码器
 

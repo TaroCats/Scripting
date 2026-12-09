@@ -2,6 +2,8 @@ The `toolbar` property allows you to populate the navigation bar, bottom toolbar
 
 This feature is useful for adding primary or contextual actions, organizing control groups, and enhancing keyboard interactions.
 
+On macOS, toolbar content uses the script window toolbar. `topBarLeading` maps to navigation items, while `topBarTrailing` and `topBarPinnedTrailing` map to primary actions. `ToolbarSpacer`, `DefaultToolbarItem`, and `sharedBackgroundVisibility` require macOS 26.0+. Item `visibilityPriority` requires macOS 26.1+, and `contentMarginsRemoved` requires macOS 27.0+. The vertical `axisBehavior` options and `ToolbarOverflowMenu` remain iOS-only.
+
 ---
 
 ## Definition

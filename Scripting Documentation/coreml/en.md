@@ -1,6 +1,8 @@
 The global `CoreML` API runs local Core ML models, manages native arrays and state, performs supported on-device model updates, and inspects model structures and compute plans. No `scripting` import is needed.
 
-Use it from the main script executor. Loading, compilation, prediction and materialization return Promises; model work runs in the background. Core ML support starts at iOS 17 in this bridge. Function inspection, multiple functions, state and Tensor computation require iOS 18; compute-plan and structure inspection require iOS 17.4. Check `CoreML.getCapabilities()` and the individual model's constraints.
+Mac widget scripts can use `CoreML` and `PixelBuffer` subject to the same operating-system requirements.
+
+Use it from the main script executor. Loading, compilation, prediction and materialization return Promises; model work runs in the background. Core ML support starts at iOS 17 and macOS 14 in this bridge. Function inspection, multiple functions, state and Tensor computation require iOS 18 or macOS 15; compute-plan and structure inspection require iOS 17.4 or macOS 14.4. Check `CoreML.getCapabilities()` and the individual model's constraints.
 
 ## Topics
 

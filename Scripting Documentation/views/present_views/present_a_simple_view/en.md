@@ -158,3 +158,6 @@ run()
 ```
 
 At the page root, VoiceOver's two-finger scrub (escape) performs the configured action when available. Keep a clearly labelled Close button, and a Minimize button where supported, so these tasks also remain available without edge gestures. The transition respects Reduce Motion.
+
+
+The `isModalInPresentation` option prevents interactive dismissal while explicit `useDismiss()` calls remain available. See the [Navigation API and custom alert demo](../../../navigation/en.md).

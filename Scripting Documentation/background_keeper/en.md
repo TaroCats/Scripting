@@ -1,43 +1,42 @@
 # BackgroundKeeper
 
-`BackgroundKeeper` is an injected global in the main Scripting App (`Script.env === "index"`, `"home_screen"`, or `"camera_control"`). No import or Node package is required. Request it while your script is in the foreground, before background work starts; release it when the work ends.
+The main Scripting app provides this global in scripts running from `index`, `home_screen`, and `camera_control`. Request resources in the foreground and stop the request when the work finishes. The system can interrupt either resource or suspend or terminate the app. Check actual network responses separately.
 
-It uses shared background audio resources. iOS can still interrupt audio, suspend, or terminate the app. An active keeper does not prove that a network session is healthy, nor guarantee that timers or TCP requests keep running indefinitely while locked.
+`BackgroundKeeper` is available in the iOS app. The Mac app does not register the iOS audio and location background-resource requests.
+
+## Modes
+
+| Mode | Behavior |
+| --- | --- |
+| `"audio"` | Uses the shared background audio resource. This is the default for existing scripts. |
+| `"location"` | Extends background location access for this script's running `Location` subscription. Start location updates and register a listener before calling. iOS controls permission and the location indicator. |
+| `"audioAndLocation"` | Requests both resources. Both must be available for the call to succeed. |
 
 ## API
 
-- `await BackgroundKeeper.keepAlive(): boolean`: returns `true` only when the audio engine and player are running. Audio setup/recovery failure returns `false`; access failures reject, so handle both. Repeating a successful call from one script does not add another request.
-- `await BackgroundKeeper.isActive: boolean`: the actual **app-wide** running state, not this script's ownership. An interruption or a stopped engine returns `false`.
-- `await BackgroundKeeper.getState(): BackgroundKeeper.State`: a snapshot with `status`, `isActive`, `requested`, and `lastFailure`.
-- `await BackgroundKeeper.stopKeepAlive(): void`: releases this script's request. Other owners can keep the shared engine active. Script exit also releases the request.
+- `await BackgroundKeeper.keepAlive(mode?)` resolves to `true` when the requested mode is available. Operational failures resolve to `false`. Invalid arguments and script access failures reject. Repeat the same mode without adding another request. A failed switch preserves the prior request.
+- `await BackgroundKeeper.getState()` returns the script's `requestedMode`, available `activeModes`, and each resource's `modeStates` with `status` and `lastFailure`. The original `status`, `isActive`, and `lastFailure` describe app-wide audio. The original `requested` reports whether this script holds audio.
+- `await BackgroundKeeper.isActive` reads the app-wide audio state. It becomes false during audio interruption or when the player stops.
+- `await BackgroundKeeper.stopKeepAlive()` releases this script's request. Exiting the script also releases it. Other scripts retain their requests.
 
-`status` is `idle` when no engine or requests remain, `active` while audio runs, `interrupted` during an audio interruption, or `inactive` when resources/requests remain but audio is not running. `requested` means **this script** owns a previously successful request; it may remain true during interruption. `lastFailure` is `null` or a fixed reason such as `audio-session-failed`, `audio-start-failed`, `audio-restart-failed`, `audio-state-failed`, `audio-interrupted`, or `resume-not-permitted`. A successful retry or final release clears it.
-
-The system's audio interruption policy controls automatic resumption. If it does not allow resumption, inspect the state and retry explicitly when appropriate; do not poll in an unbounded tight loop.
-
-## Complete example
-
-This example uses only globals; paste it into an App script's `index.ts`.
+## Example
 
 ```ts
-async function run() {
-  let acquired = false
+async function recordLocationForFiveMinutes(onLocation: (location: { latitude: number; longitude: number }) => void) {
+  Location.addLocationListener(onLocation)
   try {
-    acquired = await BackgroundKeeper.keepAlive()
-    if (!acquired) {
-      console.log("Keep-alive unavailable", await BackgroundKeeper.getState())
+    await Location.startUpdatingLocation()
+    if (!await BackgroundKeeper.keepAlive("location")) {
+      console.log((await BackgroundKeeper.getState()).modeStates.location)
       return
     }
-    console.log("Keep-alive state", await BackgroundKeeper.getState())
-    // Replace this bounded delay with your work; handle its own failures.
-    await new Promise<void>(resolve => setTimeout(resolve, 10000))
-  } catch (error) {
-    console.error("Background work could not continue", error)
+    await new Promise<void>(resolve => setTimeout(resolve, 300_000))
   } finally {
-    if (acquired) await BackgroundKeeper.stopKeepAlive()
+    await BackgroundKeeper.stopKeepAlive()
+    Location.removeLocationListener(onLocation)
+    Location.stopUpdatingLocation()
   }
 }
-void run()
 ```
 
-Use this sparingly because background audio consumes power. For network work, also inspect actual replies and session errors. Establish fresh connections after failure; keep-alive cannot revive an expired connection.
+Use location access only for work that needs ongoing updates. If location authorization changes or a location stream stops, its background access ends. To recover from a resource interruption, inspect its state and retry when appropriate.

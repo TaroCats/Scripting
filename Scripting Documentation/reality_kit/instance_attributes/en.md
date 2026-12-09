@@ -1,6 +1,6 @@
 # Per-instance mesh attributes
 
-Give copies of the same dynamic mesh different colors, UV coordinates or other mesh attributes. Check `RealityKit.getCapabilities().meshInstanceAttributes` in a supported foreground App script on iOS 27 or later. Use `InstanceData` separately to choose how many copies to draw and where to place them.
+Give copies of the same dynamic mesh different colors, UV coordinates or other mesh attributes. Check `RealityKit.getCapabilities().meshInstanceAttributes` in a supported foreground App script on iOS 27 or macOS 27 or later. Use `InstanceData` separately to choose how many copies to draw and where to place them.
 
 ## Share a color across two copies
 

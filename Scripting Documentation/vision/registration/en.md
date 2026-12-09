@@ -1,6 +1,6 @@
 # Vision Image Registration
 
-`Vision.createRegistrationSession()` aligns consecutive images on iOS 17 or later. Choose `kind: "translation"` for an x/y shift or `kind: "homography"` for a perspective transform. `Vision.getRegistrationCapabilities()` lists native revisions, the default revision, minimum frame latency and the session limit. To analyze a region, submit images cropped to the same rectangle and use coordinates relative to that crop.
+`Vision.createRegistrationSession()` aligns consecutive images on iOS 17 and macOS 14 or later. Choose `kind: "translation"` for an x/y shift or `kind: "homography"` for a perspective transform. `Vision.getRegistrationCapabilities()` lists native revisions, the default revision, minimum frame latency and the session limit. To analyze a region, submit images cropped to the same rectangle and use coordinates relative to that crop.
 
 ```ts
 const session = Vision.createRegistrationSession({ kind: "translation" })

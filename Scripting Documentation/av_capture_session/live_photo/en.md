@@ -1,5 +1,7 @@
 A Live Photo is a photo *plus* a short `.mov` companion clip captured around the shutter. `AVCapturePhotoOutput` lets you opt in per capture — pass `livePhotoMovieFile` to `capturePhoto` and `capturePhoto` resolves with both the still image and the path of the saved movie.
 
+Live Photo capture is available on iPhone and iPad. On macOS, the Live Photo capability is `false`, the Live Photo codec list is empty, and a capture request with `livePhotoMovieFile` rejects with code `unsupported`. Standard still photos remain available.
+
 ## Prerequisites
 
 * The photo output must have `isLivePhotoCaptureSupported === true` (true on all camera-capable iPhones).

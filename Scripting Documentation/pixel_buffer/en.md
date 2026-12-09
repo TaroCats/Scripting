@@ -1,4 +1,4 @@
-The global `PixelBuffer` class owns native image storage for model inputs, outputs and output backings. It works without importing `scripting`; see [CoreML](scripting://doc?title=CoreML) for inference. To create or read ordinary UIImage pixels, use [UIImage](scripting://doc?title=UIImage).
+The global `PixelBuffer` class owns native image storage for model inputs, outputs and output backings. It is available on iOS and macOS without importing `scripting`; see [CoreML](scripting://doc?title=CoreML) for inference. To create or read ordinary UIImage pixels, use [UIImage](scripting://doc?title=UIImage).
 
 Create raw NV12 planes, update selected pixel regions, and queue a display snapshot with [PixelBuffer Updates and Display](scripting://doc?title=PixelBuffer%20Updates%20and%20Display).
 

@@ -2,6 +2,8 @@ The `SSHClient` class provides an interface for connecting to a remote SSH serve
 
 This class is central to establishing and managing SSH sessions in your script.
 
+On macOS, the main app and widgets can connect directly to the specified SSH host. Set `trustedHostKeys` to the server’s OpenSSH public keys to verify its identity. Omitting the list accepts the key presented by the server. Interactive sessions with `withPTY` and `withTTY` require macOS 15 or later.
+
 ---
 
 ## Static Methods
@@ -27,7 +29,7 @@ Establishes a connection to a remote SSH server.
     Optional list of trusted server public keys. If provided, the client will validate the server against this list.
 
   * `tailscale?` (`Tailscale.Session`):
-    An optional App Tailscale session. When supplied, set `trustedHostKeys` and use `reconnect: "never"`. The existing command and SFTP methods use this connection without enabling VPN. Both `Tailscale` and `SSHClient` are global APIs; do not import them from `scripting`.
+    An optional iOS App Tailscale session. When supplied, set `trustedHostKeys` and use `reconnect: "never"`. The existing command and SFTP methods use this connection without enabling VPN. Both `Tailscale` and `SSHClient` are global APIs; do not import them from `scripting`.
 
   * `reconnect?` (`"never" | "once" | "always"`):
     Optional strategy for reconnecting if the connection drops. Default is `"never"`.

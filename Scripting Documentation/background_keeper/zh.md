@@ -1,43 +1,42 @@
 # BackgroundKeeper
 
-`BackgroundKeeper` 是 Scripting 主 App（`Script.env === "index"`、`"home_screen"` 或 `"camera_control"`）注入的全局对象，**无需 import，也无需安装 Node 包**。应在脚本前台运行、开始后台任务之前申请，工作结束后释放。
+Scripting 主 App 在 `index`、`home_screen` 和 `camera_control` 脚本中提供这个全局对象。请在前台申请资源，工作结束后释放。系统可能中断资源、挂起或终止 App。网络任务仍需检查实际响应。
 
-它使用 App 共享的后台音频资源。iOS 仍可能中断音频、挂起或终止 App。保活活动不代表网络会话健康，也不保证锁屏后定时器或 TCP 请求无限执行。
+`BackgroundKeeper` 仅在 iOS App 中提供。Mac App 不注册 iOS 的音频和定位后台资源请求。
+
+## 模式
+
+| 模式 | 行为 |
+| --- | --- |
+| `"audio"` | 使用共享的后台音频资源。已有脚本的默认模式。 |
+| `"location"` | 为当前脚本的 `Location` 订阅提供后台位置访问。调用前先启动位置更新并添加监听回调。定位权限和系统指示由 iOS 管理。 |
+| `"audioAndLocation"` | 同时申请两项资源。两项都可用时才返回成功。 |
 
 ## API
 
-- `await BackgroundKeeper.keepAlive(): boolean`：音频引擎和播放器实际运行才返回 `true`。音频启动/恢复失败返回 `false`，访问失败会 reject，两种情况均需处理。同一脚本重复成功申请是幂等的，不累加请求次数。
-- `await BackgroundKeeper.isActive: boolean`：读取 **App 共享音频的实际活动状态**，不表示当前脚本拥有请求。中断或引擎停止时为 `false`。
-- `await BackgroundKeeper.getState(): BackgroundKeeper.State`：读取包含 `status`、`isActive`、`requested`、`lastFailure` 的快照。
-- `await BackgroundKeeper.stopKeepAlive(): void`：释放当前脚本的请求，其他持有者可继续保活。脚本退出也会释放请求。
+- `await BackgroundKeeper.keepAlive(mode?)` 在所选模式可用时返回 `true`。资源不可用时返回 `false`，参数错误或脚本访问失败会拒绝 Promise。重复申请相同模式不会累加请求。切换失败会保留原请求。
+- `await BackgroundKeeper.getState()` 返回当前脚本的 `requestedMode`、可用的 `activeModes`，以及各资源的 `modeStates`（包含 `status` 和 `lastFailure`）。原有 `status`、`isActive` 和 `lastFailure` 描述 App 共享音频。原有 `requested` 表示本脚本是否持有音频请求。
+- `await BackgroundKeeper.isActive` 读取 App 共享音频状态。音频中断或播放器停止时为 false。
+- `await BackgroundKeeper.stopKeepAlive()` 释放本脚本的请求。脚本退出也会释放，其他脚本的请求仍然有效。
 
-`status`：没有引擎或请求时为 `idle`；音频运行时为 `active`；音频中断期间为 `interrupted`；仍有资源/请求但音频未运行时为 `inactive`。`requested` 仅表示**当前脚本**拥有一次成功申请，中断期间仍可能为 `true`。`lastFailure` 为 `null` 或固定原因：`audio-session-failed`、`audio-start-failed`、`audio-restart-failed`、`audio-state-failed`、`audio-interrupted`、`resume-not-permitted`。重试成功或最后一个请求释放后清空。
-
-自动恢复遵循系统音频中断策略。系统不允许自动恢复时，检查状态，在合适时机显式重试；不要无界高频轮询。
-
-## 完整示例
-
-仅使用全局 API，可直接放入 App 脚本的 `index.ts`。
+## 示例
 
 ```ts
-async function run() {
-  let acquired = false
+async function recordLocationForFiveMinutes(onLocation: (location: { latitude: number; longitude: number }) => void) {
+  Location.addLocationListener(onLocation)
   try {
-    acquired = await BackgroundKeeper.keepAlive()
-    if (!acquired) {
-      console.log("保活不可用", await BackgroundKeeper.getState())
+    await Location.startUpdatingLocation()
+    if (!await BackgroundKeeper.keepAlive("location")) {
+      console.log((await BackgroundKeeper.getState()).modeStates.location)
       return
     }
-    console.log("保活状态", await BackgroundKeeper.getState())
-    // 用实际任务替换这段有界等待，并处理任务自身的失败。
-    await new Promise<void>(resolve => setTimeout(resolve, 10000))
-  } catch (error) {
-    console.error("后台任务无法继续", error)
+    await new Promise<void>(resolve => setTimeout(resolve, 300_000))
   } finally {
-    if (acquired) await BackgroundKeeper.stopKeepAlive()
+    await BackgroundKeeper.stopKeepAlive()
+    Location.removeLocationListener(onLocation)
+    Location.stopUpdatingLocation()
   }
 }
-void run()
 ```
 
-后台音频会耗电，应按需使用。网络任务还需检查实际回复和会话错误。连接失败后应建立新连接；保活无法复活已经失效的连接。
+只为需要持续位置更新的任务使用定位。权限变化或定位流停止时，该定位请求的后台访问会结束。资源中断后可检查状态，在合适时机重试。

@@ -1,5 +1,7 @@
 The `SharedAudioSession` interface provides a convenient way to manage and interact with the shared audio session in your script. The audio session acts as an intermediary between your script, the Scripting app, the operating system, and the underlying audio hardware, enabling you to configure and control audio behavior effectively.
 
+The native Mac app does not provide `SharedAudioSession` because the macOS SDK does not expose `AVAudioSession`.
+
 ## Features
 
 - Retrieve and set audio session categories, modes, and options.

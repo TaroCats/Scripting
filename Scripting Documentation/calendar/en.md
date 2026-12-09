@@ -1,6 +1,10 @@
 The `Calendar` API in the Scripting app provides access to iOS calendars, calendar accounts, and event/reminder management.  
 Developers can retrieve default calendars, create new ones, list calendars supporting specific entity types, and manage calendar properties.
 
+The Mac app uses EventKit for calendar access. The script must be allowed to use Calendar, and the app must have system permission. macOS does not provide the EventKitUI calendar picker, so `Calendar.presentChooser()` rejects. Use the calendar query methods to enumerate available calendars.
+
+Mac widgets also expose `Calendar` and `CalendarSource`. If the script needs permission, grant it in the main app. The widget cannot display Scripting's permission prompt.
+
 ---
 
 ## Type Definitions

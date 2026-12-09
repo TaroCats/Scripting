@@ -1,5 +1,7 @@
 The `Dialog` module provides convenient methods to present various types of user interface dialogs such as alerts, confirmations, prompts, and action sheets. These dialogs are useful for requesting user input or interaction during script execution.
 
+On Mac, dialogs open in the script window or the script library window that started the run. Prompts support secure input. The `keyboardType` option applies on iOS. On Mac, `actionSheet` uses a system alert to display the actions.
+
 ---
 
 ## Module: `Dialog`

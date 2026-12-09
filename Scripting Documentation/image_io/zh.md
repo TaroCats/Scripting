@@ -1,5 +1,9 @@
 低层图片容器 I/O：读取 EXIF / GPS / TIFF / IPTC 元数据，并把图片编码成 `UIImage.toPNGData` / `toJPEGData` 产不出的格式（以及带嵌入元数据）。
 
+Mac 小组件脚本也可以通过 `ImageIO` 读取图片元数据和编码图片。
+
+原生 Mac App 复用 ImageIO 接口，解码结果仍以脚本中的 `UIImage` 返回。实际支持的图像格式由系统 ImageIO 编解码器决定。
+
 > **为什么不直接用 `UIImage`？** `UIImage` 是**解码后的 bitmap**——拿到它的时候原文件的元数据（EXIF、GPS......）已经丢了，而且 `toPNGData` / `toJPEGData` 写不了 HEIC / TIFF / GIF。`ImageIO` 工作在编码容器层，所以既能读出原有元数据，也能把元数据写回。
 
 ```ts

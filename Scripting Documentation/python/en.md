@@ -1,6 +1,22 @@
 The `Python` global runs Python code snippets and files from JavaScript or TypeScript. It uses the same embedded interpreter as Python index scripts.
 
-The embedded runtime includes [NumPy](scripting://doc?title=NumPy) for array computations and linear algebra.
+`Python.run` and `Python.runFile` use the calling script’s `pythonExecution` permission. When it is undecided and per-script permission is on, the first call asks for permission. A denied call rejects with `SCRIPT_API_ACCESS_DENIED` before execution.
+
+## macOS
+
+Each call starts the bundled CPython 3.13.11 as a child process of Scripting. Imports, variables and environment changes last for that call. The default working directory is the script project. Set `options.cwd` to use a folder inside it. Closing the script cancels its child process. The Mac bundle includes the standard library, SQLite and SSL. NumPy is available in the iOS/iPadOS runtime.
+
+Open **Tools → Python Packages** to install a pure Python package from PyPI, for example `six==1.17.0`. The package and its dependencies must offer platform-independent wheels for Python 3.13. Packages are stored on this Mac and can be imported by `index.py`, `Python.run`, and the Agent Shell tool with `runtime=python`. Use the package’s context menu to remove it.
+
+For a Python project, set `entry` to `"index.py"` in its existing `script.json`. The library card and ordinary project run actions use that entry from the selected library. They run the project with its source directory as the working directory and skip npm installation. Starting from a card opens that process's console, as on iPhone and iPad. Select the project in **Running Scripts** to reopen its console; use **Stop Script** or its running-item close action to stop it. Closing the console leaves the process running. Completed output and failures are recorded in the existing run logs.
+
+Interactive calls that require a visible script window use that process's open console. Calls without a visible script window keep their existing unavailable or cannot-prompt result. Mac Python can call an installed JavaScript, TypeScript or Python service with `ScriptSession.call(name, message, timeout=30000)` on the original Python execution thread. An installed Python project can provide a service by registering a synchronous handler with `ScriptSession.serve` in `index.py`. On Mac, a visible Python console can use `Script.run` to call an installed JavaScript, TypeScript or Python script and wait for its exit value.
+
+Python’s `Device` namespace is available on Mac through the same local RPC connection as `Storage`. Use `Device.systemName` (`"macOS"`), model, system version, locale, battery, screen, and appearance properties without opening a script window. Values follow the Mac JavaScript `Device` API: device orientation is `"unknown"` and the orientation flags are `False`; a Mac without an internal battery reports `"unknown"` and `-1`. `Device.proximityState` is unavailable on macOS and raises `RuntimeError`. Screen and appearance values use the current main display and app appearance when no JavaScript script window is bound.
+
+## iOS and iPadOS
+
+The iOS and iPadOS runtime includes [NumPy](scripting://doc?title=NumPy) for array computations and linear algebra.
 
 Each `Python.run` call starts with fresh top-level variables. The interpreter stays available between calls and may reuse previously imported libraries. Set up imports and computed values inside `code`.
 

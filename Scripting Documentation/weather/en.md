@@ -1,5 +1,7 @@
 The Weather API in Scripting provides access to real-time and forecast weather data, including current conditions, hourly forecasts, and daily forecasts. This API allows users to fetch weather details such as temperature, wind speed, humidity, and precipitation for a specified location.
 
+The Weather API uses Apple WeatherKit and is available in Scripting and its widgets on iPhone, iPad, and Mac. On Mac, fields such as cloud cover by altitude and snowfall require macOS 15 or later.
+
 
 ## Types
 

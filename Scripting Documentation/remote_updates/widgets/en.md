@@ -2,9 +2,11 @@
 
 ## Connect and authorize a widget
 
-1. Connect the receiving device in Scripting → Remote Push.
+Remote widget delivery requires iOS, iPadOS, or macOS 26 or later. On Mac, it supports the regular desktop widget and the developer widget.
+
+1. Connect the receiving device in Scripting → Tools → Remote Push.
 2. Run `await Widget.remoteUpdates.enable()` from that script in the app, or authorize it in Remote Updates management. Accept the script authorization prompt.
-3. Add one of Scripting's existing widgets to the Home Screen. Select this script, set its parameter, and turn on **Remote Updates** in that configuration. There is no separate remote-update widget kind.
+3. Add an existing Scripting widget to the Home Screen or Mac desktop. Select this script, set its parameter, and turn on **Remote Updates** in that configuration.
 4. WidgetKit supplies the token/configuration association. Native code registers the target; an enabled configuration can remain `pending` while this completes.
 5. Render from the injected snapshot in `widget.tsx`; submit changes from an app script or your server.
 
@@ -71,7 +73,7 @@ State replaces the entire JSON value, up to 16 KiB and depth 32. Use finite numb
 
 ## Setup and recovery
 
-In Remote Updates, choose **Authorize Widget Script**, search for the script and confirm. It appears under **Authorized Widget Scripts** immediately. Then add a Home Screen widget, select that script and parameter, enable Remote Updates and return to refresh. A target appears once configuration is registered; token registration may still be pending. Authorization does not add a widget automatically.
+In Tools → Remote Push → Remote Updates, choose **Authorize Widget Script**, search for the script and confirm. It appears under **Authorized Widget Scripts** immediately. Then add a widget, select that script and parameter, enable Remote Updates and return to refresh. A target appears once configuration is registered; token registration may still be pending.
 
 Renaming preserves script identity; copying or recreating a script requires authorization again. Removing a widget disables its configuration. Revocation cannot be undone by an old callback; explicit reauthorization creates a new target ID. Update external sender permissions to match.
 

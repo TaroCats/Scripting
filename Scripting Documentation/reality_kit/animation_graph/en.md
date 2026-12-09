@@ -1,6 +1,6 @@
 # RealityKit Animation Graphs
 
-Animation graphs run in foreground App scripts on iOS 27 or later. Check `RealityKit.getCapabilities().animationGraph` before using them. A graph can share a set of animations between characters while each character keeps its own inputs and playback state.
+Animation graphs run in foreground App scripts on iOS 27 or macOS 27 or later. Check `RealityKit.getCapabilities().animationGraph` before using them. A graph can share a set of animations between characters while each character keeps its own inputs and playback state.
 
 ## Import a Reality Composer Pro scene
 

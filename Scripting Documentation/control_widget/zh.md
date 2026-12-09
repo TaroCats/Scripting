@@ -1,4 +1,6 @@
-Scripting 支持用户在控制中心或锁屏界面添加按钮（Button）或开关（Toggle）控件，并通过绑定脚本 `AppIntent` 实现自定义逻辑。控件支持状态反馈、图标动态切换、隐私显示控制等能力。
+使用 `ControlWidget` API 创建按钮和开关控件，通过 `AppIntent` 执行脚本操作。iPhone 和 iPad 用户可将控件添加到控制中心或锁定屏幕。macOS 26 及更新版本的用户可将控件添加到控制中心或菜单栏。控件支持动态标签、SF Symbols 图标和隐私设置。
+
+前台控件按钮执行 `index.tsx`，脚本可通过 `ControlWidget.parameter` 读取配置的字符串。Control Widget 不支持 Python 入口文件。
 
 ---
 
@@ -126,7 +128,7 @@ run()
 
 ### `ControlWidget.reloadToggles(): void`
 
-重新加载所有切换控件。常用于状态变更后触发 UI 更新。
+重新加载所有切换控件。常用于状态变更后触发 UI 更新。macOS 26 及更新版本的主 App 和 Widget 扩展均可调用这两个刷新方法。实际刷新时机由 WidgetKit 调度。
 
 ---
 

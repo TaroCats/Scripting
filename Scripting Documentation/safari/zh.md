@@ -1,5 +1,7 @@
 `Safari` 模块提供用于打开和展示网页的函数，可通过系统默认浏览器外部打开，或在 Scripting 应用内通过内嵌 Safari 视图打开网页，实现沉浸式或外部浏览的无缝切换。
 
+在 Mac 上，`Safari.openURL` 通过系统关联的应用打开链接。Mac 脚本不能通过它回流执行 Scripting 指令。`Safari.present` 依赖 iOS 的内嵌 Safari 视图，在 macOS 上会拒绝 Promise。
+
 ---
 
 ## 模块：`Safari`

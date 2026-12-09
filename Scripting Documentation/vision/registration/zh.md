@@ -1,6 +1,6 @@
 # Vision 图像配准
 
-`Vision.createRegistrationSession()` 在 iOS 17 或更高版本中对齐连续图像。`kind: "translation"` 估计横纵位移，`kind: "homography"` 估计透视变换。`Vision.getRegistrationCapabilities()` 可查询原生版本、默认版本、最少帧数和会话上限。分析局部区域时，可提交裁剪到同一矩形的图像，结果坐标相对于裁剪后的图像。
+`Vision.createRegistrationSession()` 在 iOS 17、macOS 14 或更新系统中对齐连续图像。`kind: "translation"` 估计横纵位移，`kind: "homography"` 估计透视变换。`Vision.getRegistrationCapabilities()` 可查询原生版本、默认版本、最少帧数和会话上限。分析局部区域时，可提交裁剪到同一矩形的图像，结果坐标相对于裁剪后的图像。
 
 ```ts
 const session = Vision.createRegistrationSession({ kind: "translation" })

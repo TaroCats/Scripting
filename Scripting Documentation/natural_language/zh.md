@@ -1,5 +1,7 @@
 `NaturalLanguage` 模块为脚本提供端上、低延迟的文本分析能力：
 
+Mac 小组件的脚本运行时也提供 `NaturalLanguage`。
+
 - **语言识别** —— 判定主语言或排序候选语言。
 - **分词** —— 按 word / sentence / paragraph / document 切分文本。
 - **标注（Tagger）** —— 词性、词元、语言/脚本、命名实体、情感打分。
@@ -8,6 +10,8 @@
 - **上下文嵌入** —— transformer 风格的序列向量。
 
 所有能力**完全在设备本地运行**：无网络、无授权弹窗。
+
+原生 Mac App 复用相同的 Natural Language 框架。
 
 ---
 
@@ -38,6 +42,16 @@ if (emb) {
 ```
 
 ---
+
+## 检测地址、电话、链接和日期
+
+`TextChecking.detect(text, types?)` 在设备上扫描自然语言文本。可选类型是 `address`、`phoneNumber`、`date`、`link`、`transitInformation`，省略 `types` 时全部检测。每条匹配包含类型、原文和 UTF-16 范围，可将范围直接交给 OCR 候选的 `boundingBoxForRange`。实际识别结果取决于系统的语言支持。
+
+```ts
+const text = "收据 📷 https://example.com/receipt"
+const matches = TextChecking.detect(text, ["link", "phoneNumber"])
+for (const { type, text, range } of matches) console.log(type, text, range)
+```
 
 ## 子模块
 

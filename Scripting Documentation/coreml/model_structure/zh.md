@@ -1,4 +1,4 @@
-模型结构与计算计划查询需要 iOS 17.4 或更新系统，用于读取本地模型信息，不执行性能测试。
+模型结构与计算计划查询需要 iOS 17.4、macOS 14.4 或更新系统，用于读取本地模型信息，不执行性能测试。
 
 `getModelStructure(source)` 返回支持的 Program 函数/块/操作、神经网络层或 pipeline 子模型。`getComputePlan(source, configuration?)` 补充原生设备计划与可选估算开销。不可读取的值与类型会显式标记 `opaque`，不支持的结构仍报告 unsupported。cost weight 是估算值，不是延迟实测，也不能证明实际使用了 GPU/ANE。该 API 不编辑模型图，也不逐算子分配设备。
 

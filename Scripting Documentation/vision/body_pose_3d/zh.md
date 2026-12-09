@@ -1,6 +1,6 @@
 # 三维人体姿态
 
-在 iOS 17 或更高版本上，使用 `Vision.detectBodyPose3D(image, options?)` 估计静态照片中最显著人物的姿态。请选择能看到完整身体的照片。检测到姿态时返回含一条观测的数组，未检测到时返回空数组。
+在 iOS 17、macOS 14 或更新系统上，使用 `Vision.detectBodyPose3D(image, options?)` 估计静态照片中最显著人物的姿态。请选择能看到完整身体的照片。检测到姿态时返回含一条观测的数组，未检测到时返回空数组。
 
 ```ts
 const image = UIImage.fromFile('/path/to/full-body-photo.jpg')

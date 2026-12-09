@@ -1,9 +1,11 @@
+On native Mac, AVPlayer video materials start at macOS 14; sample-buffer video materials require macOS 15. VideoPlayer components and their status/change events require macOS 26. Use the same-script playback sources and check capabilities before binding.
+
 # RealityKit Video Surfaces
 
 Use `RealityKit.Material.video(source)` to play video on a mesh with texture coordinates. Use `entity.setVideoPlayer(source)` to let RealityKit create a screen sized for the video. Your player continues to control playback, audio, and seeking.
 
 - An open `AVPlayer` works with video materials on supported RealityKit hosts.
-- Video player components, sample-buffer sources, and video material depth, culling, and fill options require iOS 18 or later.
+- Video player components, including status and change events, require iOS 18 or macOS 26 or later. Sample-buffer sources and video material depth, culling, and fill options require iOS 18 or macOS 15 or later.
 - Open a `VideoPlaybackController` with the system or remux backend before binding it. Both backends use an `AVPlayer`. To use the native backend, bind a new controller first, then open it with `{ backend: "native" }`.
 - An `AVSampleBufferDisplayLayer` can supply video samples on a synchronizer clock. Bind the layer to RealityKit before enqueueing its first video sample. Add it to an `AVSampleBufferRenderSynchronizer` and manage audio, captions, and timing with the media APIs.
 

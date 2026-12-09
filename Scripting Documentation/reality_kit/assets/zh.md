@@ -4,4 +4,4 @@
 
 从路径加载资源时沿用脚本的文件权限。同步的 `Texture.load` 如果报告权限错误，请先授予文件访问权限再重试。
 
-iOS 18 或更新版本中的 `Material.loadShaderGraph` 从可信本地资产加载命名材质。`parameterNames()` 和 `parameter(name)` 读取命名参数。`withParameter(name, value)` 返回应用了指定类型值的新材质，将其赋给实体即可使用。
+iOS 18 或 macOS 15 及以上版本中的 `Material.loadShaderGraph` 从可信本地资产加载命名材质。`parameterNames()` 和 `parameter(name)` 读取命名参数。`withParameter(name, value)` 返回应用了指定类型值的新材质，将其赋给实体即可使用。

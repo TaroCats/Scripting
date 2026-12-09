@@ -1,5 +1,9 @@
 Low-level image container I/O: read EXIF / GPS / TIFF / IPTC metadata, and encode images to formats (and with embedded metadata) that `UIImage.toPNGData` / `toJPEGData` can't produce.
 
+Mac widget scripts can also read metadata and encode images with `ImageIO`.
+
+The native Mac app uses the same ImageIO bindings. A decoded image is still exposed as a script `UIImage`. Supported formats depend on the system ImageIO codecs.
+
 > **Why not just use `UIImage`?** A `UIImage` is a *decoded bitmap* — by the time you have one, the original file's metadata (EXIF, GPS, ...) is already gone, and `toPNGData` / `toJPEGData` cannot write HEIC / TIFF / GIF. `ImageIO` works at the encoded-container level, so it can both read existing metadata and write it back.
 
 ```ts

@@ -6,6 +6,8 @@ import scripting; Storage = scripting.Storage
 
 By default each script's keys are isolated from other scripts. Pass `shared=True` to read/write the cross-script shared domain.
 
+On Mac, Python launched by a script uses that script’s storage namespace. Agent Shell batch commands run independently of a script and have no Storage channel.
+
 ---
 
 ## Methods

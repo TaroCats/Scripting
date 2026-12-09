@@ -1,6 +1,6 @@
 # Metal compute on RealityKit meshes
 
-Use `mesh.compute(options)` to update a dynamic mesh’s vertex streams and indices with a Metal compute kernel. Entities already using the mesh display its published geometry. Check `RealityKit.getCapabilities().meshCompute` in a supported foreground App script on iOS 18 or later with a Metal device.
+Use `mesh.compute(options)` to update a dynamic mesh’s vertex streams and indices with a Metal compute kernel. Entities already using the mesh display its published geometry. Check `RealityKit.getCapabilities().meshCompute` in a supported foreground App script on iOS 18 or macOS 15 or later with a Metal device.
 
 ## Move a triangle
 

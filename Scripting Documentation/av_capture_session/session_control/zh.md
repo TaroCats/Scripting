@@ -1,5 +1,7 @@
 以下是三个小但重要的控制点：
 
+在 macOS 上，使用运行错误回调和 `isRunning` 判断会话状态。系统 SDK 不提供 iOS 的中断状态或原因。录像防抖为 off，设置防抖返回 `false`，`availableVideoCodecTypes` 为空。录像使用系统编码器，支持暂停和恢复。
+
 * 点击对焦 / 点击测光（focus / exposure point of interest）
 * 会话中断通知（来电、被别的 App 抢相机、系统降温）
 * 录像的视频稳定化

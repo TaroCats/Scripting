@@ -1,5 +1,7 @@
 Scripting provides a modern Tab system aligned with iOS 18+:
 
+On macOS, the modern `Tab`/`TabSection` system and `TabViewCustomization` (including `toData()` and `fromData()`) require macOS 15.0+. `getSection()`, `getTab()`, and their customization wrapper types require macOS 15.4+. `TabViewCustomizationTab.tabBarVisibility` is iOS-only; use `sidebarVisibility` on Mac.
+
 * `TabView` — container that manages multiple tabs and switching between them
 * `Tab` — a single tab and its associated content
 * `TabSection` — a way to group tabs into sections, each with its own configuration and header
@@ -11,6 +13,8 @@ This document focuses on:
 * How to structure tab content using `TabView`, `Tab`, and `TabSection`
 * How to configure tab bar and sidebar behaviors
 * How to use `TabViewCustomization` to persist and restore user customizations
+
+Mac widget scripts can construct and serialize `TabViewCustomization` values in supported system versions.
 
 ---
 

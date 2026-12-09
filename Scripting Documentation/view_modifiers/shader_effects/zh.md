@@ -2,9 +2,11 @@
 
 使用 `colorEffect`、`layerEffect` 和 `distortionEffect` 给视图着色、改变图片各处的模糊程度，或扭曲渲染内容。这些修饰符可用于从 `scripting` 导入的视图。`ShaderLibrary` 和 `Shader` 都是全局接口，无需导入即可加载着色器库并使用 `Shader.Argument` 构造参数。
 
-在支持这些修饰符的 SwiftUI 视图上使用着色器。内置库要求 iOS 17 或更高版本，加载预编译库要求 iOS 18 或更高版本和可用的 Metal 设备。调用 `await ShaderLibrary.getCapabilities()` 查询 `builtIn`、`projectLibraries` 和 `platform`（`iphoneos`、`iphonesimulator` 或 `null`）。可以在显示视图之前加载库，包括通过 `scripting-ts project` 和编辑器预览运行已保存的项目。`projectLibraries` 表示当前脚本环境是否支持加载。清单和文件授权在调用 `load()` 时检查。文档里的可运行预览使用内置效果。体验自定义着色器时，请将示例和下文的资源放进已保存的项目中运行。
+在支持这些修饰符的 SwiftUI 视图上使用着色器。内置库要求 iOS 17 或更高版本，加载预编译库要求 iOS 18 或更高版本和可用的 Metal 设备。调用 `await ShaderLibrary.getCapabilities()` 查询 `builtIn`、`projectLibraries` 和 `platform`（`iphoneos`、`iphonesimulator`、`macosx` 或 `null`）。可以在显示视图之前加载库，包括通过 `scripting-ts project` 和编辑器预览运行已保存的项目。`projectLibraries` 表示当前脚本环境是否支持加载。清单和文件授权在调用 `load()` 时检查。文档里的可运行预览使用内置效果。体验自定义着色器时，请将示例和下文的资源放进已保存的项目中运行。
 
-能力查询反映的是库接口。应用效果时请使用 Scripting 前台支持的视图。当前环境无法弹出权限请求时，请先为脚本授予文件访问权限。请对 `Image`、`Rectangle` 等 SwiftUI 视图使用着色器。网页视图、视频播放器等由 UIKit 承载的视图可能显示为占位内容。[Apple 的 SwiftUI 着色器文档](https://developer.apple.com/documentation/swiftui/shader)
+能力查询反映的是库接口。Home Tab 和 Intent 等脚本界面的 SwiftUI 视图都可以使用这些修饰符。效果能否显示取决于实际渲染宿主是否支持 SwiftUI 着色器。当前环境无法弹出权限请求时，请先为脚本授予文件访问权限。请对 `Image`、`Rectangle` 等 SwiftUI 视图使用着色器。网页视图、视频播放器等由 UIKit 承载的视图可能显示为占位内容。[Apple 的 SwiftUI 着色器文档](https://developer.apple.com/documentation/swiftui/shader)
+
+原生 Mac 从 macOS 14 起支持内置着色器。从 macOS 15 起可加载项目库。
 
 ## 修饰符与参数
 
@@ -205,6 +207,13 @@ jobs:
 在仓库的 **Actions** 页面选择 **Build Metal libraries**，点击 **Run workflow**。成功后打开该次运行，在 **Artifacts** 下载 **metal-libraries**。解压后将两个 `.metallib` 放入 Scripting 项目的 `shaders/` 目录，与下面的清单放在一起。 [手动运行 workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) · [下载构建产物](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
 
 ### 将库加入 Scripting 项目
+
+Mac 使用 macOS SDK 单独编译资源，在清单的 `libraries` 对象中加入 `"macosx": "Effects.macosx.metallib"`。
+
+```sh
+xcrun -sdk macosx metal -c Effects.metal -o Effects.macosx.air
+xcrun -sdk macosx metallib Effects.macosx.air -o Effects.macosx.metallib
+```
 
 将以下清单保存为 `shaders/effects.json`。把 JSON 和编译后的库放进项目的 `shaders/` 目录，分享项目时会一并打包。编译后可以删除中间产物 `.air` 文件。只在一个平台运行时，可以省略另一个平台的条目。
 

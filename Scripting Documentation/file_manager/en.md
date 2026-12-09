@@ -2,6 +2,12 @@ The **FileManager** module provides a unified interface for interacting with the
 
 ---
 
+## macOS
+
+In the Mac app, `scriptsDirectory` follows the selected local, iCloud, or WebDAV script library. File operations are subject to the script’s file permission and the macOS App Sandbox. For files outside the sandbox, use `DocumentPicker` to grant access and save a named bookmark if you need to use the file again. The four `safariBrowser…Directory` properties follow the Safari extension’s storage setting. When the selected backend is unavailable, they resolve to local App Group storage. Check `isWebDAVAvailable` before using `webDAVDocumentsDirectory`.
+
+Mac widgets and controls use the same file APIs and saved script permissions as the Mac app. Use `appGroupDocumentsDirectory` for files shared with the app. An extension cannot ask for permission while it renders or runs an action. Grant any required file permission in the Mac app first.
+
 ## Core Properties
 
 ### `FileManager.scriptsDirectory: string`

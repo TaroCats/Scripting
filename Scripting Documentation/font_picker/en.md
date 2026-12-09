@@ -1,5 +1,5 @@
 The `FontPicker` namespace provides methods for selecting fonts from the system’s available font list.
-It opens the system font picker UI, allowing the user to choose a font, and returns the **PostScript name** of the selected font.
+It shows the fonts available on the current device, and returns the **PostScript name** of the selected font.
 
 ---
 
@@ -15,7 +15,7 @@ In scenarios such as custom text editors, UI design, or typography styling, user
 ### `pickFont(): Promise<string | null>`
 
 Opens the system font picker interface and lets the user select a font.
-Returns a Promise that resolves when the user either selects a font or cancels the picker.
+Returns a Promise that resolves when the user either selects a font or cancels the picker. On macOS, the picker opens a searchable sheet in the visible script window or the script library window that started the run. The Promise rejects if the window is unavailable or already has a sheet.
 
 **Return Value:**
 

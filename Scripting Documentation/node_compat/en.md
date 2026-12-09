@@ -2,6 +2,14 @@
 
 Scripting runs JavaScriptCore with a Node compatibility layer. This page describes the built-in modules registered by Scripting, their useful API subsets, and important limitations. The `node` command in Scripting's shell uses this environment; it does not launch a desktop Node executable. `process.version` / `process.versions.node` report a compatibility baseline, not complete support for that Node release. Availability in widgets, keyboards, Safari and isolated `vm` contexts can differ; the network examples linked here target full App scripts.
 
+## Running Node and npm from Agent on Mac
+
+In the Agent Shell tool, choose `action=exec` and pass the bundled runtime and its arguments separately. For example, `runtime=node`, `argv=["index.js", "hello world"]` passes one argument containing a space. The entry file and working directory must be in the approved workspace. Node uses the Agent workspace’s script permissions and the configured Shell environment. Batch runs close standard input and report output and the exit code.
+
+Use `runtime=npm`, `argv=["install"]` to install dependencies from the current project, or pass package names after `install`. The package store is local to the Mac. The project’s manifest and lockfile are written in its working directory. `argv=["run", "build"]` runs the project’s build script, including its pre- and post-scripts. A plain Node invocation in a package script uses the bundled runtime. Shell expressions, pipelines, shell files and commands typed in the terminal use the macOS shell and its configured executables.
+
+The Mac runtime includes the bundled JavaScript modules, Buffer, timers and applicable native crypto and file operations. The socket, TLS, Bonjour, worker and nested VM APIs described below apply to the full iOS/iPadOS runtime.
+
 ## Where to import from
 
 | Source | Examples | Usage |
@@ -52,7 +60,7 @@ console.log(process.version, process.platform, process.cwd())
 | `zlib` | gzip/gunzip/deflate/inflate, raw variants, sync/callback/stream forms | Pure JavaScript compression; no Brotli or Zstd |
 | `fs`, `fs/promises` | File reads/writes, directories, stats, logical file handles, streams, opendir/Dir | Sandboxed paths and host permissions apply. Callback/Promise forms may wrap synchronous work; they do not promise background-thread I/O. Watch APIs do not observe changes; chmod/chown/time setters include no-op compatibility methods |
 | `os` | homedir/tmpdir, CPU count, memory and uptime/system information | homedir maps to App documents, freemem describes App-available memory; per-CPU speed/times and some Unix fields are placeholders |
-| `http` | `request/get`, request/response events; buffered `createServer` adapter | Full-runtime server uses Scripting HttpServer; request/response buffering, simplified Agent/socket fields, no Node raw-socket/upgrade contract |
+| `http` | Streaming responses with `request/get`; `createServer` supports streaming HTTP/1.1 requests and responses, persistent connections, and graceful or forced closure | Servers require the full script runtime. Client Agent/socket fields are simplified. Server protocol upgrades are unavailable. |
 | `https` | `request/get` with system HTTPS networking | `https.createServer` shares the HTTP adapter and does **not** configure certificate TLS. Use Scripting's separate HttpServer TLS API for HTTPS hosting |
 | `net` | TCP `Socket/connect/createConnection`, streams, `Server/createServer`, numeric IPv4/IPv6 listening | Full App main-context server, bounded resources, no Unix sockets/UDP/cluster. [Complete local echo example](../node_tcp/en.md) |
 | `tls` | Verified certificate TLS client `connect`, secureConnect, streams, SNI/ALPN/custom CA | No TLS server, STARTTLS/socket wrapping, PSK or insecure certificate bypass. [Complete HTTPS example](../node_tls/en.md) |
@@ -77,7 +85,7 @@ These modules can load so optional dependency paths can be detected, but their e
 | `child_process` | spawn/exec/execFile/fork and sync variants throw; no child processes |
 | `cluster` | Single-process flags and no-op management helpers; fork throws |
 | `worker_threads` | Main-thread flags; Worker construction throws, MessageChannel/MessagePort are placeholders |
-| `async_hooks` | Hooks are no-op; AsyncLocalStorage callbacks run, but stores are not propagated and getStore returns undefined |
+| `async_hooks` | `AsyncResource.runInAsyncScope` invokes callbacks and `emitDestroy` is available. Async resource events and store propagation across callbacks are unavailable. |
 | `diagnostics_channel` | No subscribers or real event publication; tracing wrappers call the supplied function |
 | `perf_hooks` | Basic performance timing, placeholder observation/entries; no full PerformanceObserver collection |
 | `tty` | isatty returns false; ReadStream/WriteStream placeholders |
@@ -88,7 +96,11 @@ These modules can load so optional dependency paths can be detected, but their e
 
 ## Third-party npm packages
 
-Use Tools → npm Packages or `npm install <actual-package-name>` in Scripting's shell. Pure-JavaScript parsers, formatters, validation and data-processing libraries are good candidates when their dependencies use the functional APIs above. Compatibility depends on the installed **version, dependency tree and executed code path**; there is no universal npm whitelist. Loading a package successfully does not verify its networking, subprocess or native paths.
+On Mac, running an ordinary script from its library card checks that project's declared npm dependencies. If packages are missing or incomplete, the existing npm sheet lists their status and offers **Install and Run**. Closing the sheet cancels this launch. After a successful installation, the script starts once the sheet has closed. If the configured library, script installation or dependency files change while preparing the launch, run the card again. This confirmation belongs to the card launch; it does not enable automatic package installation for editor runs, external folders or widgets.
+
+On Mac, iPhone and iPad, **Tools → Packages & Environment → npm Packages** manages the shared package store. Submit a search, choose a package and version, then install it. The installed list shows each stored version and opens its files in the directory browser. Use the Delete context menu or Edit to remove versions; if scripts reference a version, the existing confirmation warns before removal. This store is local to each device and does not sync through iCloud. Removing a referenced version affects the scripts sharing it.
+
+You can also use `npm install <actual-package-name>` in Scripting's shell. Pure-JavaScript parsers, formatters, validation and data-processing libraries are good candidates when their dependencies use the functional APIs above. Compatibility depends on the installed **version, dependency tree and executed code path**; there is no universal npm whitelist. Loading a package successfully does not verify its networking, subprocess or native paths.
 
 Before adopting a package:
 

@@ -4,7 +4,7 @@
 
 调用 `entity.setCollision()` 设置盒体、球体、胶囊体或由网格生成的形状。使用 `setColliders({ shapes, ...options })` 可组合最多 32 个盒体、球体或胶囊体。尺寸以米为单位。每个形状可设置局部 `offset` 偏移和 `rotation` 四元数，四元数顺序为 `[x, y, z, w]`。胶囊体高度包含两端半球。
 
-过滤器使用无符号 32 位的 `group` 和 `mask` 位字段，参与交互的双方应有匹配的位。`trigger` 模式报告重叠并允许物体穿过。触发器无需刚体。`default` 使用 RealityKit 的默认交互，`colliding` 在 iOS 18 或更新版本上提供实体碰撞。在这些版本上，`static` 可提供静态碰撞优化提示，`fullContactInformation` 请求 RealityKit 提供接触点。使用 `collisionInfo()` 查看已安装的碰撞体。
+过滤器使用无符号 32 位的 `group` 和 `mask` 位字段，参与交互的双方应有匹配的位。`trigger` 模式报告重叠并允许物体穿过。触发器无需刚体。`default` 使用 RealityKit 的默认交互，`colliding` 在 iOS 18 或 macOS 15 及以上版本上提供实体碰撞。在这些版本上，`static` 可提供静态碰撞优化提示，`fullContactInformation` 请求 RealityKit 提供接触点。使用 `collisionInfo()` 查看已安装的碰撞体。
 
 ```ts
 const checkpoint = RealityKit.Entity.create({ name: "检查点" })
@@ -16,11 +16,11 @@ const listener = checkpoint.onCollision(event => {
 })
 ```
 
-`onCollision()` 返回订阅。调用 `dispose()` 停止监听。每个回调的 `entityA` 是订阅的实体，`entityB` 是另一实体，也可用 `other` 访问。`began` 和 `updated` 包含平均位置和冲量。位置使用最近的物理模拟坐标。iOS 18 或更新版本上，RealityKit 可以返回场景坐标中的接触点和法线，法线从 `entityB` 指向 `entityA`。`ended` 标识接触结束的双方。事件按有界批次交付，可以用 `updated` 观察接触的变化。
+`onCollision()` 返回订阅。调用 `dispose()` 停止监听。每个回调的 `entityA` 是订阅的实体，`entityB` 是另一实体，也可用 `other` 访问。`began` 和 `updated` 包含平均位置和冲量。位置使用最近的物理模拟坐标。iOS 18 或 macOS 15 及以上版本上，RealityKit 可以返回场景坐标中的接触点和法线，法线从 `entityB` 指向 `entityA`。`ended` 标识接触结束的双方。事件按有界批次交付，可以用 `updated` 观察接触的变化。
 
 ## 刚体
 
-先安装碰撞形状，再调用 `setPhysicsBody()`。静态刚体是固定的几何体，运动学刚体按设定的速度移动，动态刚体会响应力、冲量和重力。可以指定质量（千克）或密度（千克每立方米），RealityKit 根据当前形状计算质量属性。还可以设置惯量、质心、惯量方向、摩擦、弹性、平移或旋转轴锁定和连续碰撞检测。iOS 18 或更新版本支持单个刚体的重力开关以及线性和角阻尼。
+先安装碰撞形状，再调用 `setPhysicsBody()`。静态刚体是固定的几何体，运动学刚体按设定的速度移动，动态刚体会响应力、冲量和重力。可以指定质量（千克）或密度（千克每立方米），RealityKit 根据当前形状计算质量属性。还可以设置惯量、质心、惯量方向、摩擦、弹性、平移或旋转轴锁定和连续碰撞检测。iOS 18 或 macOS 15 及以上版本支持单个刚体的重力开关以及线性和角阻尼。
 
 ```ts
 const ball = RealityKit.Entity.create({ name: "球", physics: true })
@@ -36,7 +36,7 @@ ball.applyPhysicsAction({ kind: "linearImpulse", vector: [0, 4, 0] })
 
 ## 局部模拟
 
-在 iOS 18 或更新版本上，在父实体上调用 `setPhysicsSimulation()` 创建局部物理世界。后代实体使用最近的模拟。每个世界可以设置根实体局部坐标中的重力方向、运动学刚体碰撞报告、求解迭代次数及可选的 `AnimationClock`。将需要相互碰撞的刚体放在同一个世界。
+在 iOS 18 或 macOS 15 及以上版本上，在父实体上调用 `setPhysicsSimulation()` 创建局部物理世界。后代实体使用最近的模拟。每个世界可以设置根实体局部坐标中的重力方向、运动学刚体碰撞报告、求解迭代次数及可选的 `AnimationClock`。将需要相互碰撞的刚体放在同一个世界。
 
 ```ts
 const world = RealityKit.Entity.create({ name: "侧向重力" })

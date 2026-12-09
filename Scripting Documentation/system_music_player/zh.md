@@ -1,5 +1,7 @@
 `SystemMusicPlayer` 模块用于控制系统级音乐播放器，底层基于 iOS 的 `MPMusicPlayerController.systemMusicPlayer` 实现。该播放器与系统“音乐”App共用播放队列和播放状态，因此对其操作会影响系统级播放行为。
 
+适用于 iPhone 和 iPad。原生 macOS SDK 不提供此接口所依赖的系统“音乐”播放器及共用队列。
+
 该模块适用于：
 
 * 控制系统音乐播放

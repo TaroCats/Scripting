@@ -1,4 +1,4 @@
-Use `Vision.createTrackingSession()` to follow objects or rectangles across successive UIImage images or [camera frames](scripting://doc?title=Live%20Camera%20Frames) on iOS 17 and later.
+Use `Vision.createTrackingSession()` to follow objects or rectangles across successive UIImage images or [camera frames](scripting://doc?title=Live%20Camera%20Frames) on iOS 17 and macOS 14 or later.
 
 - `addObject(boundingBox, options?)` starts from a normalized box. `addRectangle(corners, options?)` starts from clockwise corners, beginning at the top left. All seed coordinates use a bottom-left origin.
 - `process(source, { finishTracks?, signal? })` processes one frame. Camera frames may also specify an EXIF `orientation`. Await each result before submitting the next frame.

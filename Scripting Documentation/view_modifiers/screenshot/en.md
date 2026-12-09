@@ -3,6 +3,8 @@
 Captures a rendered view as a `UIImage`. Attach `screenshotRef` to any view, then call
 `screenshot()` on the ref to snapshot that view (including its subviews) on demand.
 
+This modifier requires a live iOS app view. Native macOS does not currently expose this synchronous modifier.
+
 ## `screenshotRef?: RefObject<ScreenshotMaker>`
 
 Create the ref with `useRef` and pass it to the view you want to capture. Once the view has
@@ -88,6 +90,10 @@ async function run() {
 
 run()
 ```
+
+## Native capture limits
+
+This captures the attached native app view at its display scale, rather than rendering a new copy with `ImageRenderer` or recording the display. iOS snapshots use standard dynamic range so semitransparent pixels keep their colors. System-composited content, including some glass, shader, video and embedded native views, may be missing from a view snapshot. A `null` result means the view is not ready or UIKit could not complete the snapshot. Check the exported pixels on the system you target.
 
 ## Notes
 

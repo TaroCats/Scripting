@@ -1,5 +1,7 @@
 `ImageRenderer` API 提供了一种方便的方法，将使用 TSX 编写的虚拟视图渲染为图像。本指南将解释如何使用此 API 创建多种格式的图像，并包含示例和最佳实践。
 
+Mac 主 App、分享扩展和通知内容扩展共用 SwiftUI 渲染器，支持 `toUIImage`、`toPNGData` 和 `toJPEGData`。默认使用脚本窗口或启动前台脚本的脚本库窗口所在显示器的缩放倍数。宿主没有这两类窗口时使用主显示器的缩放倍数。AppKit、WebKit 承载的视图及液态玻璃等部分合成效果可能无法输出。
+
 ---
 
 ## 概述
@@ -17,12 +19,15 @@
 #### 属性:
 
 - **`opaque`**: `boolean`
-    - 指定渲染上下文是否有透明通道。
+    - 声明输出区域完全不透明。要绘制实色底色，请设置 `background`。
     - 默认值为 `false`。
 
 - **`scale`**: `number`
     - 渲染上下文的显示比例。
     - 默认值为主屏幕的 `scale`。
+
+- **`background`**：`Color`
+    - 在视图下方绘制铺满输出范围的底色。不透明白底可以传入 `{ background: 'white', opaque: true }`。
 
 ### ImageRenderer
 
@@ -44,6 +49,22 @@
 ---
 
 ## 常见用例
+
+### 离屏绘制图片
+
+`drawToUIImage(size, draw, options?)` 使用与 `Canvas` 相同的绘制命令，返回一张 `UIImage`。尺寸和绘制坐标使用左上原点的点坐标，可以用 `scale` 调整像素密度。绘制回调拿到可绘制图片、填充和裁剪路径、绘制文字的上下文。`destination-out` 会擦除画布内容，露出可选的输出底色。
+
+```ts
+import { ImageRenderer, Path2D } from "scripting"
+
+const image = await ImageRenderer.drawToUIImage({ width: 160, height: 80 }, ctx => {
+  const mark = new Path2D(p => p.addRect({ x: 20, y: 16, width: 120, height: 48 }))
+  ctx.fillStyle = "black"
+  ctx.fill(mark)
+  ctx.globalCompositeOperation = "destination-out"
+  ctx.fillRect(40, 30, 20, 20)
+}, { scale: 2, background: "white" })
+```
 
 ### 将视图渲染为 UIImage
 

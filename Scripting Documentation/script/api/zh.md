@@ -1,5 +1,16 @@
 `Script` 模块为 Scripting App 中的脚本执行提供上下文和实用函数。它允许你访问运行时元数据、通过结果终止脚本、以编程方式运行其他脚本，并构造 URL Scheme 启动或打开脚本。
 
+## 脚本控制台
+
+调用 `await console.present()` 打开当前脚本的控制台，可以查看、复制、分享或清空日志。先调用此方法，再输出要显示的日志。关闭控制台时 Promise 完成。在 Mac 上，可以从脚本窗口或从脚本库启动的前台脚本调用。
+
+## Mac 原生脚本扩展
+
+分享扩展通过 `intent.tsx` 运行脚本，也可将原始输入转交主 App。通知展开时通过 `notification.tsx` 渲染内容。两者和 Mac 小组件共用数据与文件、图像与媒体处理、联网和系统数据等原生脚本 API，原脚本权限与系统授权仍适用。窗口展示、照片选择、OAuth 浏览器授权和视频裁剪需要主 App 中的脚本窗口。分享脚本还提供普通蓝牙、语音合成、本地认证和已安装语言的翻译接口。
+
+Safari 浏览器脚本使用独立的 Safari API 和授权规则。推送服务扩展负责投递前的消息处理，通知内容扩展负责展开时的脚本渲染。
+
+在 Mac 小组件、控制中心控件、分享扩展和展开的通知中，`Script.requestAccess()` 返回脚本已获准的权限。新增脚本授权请在主 App 内操作。
 
 ## 调用来源
 
@@ -17,7 +28,7 @@ Script.onResume(event => {
 })
 ```
 
-快照包含 `id`、`source` 和 `caller`。`source` 为 `"scriptRun"`、`"scriptSessionCall"`、`"scriptSessionRequest"` 或 `"other"`。已知调用者包含 `name` 和 `env`；调用方环境与接收脚本的 `Script.env` 不同。直接或外部启动使用 `"other"` 和 `caller: null`；无法确认调用者的兼容路径也可能返回 `"scriptRun"` 和空 caller。本次 JavaScript 功能不承诺 Python 调用方/目标具备对应来源 API。
+快照包含 `id`、`source` 和 `caller`。`source` 为 `"scriptRun"`、`"scriptSessionCall"`、`"scriptSessionRequest"` 或 `"other"`。已知调用者包含 `name` 和 `env`；调用方环境与接收脚本的 `Script.env` 不同。直接或外部启动使用 `"other"` 和 `caller: null`；无法确认调用者的兼容路径也可能返回 `"scriptRun"` 和空 caller。JavaScript 目标的 `caller` 可显示 Python 调用方；Python 暂未提供 `Script.invocation` 属性。
 
 每次恢复都有独立快照，跨 `await` 保存事件后，其调用者不会被后续事件覆盖。名称描述本次的直接调用者，不是永久身份、完整调用链或授权凭据。来源由宿主提供，`queryParameters` 中自定义的 `caller` 只是业务数据。
 
@@ -191,6 +202,8 @@ process.on("uncaughtExceptionMonitor", (error, origin) => {
 
 ### `Script.run<T>(options): Promise<T | null>`
 
+在原生 Mac 上，前台脚本可以调用所选脚本库中已安装的 JavaScript、TypeScript 或 Python 项目。调用方尚未显示自己的窗口时，确认框会在启动运行的脚本库窗口打开。Python 目标在 `index.py` 中读取传入的查询参数，并返回退出值。调用授权、已保存规则、`singleMode`、查询参数和 `Script.exit(value)` 的返回值沿用 iOS 约定。已保存的调用规则可在「设置 → 脚本权限」查看。受保护项目需相应的平台运行时支持。
+
 以编程方式运行另一个脚本，并等待其结果。
 
 * `options.name`: 要运行的脚本名称
@@ -199,9 +212,9 @@ process.on("uncaughtExceptionMonitor", (error, origin) => {
 
 JavaScript 目标每次在新实例中运行。Scripting 会显示哪个脚本正在调用哪个目标，并询问如何处理该调用。选择**始终允许此调用**后，这两个脚本之间的同向调用会跳过启动确认。**仅允许本次启动**只对新实例生效。两个允许选项都让目标使用已获准的脚本权限，并按需申请尚未决定的权限。同步 API 需要权限时，目标可以先调用 `await Script.requestAccess(...)`。权限请求遵循目标已保存的决定，包括明确拒绝项。
 
-对于 JavaScript 目标，选择**不使用脚本权限，继续**后，本次运行无法使用受脚本权限保护的 API。当前环境无法显示确认框且没有适用的已保存决定时，也按这种方式运行。选择**始终阻止此调用**后，Promise 会以 `SCRIPT_INVOCATION_BLOCKED` 拒绝，目标不会启动，已有实例也不会被关闭。无法记住调用决定时，**阻止本次调用**仅对当前调用生效。可以在**设置 → 脚本权限 → 脚本调用**查看和更改已保存的决定。Python 目标沿用其运行时的权限规则。
+对于 JavaScript 目标，选择**不使用脚本权限，继续**后，本次运行无法使用受脚本权限保护的 API。当前环境无法显示确认框且没有适用的已保存决定时，也按这种方式运行。选择**始终阻止此调用**后，Promise 会以 `SCRIPT_INVOCATION_BLOCKED` 拒绝，目标不会启动，已有实例也不会被关闭。无法记住调用决定时，**阻止本次调用**仅对当前调用生效。可以在**设置 → 脚本权限 → 脚本调用**查看和更改已保存的决定。Python 目标共用调用方 → 目标的授权决定，并保留 Python 运行时能力；提供始终允许、本次允许和阻止选项，不提供无权限执行选项。
 
-返回目标脚本中 `Script.exit(result)` 返回的值。
+返回 JavaScript/TypeScript 或 Python 目标通过 `Script.exit(result)` 传出的值。Python 执行失败或被取消时，分别以 `SCRIPT_EXECUTION_FAILED` 或 `SCRIPT_INVOCATION_CANCELLED` 拒绝。`singleMode: true` 会等待已有 Python 目标退出后再重启；若目标正在等待当前调用，则拒绝重启。
 
 ```ts
 const result = await Script.run({
@@ -294,6 +307,8 @@ const urlScheme = Script.createImportScriptsURLScheme([
 判断用户是否具有完整功能访问权限。
 
 返回:`true` 如果用户具有完整功能访问权限，否则返回 `false`。
+
+Mac 主 App 和小组件可同步读取当前已验证的访问状态。
 
 ```ts
 if (Script.hasFullAccess()) {

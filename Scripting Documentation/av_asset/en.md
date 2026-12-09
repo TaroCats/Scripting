@@ -1,4 +1,8 @@
-`AVAsset` is a heavyweight handle to a media resource (audio / video) backed by an iOS `AVURLAsset`. It lets you read media properties, metadata, and tracks, and extract still images at arbitrary times — without spinning up an `AVPlayer`.
+`AVAsset` is a heavyweight handle to a media resource (audio / video) backed by the system’s `AVURLAsset`. It lets you read media properties, metadata, and tracks, and extract still images at arbitrary times — without spinning up an `AVPlayer`.
+
+Mac widget scripts can also use `AVAsset` to read permitted media files.
+
+Available in the iPhone, iPad, and Mac apps. On Mac, use a local path the script can read.
 
 You can also pass an `AVAsset` to `AVPlayer.setSource(asset)` to share the underlying media (and any already-loaded metadata) between inspection and playback.
 
@@ -24,7 +28,7 @@ if (playable) {
 
 ## Validation
 
-The constructor is intentionally lazy and matches the iOS `AVURLAsset` semantics:
+The constructor loads media lazily through `AVURLAsset`:
 
 * It does **not** verify file existence.
 * It does **not** verify URL reachability.

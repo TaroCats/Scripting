@@ -1,9 +1,11 @@
+原生 Mac 的 AVPlayer 视频材质从 macOS 14 起可用，采样缓冲视频材质需要 macOS 15；VideoPlayer 组件及状态/变化事件需要 macOS 26。绑定时仍须使用同一脚本的播放源，并先查询能力。
+
 # RealityKit 视频表面
 
 用 `RealityKit.Material.video(source)` 在带纹理坐标的网格上播放视频。用 `entity.setVideoPlayer(source)` 让 RealityKit 按视频尺寸创建屏幕。播放、音频与跳转继续由播放器控制。
 
 - 已打开的 `AVPlayer` 可作为视频材质的来源。
-- 视频播放器组件、样本缓冲来源，以及视频材质的深度、剔除和填充选项需要 iOS 18 或更新版本。
+- 视频播放器组件（含状态和变化事件）需要 iOS 18 或 macOS 26 及以上版本；样本缓冲来源，以及视频材质的深度、剔除和填充选项需要 iOS 18 或 macOS 15 及以上版本。
 - 使用 system 或 remux 后端时，先打开 `VideoPlaybackController`，再绑定到 RealityKit。这两个后端使用 `AVPlayer`。使用 native 后端时，先绑定新建的控制器，再以 `{ backend: "native" }` 打开视频。
 - `AVSampleBufferDisplayLayer` 可按同步器时钟提供视频帧。将第一份视频样本入队前，先把该层绑定到 RealityKit。将其加入 `AVSampleBufferRenderSynchronizer`，通过媒体 API 管理音频、字幕和时序。
 

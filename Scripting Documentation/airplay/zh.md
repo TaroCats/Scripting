@@ -2,6 +2,8 @@
 
 Scripting 3.2.2 新增。`AirPlay`、`AVRouteDetector`、`SharedAudioSession` 和 `AVPlayer` 是原生全局 API；JSX 控件 `AirPlayRoutePicker` 从 `"scripting"` 导入。
 
+在 macOS 上，`AirPlay.presentRoutePicker()` 在脚本窗口或启动运行的脚本库窗口打开表单，`AirPlayRoutePicker` 将同一系统控件嵌入脚本界面，`AVRouteDetector` 可以检测额外的播放路由。Mac 由系统排列输出设备。`SharedAudioSession` 仅适用于 iPhone 和 iPad。
+
 选择面板、路由检测器和新增会话操作需要主 App 脚本环境。选择与播放路由准备还要求脚本处于前台且可见。小组件、App 扩展、远程渲染和后台 JS 线程不提供这些 UI 能力。原有音频会话方法保持既有行为。
 
 访问被拒绝时，Promise 操作会被拒绝，同步控制会抛出异常，错误具有 `name: "NotAllowedError"` 和 `code: "ERR_PRO_REQUIRED"`。关闭面板、停止检测和释放资源仍可用于清理。
@@ -16,7 +18,7 @@ async function main() {
 main().catch(console.error)
 ```
 
-此方法打开一个包含 Apple 原生 AirPlay 按钮的面板。**还需点击按钮，才会打开系统目的地菜单。** Promise 在面板关闭（包括取消）时完成，不返回所选设备，不表示连接或播放成功。环境不支持、没有前台宿主或已有面板打开时以 Error 拒绝；参数无效时以 TypeError 拒绝。`prioritizesVideoDevices` 默认为 false。打开面板不会配置、激活音频会话或开始播放。
+此方法打开一个包含 Apple 原生 AirPlay 按钮的面板。**还需点击按钮，才会打开系统目的地菜单。** Promise 在面板关闭（包括取消）时完成，不返回所选设备，不表示连接或播放成功。环境不支持、没有前台宿主或已有面板打开时以 Error 拒绝；参数无效时以 TypeError 拒绝。iPhone 和 iPad 上的 `prioritizesVideoDevices` 默认为 false。打开面板不会配置、激活音频会话或开始播放。
 
 在脚本页面直接显示输出按钮，参见 [AirPlayRoutePicker](../views/airplay_route_picker/zh.md)。
 
@@ -64,10 +66,10 @@ async function preparePlayerForAirPlay(player: AVPlayer) {
 
 | 成员 | 含义 |
 | --- | --- |
-| `allowsExternalPlayback: boolean` | 是否允许视频外部播放，默认 true。设为 false 不会断开共享会话的 AirPlay 音频。 |
+| `allowsExternalPlayback: boolean` | 是否允许视频外部播放。Mac 默认关闭，iPhone 和 iPad 默认开启。设为 false 不会断开共享会话的 AirPlay 音频。 |
 | `readonly isExternalPlaybackActive: boolean` | 当前播放器是否处于视频外部播放模式；不表示音频路由，也不限于无线输出。 |
-| `usesExternalPlaybackWhileExternalScreenIsActive: boolean` | 外部屏幕活动期间自动切换到视频外部播放，默认 false，要求 allowsExternalPlayback 为 true。 |
-| `externalPlaybackVideoGravity` | `"resize"`、`"resizeAspect"`（默认）或 `"resizeAspectFill"`，作用于外部视频。 |
+| `usesExternalPlaybackWhileExternalScreenIsActive: boolean` | 仅限 iPhone 和 iPad。外部屏幕活动期间自动切换到视频外部播放，默认 false，要求 allowsExternalPlayback 为 true。 |
+| `externalPlaybackVideoGravity` | 仅限 iPhone 和 iPad。`"resize"`、`"resizeAspect"`（默认）或 `"resizeAspectFill"`，作用于外部视频。 |
 | `onExternalPlaybackActiveChanged` | `(active: boolean) => void` 回调或 null；仅通知变化，不发送初始回调。 |
 
 可在 `setSource` 前设置属性，换源后设置保留。先注册回调，再读取属性获取初始状态。`dispose()` 清理观察者和回调、释放播放资源。再次播放前先调用 `setSource`，并按需重新注册回调。外部播放控制在主 App 脚本环境执行。布尔属性要求真实布尔值，无效缩放模式或回调抛出 TypeError。

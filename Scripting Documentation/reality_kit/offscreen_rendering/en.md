@@ -2,7 +2,7 @@
 
 Use [RealityKit Offscreen Post-Processing](scripting://doc?title=RealityKit%20Offscreen%20Post-Processing) to apply a Metal color pass before reading back the frame.
 
-Use `RealityKit.OffscreenRenderer` to render a scene into pixels for a preview, image export, or frame-by-frame animation. It is available on iOS 18 or later in supported script contexts. Check `RealityKit.getCapabilities().offscreenRendering` before creating it.
+Use `RealityKit.OffscreenRenderer` to render a scene into pixels for a preview, image export, or frame-by-frame animation. It is available on iOS 18 or macOS 15 or later in supported script contexts. Check `RealityKit.getCapabilities().offscreenRendering` before creating it.
 
 ## Render an image
 

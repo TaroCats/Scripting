@@ -6,6 +6,8 @@ The API is composed of three core parts:
 * **onDrop**: Declares a view as a drop destination
 * **DropInfo / ItemProvider / UTType**: Context objects describing drag content and state
 
+Mac script windows support `onDrag`, `onDrop`, `onDropContent`, and the text commands `copyable`, `cuttable`, and `pasteDestination`. Drag and drop configuration, session callbacks, and drag containers require macOS 26 or later. The drop session's `reorderDestination` is `null` until macOS 27, when native reordering becomes available.
+
 Drag and drop is a system-controlled interaction. Certain APIs are only valid during specific callbacks. These constraints are explicitly documented below and must be respected.
 
 ---

@@ -1,3 +1,5 @@
+Native Mac main-app scripts support structured requests, streaming and `getProviders()`. Use `presentModelPicker()` in a visible script window to choose a model for a request. See the [method availability table](../en.md).
+
 The Assistant API in Scripting provides three distinct capabilities, each designed for a different type of use case: **structured data**, **streaming output**, and **interactive conversations**.
 
 Before choosing an API, first decide **what kind of result you need**.
@@ -10,7 +12,7 @@ Before choosing an API, first decide **what kind of result you need**.
 | ---------------- | ---------------------------------------------------------------- | -------------------------------- |
 | Structured Data  | `requestStructuredData`                                          | Extracting predictable JSON data |
 | Streaming Output | `requestStreaming`                                               | Real-time text generation        |
-| Conversations    | `startConversation` / `present` / `dismiss` / `stopConversation` | Fully managed chat UI            |
+| Conversations (iPhone/iPad only) | `startConversation` / `present` / `dismiss` / `stopConversation` | Fully managed chat UI            |
 
 ---
 
@@ -124,7 +126,9 @@ for await (const chunk of stream) {
 
 ---
 
-### Conversation
+### Conversation (iPhone/iPad only)
+
+For a native Mac Agent chat, use [ScriptingAgent.openNewChat](../../scripting_agent/en.md). Its session lifecycle is documented with the ScriptingAgent APIs.
 
 ```ts
 await Assistant.startConversation({

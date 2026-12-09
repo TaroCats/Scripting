@@ -1,6 +1,6 @@
 # 实况文本
 
-使用 `LiveText.analyze()` 读取静态图片中的整图文字，或使用 `LiveTextView`，让用户通过系统实况文本控件直接在图片中选中文字。两者适用于 Scripting App 的前台脚本（`index` 和 `home_screen`），需要支持实况文本且运行 iOS 或 iPadOS 17 及以上版本的设备。
+使用 `LiveText.analyze()` 读取静态图片中的整图文字，或使用 `LiveTextView`，让用户通过系统实况文本控件直接在图片中选中文字。两者适用于 Scripting App 的前台脚本（`index` 和 `home_screen`），适用于支持实况文本的设备，系统版本为 iOS／iPadOS 17 或 macOS 14 及更新版本。
 
 ## 读取图片中的文字
 
@@ -34,4 +34,4 @@ import { LiveTextView } from 'scripting'
 
 视图将图片按原比例居中显示，支持通用视图修饰符以及相同的 `locales` 选项。默认的 `interaction="textSelection"` 提供系统文本菜单。设为 `interaction="textAndDataDetectors"` 后，还可使用系统操作处理链接、电话号码和二维码等内容。
 
-`onSelectionChange` 接收当前选中的文字。在同一张图上取消选区时收到 `""`。换图时，请清空脚本中保存的选区。`onError` 接收错误码，图片仍会显示。识别到文字时，也可通过「查看识别文字」入口阅读或复制整图文字。
+`onSelectionChange` 接收当前选中的文字。在同一张图上取消选区时收到 `""`。换图时，请清空脚本中保存的选区。`onError` 接收错误码，图片仍会显示。识别到文字时，也可通过「查看识别文字」入口阅读或复制整图文字。在 Mac 上，点击「复制全部」会复制识别结果并关闭面板。

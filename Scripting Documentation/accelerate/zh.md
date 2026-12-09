@@ -1,5 +1,9 @@
 全局 `Accelerate` API 提供 CPU 向量运算、BLAS 矩阵运算、线性方程求解、最小二乘与傅里叶变换，支持 float32 和 float64。无需从 `scripting` 导入。
 
+Mac 小组件的脚本运行时也提供 `Accelerate`。
+
+iPhone、iPad 和 Mac 主 App 支持 Accelerate。
+
 数值运算返回 Promise。可使用 TypedArray 输入快照，也可用驻留 FloatBuffer/DoubleBuffer 保存多次运算复用的数据。通过 `Accelerate.getCapabilities()` 查询可用能力与上限。
 
 ## 文档

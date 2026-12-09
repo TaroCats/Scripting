@@ -1,6 +1,6 @@
 # AV1 MP4 decoding
 
-`MediaSampleReader` can decode local AV1 MP4 video in software when the system has no suitable decoder. Audio continues through the existing system reader. Run in the main App on iOS 17 or later.
+`MediaSampleReader` can decode local AV1 MP4 video in software when the system has no suitable decoder. Audio continues through the existing system reader. Run in the main App on iOS 17 or macOS 14 or later.
 
 ## Choose the decoder
 

@@ -1,4 +1,4 @@
-**Scripting** 是一款支持使用 TypeScript 和类 React 的 TSX 语法来创建 iOS 主屏幕小组件的应用。你可以在 `widget.tsx` 文件中使用受 SwiftUI 启发的组件定义小组件的界面。
+使用 **Scripting** 创建 iPhone、iPad 主屏幕小组件和 Mac 桌面小组件。在 `widget.tsx` 中使用 **TypeScript**、**TSX** 和受 SwiftUI 启发的组件定义界面。
 
 ---
 
@@ -32,7 +32,7 @@ function MyWidgetView() {
 Widget.present(<MyWidgetView />)
 ```
 
-调用 `Widget.present()` 将该组件渲染为主屏幕小组件。
+调用 `Widget.present()` 渲染小组件。
 
 ---
 
@@ -44,21 +44,21 @@ Widget.present(<MyWidgetView />)
 | -------------------- | --------------------------------------- |
 | `Widget.displaySize` | 小组件在运行时的宽高，单位为点（pt）。                         |
 | `Widget.family`      | 小组件类型，如 `systemSmall`、`systemMedium` 或 `systemLarge`。 |
-| `Widget.parameter`   | 用户在主屏幕小组件设置中配置的自定义参数。                   |
+| `Widget.parameter`   | 在「编辑小组件」中为当前小组件实例设置的参数。                 |
 
 使用这些属性可以根据小组件的尺寸或用户偏好动态调整内容和布局。
 
-iOS 27+ 中，`Widget.family` 还支持 `systemExtraLargePortrait`，用于竖向超大小组件布局。
+iOS 27、macOS 27 及更高版本中，系统提供竖向超大尺寸时，`Widget.family` 支持 `systemExtraLargePortrait`。
 
 ---
 
-## 3. 添加到主屏幕
+## 3. 添加和配置小组件
 
-1. 将 **Scripting** 小组件添加到 iOS 主屏幕。
-2. 长按该小组件并点击 **编辑小组件**。
-3. 选择你创建的脚本，并根据需要配置 **参数**。
+1. 在 iPhone 或 iPad 上，将 **Scripting** 小组件添加到主屏幕。在 Mac 上，按住 Control 键点按桌面，选择「编辑小组件」，然后从 **Scripting for Mac** 添加「用户小组件」或「开发者小组件」。
+2. 在 iPhone 或 iPad 上长按小组件，在 Mac 上按住 Control 键点按小组件，然后选择编辑它。
+3. 选择脚本，并按需填写「参数」。
 
-配置完成后，`widget.tsx` 中定义的组件将直接显示在主屏幕上。
+原生 Mac App 提供用户小组件和开发者小组件。透明小组件、模糊小组件和 `Widget.openApp()` 在 iPhone 和 iPad 上可用。 [在 Mac 上添加和自定小组件](https://support.apple.com/zh-cn/guide/mac-help/mchl52be5da5/mac)
 
 ---
 
@@ -182,6 +182,8 @@ await Widget.reloadUserWidgets()
 
 ### 方法：`Widget.preview(options)`
 
+在 macOS 上，在脚本窗口或从脚本库启动的前台脚本中调用 `Widget.preview()` 可预览当前项目的 `widget.tsx`。此方法和编辑器均支持小号、中号、大号和横向超大号，macOS 27 及更高版本还支持竖向超大号。传入系统不支持的尺寸会返回错误。命名参数可在预览中切换，关闭预览后本次调用完成。
+
 该方法可在应用内模拟不同参数和尺寸的小组件展示，适用于 **开发调试阶段**，可在 **Scripting 主 App** 中调用（`Script.env` 为 `"index"`、`"home_screen"` 或 `"camera_control"`，不能在 `widget.tsx` 或 `intent.tsx` 扩展环境中使用）。
 
 ### 参数说明
@@ -222,7 +224,7 @@ console.log("Widget preview dismissed")
 * 如果参数格式不正确，将会抛出错误。
 * 预览效果仍受 [第 8 节 小组件预览限制](#8-小组件预览限制) 所述的限制影响，建议最终在主屏幕测试确认。
 
-### 竖向超大小组件预览（iOS 27+）
+### 竖向超大小组件预览（iOS 27+ 和 macOS 27+）
 
 在预览的 family 选择器中选择 `systemExtraLargePortrait`，或在 `index.tsx` 中传入该类型：
 
@@ -236,7 +238,9 @@ async function main() {
 void main()
 ```
 
-应用内预览使用 **300 × 628 pt** 的模拟尺寸，对应现有 **628 × 300 pt** 超大横向预览的竖向布局。主屏幕小组件的实际尺寸依设备而异，请使用 `Widget.displaySize` 适配布局。
+应用内预览使用 **300 × 628 pt** 的模拟尺寸。小组件的实际尺寸依设备而异，请使用 `Widget.displaySize` 适配布局。
+
+在 macOS 27 及更高版本上，Agent 的 Shell 工具也可以通过 `scripting-ts widget "My Widget" --family systemExtraLargePortrait --screenshot` 预览这一尺寸。
 
 ---
 

@@ -1,6 +1,10 @@
 Scripting 应用中的 `Calendar` API 提供了与 iOS 日历账户、日历对象、事件和提醒事项交互的能力。  
 开发者可以通过此 API 获取默认日历、创建新的日历、列出支持特定实体类型（日程、提醒）的日历，以及管理日历属性。
 
+Mac 版使用 EventKit 访问日历，需要脚本日历权限和系统授权。macOS 没有 EventKitUI 日历选择器，`Calendar.presentChooser()` 会返回错误。脚本可用查询方法取得日历列表。
+
+Mac 小组件也提供 `Calendar` 和 `CalendarSource`。需要授予脚本权限时，请在主 App 中操作。小组件无法显示 Scripting 的脚本权限提示。
+
 ---
 
 ## 类型定义

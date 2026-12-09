@@ -1,5 +1,7 @@
 `AVCapturePhotoOutput` 上一组改变 capture pipeline 在两次拍照之间行为的开关。这一族开关**不影响照片画质**——它们改变的是"下一张能多快开始"和"当前这张多快能拿到一张可用的图"。
 
+在 macOS 上，通过能力标志查询响应式拍摄、快速优先和零快门延迟是否可用。自动延迟照片交付、深度数据、人像效果蒙版和 Apple ProRAW 不可用，相应能力标志返回 `false`。
+
 ---
 
 ## `isZeroShutterLagEnabled`

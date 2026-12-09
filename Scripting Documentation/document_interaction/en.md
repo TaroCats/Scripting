@@ -21,6 +21,8 @@ Both resolve to the **bundle identifier** of the app the file was sent to, or `n
 
 On iPad the menu is shown as a popover anchored to the center of the current page.
 
+On Mac the script window or the script library window that started the run shows a native menu of applications that can open the file. The full menu also offers Quick Look, Show in Finder, and Share. Opening in an app returns its bundle identifier. Dismissing the menu or choosing another action returns `null`. The script must already have access to the file.
+
 ## Example
 
 ```tsx

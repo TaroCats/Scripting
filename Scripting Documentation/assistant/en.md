@@ -7,6 +7,19 @@ It provides a consistent abstraction over multiple AI providers and supports thr
 
 The module is designed to be flexible enough for automation scripts while also supporting rich, interactive user experiences.
 
+## Platform availability
+
+The native Mac app supports the original structured requests, streaming requests and configured-provider discovery. Requests use the Mac app's existing Provider settings and credentials through the shared Agent gateway. `getProviders()` returns metadata, not API keys or OAuth tokens. Explicit `providerID` selection keeps the same account identity and never switches to another account when it fails.
+
+| API or state | iPhone / iPad | Native Mac main-app scripts |
+| --- | --- | --- |
+| `requestStructuredData`, `requestStreaming`, `getProviders` | Supported | Supported |
+| `presentModelPicker` | Supported with a UI context | Supported in a visible script window |
+| `startConversation`, `present`, `stopConversation`, `dismiss` | Supported | Each call rejects with an error directing the script to `ScriptingAgent` |
+| `isPresented`, `hasActiveConversation` | Reflect conversation state | Always `false` |
+
+`isAvailable` retains its access-check meaning; it does not promise that every UI method is supported. Mac widgets and other Mac extensions do not expose this API. For a new Agent chat on Mac, use [ScriptingAgent](../scripting_agent/en.md), which has its own workspace/session lifecycle. Assistant does not redirect old conversation calls or migrate their history into Agent sessions.
+
 ---
 
 ## 1. Provider
@@ -382,10 +395,11 @@ function present(): Promise<void>
 ### 6.3 `dismiss`
 
 ```ts
-function dismiss(): Promise<void>
+function dismiss(): Promise<boolean>
 ```
 
 * Hides the assistant UI
+* Resolves `true` after dismissing a presented conversation UI, or `false` when no conversation UI is presented on iPhone and iPad
 * Does **not** end the conversation
 * The conversation can be presented again later
 
@@ -438,6 +452,8 @@ await Assistant.stopConversation()
 
 ## Model picker
 
+On Mac, call the picker from a visible script window or from the script library.
+
 ```ts
 const selected = await Assistant.presentModelPicker()
 if (selected) {
@@ -451,7 +467,7 @@ if (selected) {
 }
 ```
 
-`presentModelPicker(options?)` shows configured providers and models in the current script's UI context. It returns `{ provider, modelId }`, or `null` when closed or cancelled. Optional initial options contain `provider` and/or `modelId`. Custom providers are returned as `{ custom: providerId }`, which request APIs accept directly. The selection does not change global defaults or provider configuration. Configure providers and add/remove models in the app's settings.
+`presentModelPicker(options?)` shows configured providers and models in the current script's UI context. It returns the selected `{ provider, providerID, modelId }`, or `null` when closed or cancelled. On Mac, open it from a visible script window or the script library while the app is in the foreground. Press Escape to cancel. If the script has no visible foreground window, the call rejects before resolving the initial provider selection. Optional initial options contain `provider` and/or `modelId`. Custom providers are returned as `{ custom: providerId }`, which request APIs accept directly. The selection does not change global defaults or provider configuration. Configure providers and add/remove models in the app's settings.
 
 Requires a UI context. Background scripts without a UI reject the Promise. It also works in `translation_ui_provider.tsx`; call `TranslationUIProvider.expandSheet()` before showing it.
 

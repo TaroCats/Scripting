@@ -1,6 +1,8 @@
 `Archive` 类用于处理 ZIP 和 7z 归档文件。
 ZIP 可以按条目修改，也可以创建和解压 AES-256 加密归档；7z 方法支持 AES-256 加密、进度和取消。
 
+iPhone、iPad、Mac 主 App 和 Mac 小组件脚本支持此 API。打开、创建和解压归档时沿用脚本的文件访问规则。
+
 ---
 
 ## 概述
@@ -396,6 +398,21 @@ await archive.removeEntry("old/file.txt")
 ### `removeEntrySync(...)`
 
 同步版本，与 `removeEntry()` 功能相同。
+
+---
+
+### `extractStream(entryPath: string): ReadableStream<Data>`
+
+按块读取一个未加密的 ZIP 普通文件条目。支持 Stored、Deflate 和可识别的 Apple LZFSE 条目，包括部分 IPA 文件中的 LZFSE 条目。
+
+数据在读取时按需解压。完整读到流结束才会校验条目长度和 CRC32。读取错误会通过流抛出。取消 reader 或提前退出 `for await` 循环可释放条目。
+
+```ts
+const archive = Archive.openForMode(ipaPath, "read")
+for await (const chunk of archive.extractStream(entryPath)) {
+  await processChunk(chunk)
+}
+```
 
 ---
 

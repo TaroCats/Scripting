@@ -1,5 +1,7 @@
 `HMHomeManager` is the top-level entry into HomeKit. It exposes the user's homes and home-update events.
 
+The native Mac app does not provide the HomeKit script APIs, including `HMHomeManager`. The native macOS SDK does not expose the HomeKit framework used here.
+
 > The system permission prompt is triggered automatically the first time you call any `HMHomeManager.*` API — you do not need to request it manually. Toggle the permission later from **Settings → Permissions → HomeKit** or **Settings → Privacy & Security → HomeKit**.
 
 ---

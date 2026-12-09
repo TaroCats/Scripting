@@ -4,6 +4,8 @@ However, some system APIs or internal operations may occasionally execute on a b
 
 `Thread` is a global namespace and does not require imports.
 
+`Thread` is also available in Mac widget and Control Widget scripts. Switching threads does not extend the time the system gives the widget to run.
+
 ---
 
 ## `Thread.isMainThread: boolean`

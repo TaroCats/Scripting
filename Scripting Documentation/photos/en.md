@@ -1,6 +1,10 @@
 The `Photos` module provides unified access to the system photo library and camera. It enables scripts to:
 
-* Capture photos or record videos using the system camera
+On macOS, the photo library and selection methods use PhotoKit and the system photo picker. The picker opens in the script window or the script library window that started the run. It returns an empty selection when cancelled. Library operations also require Photos access in System Settings. The iOS camera methods `capture()` and `takePhoto()` reject on Mac, and `availableMediaTypes()` returns an empty array.
+
+Mac widgets, Share scripts, and notification content scripts expose photo library operations through PhotoKit. They require system Photos access and any script permission required by the operation. Interactive selection with `pick()` and `pickPhotos()` requires a script window in the main app.
+
+* Capture photos or record videos using the system camera on iOS and iPadOS
 * Pick images, videos, or Live Photos from the photo library
 * Retrieve the most recent photos
 * Save images or videos to the Photos app
@@ -8,7 +12,7 @@ The `Photos` module provides unified access to the system photo library and came
 * Load image, data, video, or Live Photo representations from a specific asset
 * Browse, create, and delete albums; favorite or delete assets
 
-All APIs are built on top of native iOS frameworks such as Photos and PHPicker, and follow these principles:
+The module uses native system frameworks and follows these principles:
 
 * System-managed permissions
 * Promise-based asynchronous APIs
@@ -255,6 +259,8 @@ livePhoto(): Promise<LivePhoto | null>
 
 Attempts to read the result as a Live Photo.
 Resolves to `null` if the asset cannot be represented as a Live Photo.
+
+On macOS this method rejects because the native item provider does not load `PHLivePhoto` objects.
 
 ---
 

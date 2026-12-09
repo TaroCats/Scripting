@@ -1,5 +1,7 @@
 A family of `AVCapturePhotoOutput` switches that change how the capture pipeline behaves between shots. None of them change the photo *quality* — they change *when* you can take the next shot, and *how soon* you get a usable image back from the current one.
 
+On macOS, query the supported flags for responsive capture, fast prioritization, and zero shutter lag. Automatic deferred photo delivery, depth data, portrait effects mattes, and Apple ProRAW are unavailable. Their supported flags return `false`.
+
 ---
 
 ## `isZeroShutterLagEnabled`

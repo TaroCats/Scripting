@@ -1,6 +1,6 @@
 # Offscreen external textures
 
-Use `OffscreenRenderer.renderWithExternalTexture` to draw a camera frame or pixel buffer on a plane for one offscreen render. Check `RealityKit.getCapabilities().offscreenExternalTextures` before use. This API is available on iOS 27 or later.
+Use `OffscreenRenderer.renderWithExternalTexture` to draw a camera frame or pixel buffer on a plane for one offscreen render. Check `RealityKit.getCapabilities().offscreenExternalTextures` before use. This API is available on iOS 27 or macOS 27 or later.
 
 ## Render from a pixel buffer
 

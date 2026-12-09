@@ -1,6 +1,6 @@
 # DownloadManager
 
-`DownloadManager` 是主 App 脚本（`Script.env === "index"`、`"home_screen"` 或 `"camera_control"`）中的全局 HTTP/HTTPS 下载器，无须 import。各脚本的具名队列与任务相互隔离，可在下一次运行时重新连接。
+`DownloadManager` 是 iOS 与 macOS 主 App 脚本（`Script.env === "index"`、`"home_screen"` 或 `"camera_control"`）中的全局 HTTP/HTTPS 下载器，无须 import。各脚本的具名队列与任务相互隔离，可在下一次运行时重新连接。macOS 小组件和远程渲染的脚本 UI 环境不能使用此 API。
 
 ```ts
 const queue = await DownloadManager.open({ identifier: 'videos' })
@@ -16,18 +16,26 @@ console.log(await task.waitUntilFinished())
 
 `destination` 可省略，使用 App 托管的持久文件；指定时必须为本地绝对文件路径。发布文件时创建父目录，不覆盖已有文件。WebDAV 等虚拟远程位置不能作为本地下载目标。
 
+macOS 指定目标路径时需要脚本的文件系统权限。App 自有本地存储及可用的 App iCloud Documents 容器可以直接使用。其他目录须先在同一次脚本运行中通过 `DocumentPicker` 选取，或在「文件书签」中授予目录访问权。桌面、下载等目录的路径字符串本身不代表授权。已接受的任务持有独立目录书签，脚本退出后仍能使用原授权；保存的授权不可用时任务失败，不会在后台弹出文件选择器或改存其他目录。
+
+脚本存储的本地/iCloud 偏好不会改变省略 `destination` 时的位置，也不会迁移已有下载。需要跟随该偏好时，在 `FileManager.scriptsDirectory` 下构造明确的目标路径。`FileManager.documentsDirectory` 是 App 的本地 Documents 目录；需要 App 的 iCloud Documents 容器时，显式使用可用的 `FileManager.iCloudDocumentsDirectory`。最终文件写入 iCloud 时，队列元数据和传输分块仍保存在本地；下载完成代表文件已在本机发布，不代表 iCloud 同步完成。
+
 ## 模式与配置
 
 | 能力 | `background`（默认） | `foreground` |
 | --- | --- | --- |
-| iOS 原生后台传输 | 支持 | App 进入后台时暂停 |
+| 系统原生后台传输 | 支持 | 不支持 |
 | 同时下载文件数 | 1–6 | 1–6 |
 | 单文件并行 Range 请求 | 不支持 | 1–8，取决于服务器 |
 | 平均有效数据限速 | 不支持 | 支持，要求 Range 及可靠资源校验标识 |
 | 跨脚本运行恢复 | 支持 | 支持，重新连接后显式恢复 |
 | 资源超时 | App 执行时检查 | 每次请求前检查剩余预算，请求同时受 URLSession 资源超时约束 |
 
-后台模式由 iOS 调度，脚本退出后仍可下载。用户强制退出 App 后，后台传输要等再次打开 App 才能恢复。JS 回调只在所属脚本环境存活时运行。前台队列进入后台后暂停，不会自动切换模式或偷偷关闭限速。
+后台模式使用系统的后台 URLSession，脚本退出后仍可下载。JS 回调只在所属脚本环境存活时运行。
+
+iOS 前台队列在 App 进入后台时暂停。用户强制退出 App 后，后台传输要等再次打开 App 才能恢复。进入后台不会自动切换任务模式或关闭限速。
+
+macOS 隐藏、最小化或切换到其他 App 不会暂停前台队列。正常退出 App 时会暂停前台任务，并等待正在执行的文件校验和发布；再次打开队列后，调用 `resume()` 或 `resumeAll()` 继续。后台传输由系统原生调度，保存的后台队列在 App 下次启动时重新连接。需要 App 执行的文件发布、重试、超时检查、通知和 JS 回调会等到 App 运行，不承诺自动重新启动 App。退出或崩溃后应重新打开队列读取结果。
 
 ```ts
 const queue = await DownloadManager.open({
@@ -49,7 +57,7 @@ const queue = await DownloadManager.open({
 
 每个 App 进程中，所有脚本合计最多打开 64 个不同队列。重复工作应复用 identifier。销毁 JS 句柄只解除该句柄的订阅，原生队列仍保留注册以继续已接受的下载。移除不用的任务并清理缓存可以回收内部传输文件；记录与已发布文件继续持久保存。取消任务会保留目标路径预约，直到移除该任务，以便安全地重新开始。
 
-限速通过调度有界 Range 请求控制队列平均有效数据吞吐，允许每个活跃连接一个分块的突发，不是网络接口瞬时流量的硬上限。服务器不支持 Range 或缺少可靠标识时，限速任务明确失败；不限速任务可安全回退完整响应。iOS 可能复用连接，连接数表示并行 Range 请求数，不保证独立 TCP 连接数量。
+限速通过调度有界 Range 请求控制队列平均有效数据吞吐，允许每个活跃连接一个分块的突发，不是网络接口瞬时流量的硬上限。服务器不支持 Range 或缺少可靠标识时，限速任务明确失败；不限速任务可安全回退完整响应。URLSession 可能复用连接，连接数表示并行 Range 请求数，不保证独立 TCP 连接数量。
 
 ## 队列方法
 
@@ -97,6 +105,6 @@ for (const task of await queue.getTasks()) {
 
 前台分段逐项验证 206、Content-Range、分段/总长度以及稳定的强 ETag（或相对 Date 足够早的 Last-Modified）。编码、区间或资源版本不匹配时不拼接。已确认分块保存 SHA-256，恢复时检查。最多允许 100000 个分块，大文件应增大分块尺寸。
 
-重试默认最多 3 次（包括初次），指数退避 1–60 秒并加入 jitter，默认可重试 HTTP 408/429/500/502/503/504，遵守数字/日期形式的 Retry-After，最长一天。指定的临时传输错误可重试；认证、错误区间、参数、校验及本地文件错误不自动重试。前台资源预算在每次请求前检查，进行中的请求也受 URLSession 资源超时约束；这不是包含文件哈希/发布阶段的严格墙钟截止时间。App 被系统挂起时，后台重试时间和超时检查可能延后。错误包含 `code`、`message`、可选 `statusCode`、`retryable`、可选 `retryAfter`。
+重试默认最多 3 次（包括初次），指数退避 1–60 秒并加入 jitter，默认可重试 HTTP 408/429/500/502/503/504，遵守数字/日期形式的 Retry-After，最长一天。指定的临时传输错误可重试；认证、错误区间、参数、校验及本地文件错误不自动重试。前台资源预算在每次请求前检查，进行中的请求也受 URLSession 资源超时约束；这不是包含文件哈希/发布阶段的严格墙钟截止时间。App 被系统挂起或未运行时，后台重试时间和超时检查可能延后。错误包含 `code`、`message`、可选 `statusCode`、`retryable`、可选 `retryAfter`。
 
 元数据和已确认分块保存在本地 Application Support。可选的预期校验通过、暂存文件持久化并发布到最终路径后才报告完成；崩溃发生在重命名与元数据提交之间时，用保存的指纹对账。用户删除 App 数据仍可能丢失文件。队列身份跟随脚本的原生存储/权限 scope，不承诺脚本改名或身份变更后自动迁移。

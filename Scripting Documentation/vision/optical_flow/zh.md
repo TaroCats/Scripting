@@ -1,6 +1,6 @@
 # Vision 光流
 
-在 iOS 17 或更高版本中，使用 `Vision.createOpticalFlowSession()` 读取连续图像之间的位移向量场。`accuracy` 支持 `low`、`medium`、`high` 和 `veryHigh`。`format` 默认为 `"float32"`，也可指定半精度 `"float16"` 或原始模型输出 `"network"`。
+在 iOS 17、macOS 14 或更新系统中，使用 `Vision.createOpticalFlowSession()` 读取连续图像之间的位移向量场。`accuracy` 支持 `low`、`medium`、`high` 和 `veryHigh`。`format` 默认为 `"float32"`，也可指定半精度 `"float16"` 或原始模型输出 `"network"`。
 
 ```ts
 const session = Vision.createOpticalFlowSession({ accuracy: "low", format: "float16" })

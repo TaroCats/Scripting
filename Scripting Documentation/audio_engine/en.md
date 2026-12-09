@@ -8,6 +8,9 @@ An engine owns its built-in input, output and main mixer. Create custom nodes wi
 
 `SharedAudioSession` configures the process-wide audio route and recording/playback category. Configure it explicitly before starting device audio. Settings affect other scripts and media users too. Device input requests system microphone access and the script's audio-engine permission; file operations also check file access. Main App scripts are supported; widgets, extensions, remote renderers and background JS executors cannot host an engine.
 
+
+On macOS, the engine uses the system audio devices directly. Scripts can skip `SharedAudioSession` setup when `Device.isMac` is true. `AudioUnitView` hosts the plug-in’s macOS view when the Audio Unit provides one. The advanced converter options `audioSyncPacketFrequency`, `contentSource`, and `dynamicRangeControlConfiguration` require macOS 26 or later.
+
 Keep the engine, active nodes and buffers in scope until cleanup. Await operations to establish graph order. `stop()` cancels pending playback and queued source data; `pause()` preserves playback position. After a configuration or media-services change, check `onEvent` and `getState()`. A `needsRebuild` engine requires a new graph. The API does not automatically restart audio after an interruption. Dispose resources in `finally`; stopping and disposal remain available after access is revoked.
 
 Playback tickets report the selected native completion point. `dataConsumed` means the player accepted the samples, `dataRendered` means they were rendered, and `dataPlayedBack` waits for output playback. Manual rendering supports the first two; it cannot prove device playback. A cancelled ticket resolves with its cancellation reason.

@@ -1,5 +1,7 @@
 该视图使用强大的 `AVPlayer` 作为后端，配合简单且可定制的前端 UI，用于播放视频和音频内容。通过这种方式，你可以轻松加载媒体、控制播放、处理事件，甚至添加自定义的覆盖（overlay）界面。
 
+macOS 主 App 支持 `VideoPlayer`，复用原 `AVPlayer` 播放与覆盖层接口。媒体源使用本地文件路径或 HTTP(S) URL。`SharedAudioSession` 仍适用于 iOS 和 iPadOS。
+
 ---
 
 ## 概述

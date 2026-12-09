@@ -1,6 +1,6 @@
 # RealityKit skeletal retargeting
 
-On iOS 27 or later, use `RetargetingConfiguration.automatchBiped()` or `automatchQuadruped()` to transfer an animation between compatible characters. Each factory takes source and target skeleton resources. RealityKit identifies anatomical joints from each hierarchy. The same configuration can process several clips from the source skeleton.
+On iOS 27 or macOS 27 or later, use `RetargetingConfiguration.automatchBiped()` or `automatchQuadruped()` to transfer an animation between compatible characters. Each factory takes source and target skeleton resources. RealityKit identifies anatomical joints from each hierarchy. The same configuration can process several clips from the source skeleton.
 
 ```ts
 function retargetWalk(

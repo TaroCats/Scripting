@@ -1,6 +1,6 @@
 Scripting 提供对「健康」App 中用户跟踪的**用药（Medications）**及其记录的**服药事件（dose event）**的只读访问，通过 `Health.queryMedications()` 与 `Health.queryMedicationDoseEvents()` 实现。
 
-> 需要 iOS 26.0 或更高版本。在更早的系统上，这两个函数都会以错误 reject。
+> 需要 iOS 26、iPadOS 26 或更高版本。在更早的 iOS 和 iPadOS 版本上，这两个函数返回的 Promise 都会被拒绝。Mac 版 Scripting 不提供 `Health` 模块。
 
 本指南介绍如何列出用户的用药，以及如何读取用户记录的服药情况。
 

@@ -1,5 +1,11 @@
 Location API 用于获取设备的地理位置、进行正向与反向地理编码、从系统地图中选择位置，以及访问设备的方向与指南针信息。该 API 适用于脚本运行环境、交互式界面以及部分支持位置更新的小组件场景，并遵循系统的权限与精度限制。
 
+## macOS
+
+Mac 版通过 Core Location 获取坐标、位置更新并进行地理编码，需授予按脚本的位置权限和系统定位服务权限。单次航向读取可能没有结果。macOS 不提供持续航向流，也不提供原 iOS 后台定位模式、后台定位指示及地图选择器。尝试启用任一后台设置会抛错，调用 `pickFromMap()` 会返回错误。
+
+Mac 小组件也提供 `Location`。请在主 App 中授予脚本权限和系统定位权限。在小组件中请求当前位置前，可通过 `Location.isAuthorizedForWidgetUpdates` 查询授权状态。Mac 分享脚本和通知内容脚本使用已取得的系统定位授权。
+
 ## LocationAccuracy
 
 表示脚本期望接收的位置精度级别。
@@ -132,6 +138,23 @@ type Heading = {
   三轴地磁场原始数据，单位为微特斯拉。
 
 ## 授权与配置
+
+### 定位授权状态监听
+
+```ts
+const onAuthorizationStatus = (status: Location.AuthorizationStatus) => {
+  console.log(status)
+}
+
+Location.addAuthorizationStatusListener(onAuthorizationStatus)
+
+// 不再需要更新时：
+// Location.removeAuthorizationStatusListener(onAuthorizationStatus)
+```
+
+监听器会异步收到当前系统定位授权状态，之后在状态变化时再次回调。状态包括 `notDetermined`、`restricted`、`denied`、`whenInUse` 和 `always`。只切换「精确位置」开关不会触发回调。
+
+注册监听器不会请求系统定位授权，也不会启动定位更新。如果脚本需要获得使用 `Location` 的权限，请先授予脚本权限。重复注册同一函数只保留一个监听。调用 `Location.removeAuthorizationStatusListener()` 可移除此脚本的全部授权监听。脚本退出时也会自动清理监听器。
 
 ### isAuthorizedForWidgetUpdates
 

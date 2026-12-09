@@ -1,10 +1,21 @@
 Create and edit 3D scenes in a foreground App script. Use the global `RealityKit` API for scenes, entities and resources. Import `RealityView` from `scripting` to display the scene.
 
-Call `RealityKit.getCapabilities()` before using features that vary by system or device. Dynamic meshes, orthographic camera components, surface queries and ShaderGraph materials require iOS 18 or later.
+Native Mac main-app scripts use the same non-AR scene and renderer on macOS 14 or later. `RealityView` embeds the native desktop rendering view; it does not start an ARSession, camera tracking, plane detection or a camera feed. Those belong to the separate ARKit APIs.
 
-Animation graphs, reusable skeletons, skeletal retargeting and mesh deformation stacks require iOS 27 or later.
+| Native Mac version | Available surface, subject to `getCapabilities()` |
+| --- | --- |
+| macOS 14+ | Scenes, entities, static meshes, standard/custom materials, textures, perspective rendering, mounted postprocessing, collisions, basic animation, entity audio and AVPlayer video materials |
+| macOS 15+ | Native component information/queries, dynamic meshes, orthographic cameras, ShaderGraph/material programs, offscreen rendering, particles, low-level textures, mesh/texture compute, deformation/IK, local physics and joints, sample-buffer video materials |
+| macOS 26+ | Mesh instancing and instance compute, implicit animation, VideoPlayer components with status/events |
+| macOS 27+ | Reusable skeletons, skeletal processing/retargeting, animation graphs, deformation stacks, custom deformers, root motion, external textures and instance attributes |
 
-Use [Physics and Collisions](scripting://doc?title=RealityKit%20Physics%20and%20Collisions) to add rigid bodies, triggers and capsule characters. Local physics simulations require iOS 18 or later.
+On Mac, `orbit: true` enables left-drag orbit, right-drag pan, scroll-wheel zoom and trackpad magnification. Click events and picking use the native rendering view's coordinates. Keep the existing camera buttons in your script for keyboard and accessibility use. Rendering detaches while the app is inactive or its window is hidden, minimized or fully occluded; it mounts again when visible and active. Script exit and explicit disposal release the original renderer/resources. Mac widgets, remote-rendered UI and external-display hosts are unsupported.
+
+Call `RealityKit.getCapabilities()` before using features that vary by system or device. Dynamic meshes, orthographic camera components, surface queries and ShaderGraph materials require iOS 18 or macOS 15 or later.
+
+Animation graphs, reusable skeletons, skeletal retargeting and mesh deformation stacks require iOS 27 or macOS 27 or later.
+
+Use [Physics and Collisions](scripting://doc?title=RealityKit%20Physics%20and%20Collisions) to add rigid bodies, triggers and capsule characters. Local physics simulations require iOS 18 or macOS 15 or later.
 
 Configure [Particle Emitters](scripting://doc?title=RealityKit%20Particle%20Emitters) to render effects with bursts and playback controls.
 

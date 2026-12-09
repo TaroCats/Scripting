@@ -9,6 +9,13 @@
 > 如果希望能够从其他 App 粘贴内容，请前往：
 > **设置 > Scripting > 从其他 App 粘贴 > 允许**
 
+
+## macOS
+
+在 macOS 上，同一 API 通过系统剪贴板读写文本、图像、URL 及二进制项目，脚本需要剪贴板权限。`localOnly` 将数据保留在当前 Mac，使用 `expirationDate` 会返回错误。系统没有 iOS 的剪贴板通知，设置任一回调会抛错，可用 `changeCount` 查询变更。向 `setItems` 写入编码后的 PNG 或 JPEG 时传对应的 `Data`，图像专用写入方法接收 `UIImage`。
+
+Mac 小组件脚本也可使用 `Pasteboard` 和旧版 `Clipboard` API。脚本需要申请剪贴板权限时，先在主 App 中授权。
+
 ---
 
 ## 命名空间：`Pasteboard`

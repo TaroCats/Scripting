@@ -2,6 +2,9 @@
 
 使用全局 `Metal` API 运行 Metal 着色语言（MSL）计算内核。通过 `Metal.Device.getDefault()` 获取默认设备，没有可用的 Metal 设备时返回 `null`。通过 `device.info` 查询设备限制和非均匀线程组支持。
 
+
+macOS 主 App 提供相同的缓冲区和纹理 API。macOS 14 使用原有的快速数学编译选项，macOS 15 及以上使用 Metal 的数学模式。
+
 ## 两个整数向量相加
 
 此示例编译一个内核，提交一个线程组，再从 GPU 私有缓冲区读回四个整数。

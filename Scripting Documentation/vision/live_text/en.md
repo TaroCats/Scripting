@@ -1,6 +1,6 @@
 # Live Text
 
-Use `LiveText.analyze()` to read all text in a still image. Use `LiveTextView` to let people select text directly in the image with the system Live Text controls. Both work in foreground Scripting app scripts (`index` and `home_screen`) on supported iPhone and iPad models with iOS or iPadOS 17 or later.
+Use `LiveText.analyze()` to read all text in a still image. Use `LiveTextView` to let people select text directly in the image with the system Live Text controls. Both work in foreground Scripting app scripts (`index` and `home_screen`) on compatible iPhone and iPad models running iOS or iPadOS 17 or later, and compatible Macs running macOS 14 or later.
 
 ## Read text from an image
 
@@ -34,4 +34,4 @@ import { LiveTextView } from 'scripting'
 
 The view centers the image and preserves its aspect ratio. It accepts common view modifiers and the same `locales` option. The default `interaction="textSelection"` enables the system text menu. Choose `interaction="textAndDataDetectors"` to also offer system actions for items such as links, phone numbers, and QR codes.
 
-`onSelectionChange` receives the current selected text. Clearing the selection on the same image sends `""`. Reset any selection stored in your script when you change the image. `onError` receives an error code and the image remains visible. When text is found, **View Recognized Text** provides a separate way to read or copy all recognized text.
+`onSelectionChange` receives the current selected text. Clearing the selection on the same image sends `""`. Reset any selection stored in your script when you change the image. `onError` receives an error code and the image remains visible. When text is found, **View Recognized Text** provides a separate way to read or copy all recognized text. On Mac, choosing **Copy All** copies the transcript and closes the sheet.

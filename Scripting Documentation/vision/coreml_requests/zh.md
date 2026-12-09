@@ -1,4 +1,4 @@
-使用 `Vision.Request.coreML(model, options?)` 将已加载的 [CoreML](scripting://doc?title=CoreML) 图像模型应用到 UIImage 或[实时相机帧](scripting://doc?title=Live%20Camera%20Frames)。将一个或多个请求传给 `Vision.perform`。同批可以执行模型、人脸、手部或人体姿态请求。支持 iOS 17 及以上。
+使用 `Vision.Request.coreML(model, options?)` 将已加载的 [CoreML](scripting://doc?title=CoreML) 图像模型应用到 UIImage 或[实时相机帧](scripting://doc?title=Live%20Camera%20Frames)。将一个或多个请求传给 `Vision.perform`。同批可以执行模型、人脸、手部或人体姿态请求。支持 iOS 17、macOS 14 及更新系统。
 
 ## 配置请求
 

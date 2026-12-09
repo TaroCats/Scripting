@@ -2,6 +2,9 @@ import { Button, List, Navigation, NavigationStack, Script, Section, Text } from
 
 // 准备一个示例文件,返回其绝对路径。
 async function makeSampleFile(): Promise<string> {
+  if (Device.isMac) {
+    return Script.directory + "/index.tsx"
+  }
   const path = FileManager.documentsDirectory + "/document-interaction-sample.txt"
   await FileManager.writeAsString(path, "Hello from Scripting!\nPick an app to open this file.")
   return path
@@ -14,7 +17,7 @@ function Example() {
       navigationBarTitleDisplayMode={"inline"}
     >
       <Section
-        footer={<Text>Presents the system "Open in…" menu so the user can pick an app to open the file with. iOS has no API to open a file directly in its default app.</Text>}
+        footer={<Text>Presents the system menu so the user can pick an app to open the file with.</Text>}
       >
         <Button
           title={"openInMenu"}

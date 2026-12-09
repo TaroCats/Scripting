@@ -20,7 +20,7 @@ function WebViewControllerExample() {
     if (await controller.loadURL("https://github.com")) {
       addLog("Website is loaded.")
       addLog("Calling controller.evaluateJavaScript...")
-      const title = await controller.evaluateJavaScript<string>("document.title")
+      const title = await controller.evaluateJavaScript<string>("return document.title")
 
       if (title != null) {
         addLog(`Title: ${title}`)
@@ -97,7 +97,7 @@ function PresentWebViewExample() {
     controller.loadURL("https://github.com")
 
     controller.present({
-      fullscreen: true,
+      fullscreen: !Device.isMac,
       navigationTitle: "Github"
     }).then(() => {
       console.log("WebView is dismissed")

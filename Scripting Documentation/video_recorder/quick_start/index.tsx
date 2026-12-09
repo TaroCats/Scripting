@@ -19,6 +19,7 @@ function View() {
   }
 
   useEffect(() => {
+    if (Device.isMac) return
 
     const listener = (value: number, old: number) => {
       console.log("old:", old, "new:", value)

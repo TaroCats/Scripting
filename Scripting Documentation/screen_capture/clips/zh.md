@@ -1,5 +1,7 @@
 # 屏幕采集：滚动片段
 
+原生 Mac 从 macOS 27 起支持同一滚动片段缓冲与导出 API。导出目标与录制一样，需要脚本文件权限及已有的文件访问授权。
+
 采集启动后调用 `addClipBufferingOutput()` 建立 Apple 原生滚动缓冲。同一时刻只允许一个，使用 `onStateChanged` 等待 `state === "buffering"`；`maximumDuration` 为 15 秒。
 
 `exportClip({filePath, duration, overwrite?})` 导出最近一段，要求 `0 < duration <= 15`。导出不会停止缓冲；结果返回实际文件时长和大小，历史不足时实际时长可不同于请求。使用获准访问的绝对路径，除非明确覆盖，否则采用独立文件名。

@@ -1,5 +1,7 @@
 Each `AVCaptureDevice` advertises an array of `AVCaptureDeviceFormat`s — one entry per capture mode the hardware supports (1080p30, 4K60, 720p binned, spatial video, etc.). Picking the right format is how you control resolution, frame rate, HDR, multi-cam compatibility, stabilization, and a handful of front-camera effects (Center Stage, Studio Light, Portrait).
 
+On macOS, check the selected device for available formats, frame rates, color spaces, and camera effects. Zoom and exposure-bias changes are unavailable. The corresponding getters return neutral values (1 for zoom and 0 for bias). Depth format lists are empty. Field of view returns 0, and iOS-specific binning, HDR, highest photo quality, multicamera and stabilization capability flags return `false`. HLG and Apple Log capture color spaces are iOS-only in this API.
+
 The session preset (`session.sessionPreset = "photo"`) is a coarse alias that asks the system to pick a reasonable format. Switching the active format yourself locks the device into exact dimensions and frame rates.
 
 ## The wrapper, briefly

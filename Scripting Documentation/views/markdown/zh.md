@@ -85,10 +85,22 @@ import { Markdown } from 'scripting'
 
 默认值：`true`
 
-控制 Markdown 视图是否可滚动。如果希望将其嵌入到其他可滚动容器中，可设置为 `false`。
+控制代码块是否横向滚动，不影响表格布局。表格请使用 `tableScrollable`。
 
 ```tsx
 <Markdown content="# 标题" scrollable={false} />
+```
+
+---
+
+### `tableScrollable?: boolean`
+
+默认值：`true`
+
+长单元格文字会在自适应宽度内换行；表格总宽度超出可用空间时，默认支持横向滚动。设为 `false` 后，所有列按可用宽度排布，不横向滚动。该属性与代码块的 `scrollable` 独立，不会在表格上方添加显示按钮。
+
+```tsx
+<Markdown content={report} tableScrollable={false} />
 ```
 
 ---

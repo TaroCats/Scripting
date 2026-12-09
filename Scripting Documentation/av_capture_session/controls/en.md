@@ -1,5 +1,7 @@
 iOS 18 introduced the **Camera Control** — the dedicated hardware button on iPhone 16 (and on-screen control surface on other devices) that lets people adjust capture settings without diving into your UI. AVFoundation models this as a list of `AVCaptureControl` instances attached to the running `AVCaptureSession`. Scripting bridges all of them.
 
+The slider, index picker, and system capture control types are available on macOS 15 or later. Use `session.supportsControls` and `canAddControl` to check the current setup. `AVCaptureEventInteraction` and the hardware Camera Control event path are iPhone-only.
+
 ## Detecting support
 
 The hardware Camera Control only ships on iPhone 16 and later. Always feature-detect:

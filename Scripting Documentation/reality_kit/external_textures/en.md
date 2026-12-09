@@ -1,6 +1,6 @@
 # External textures
 
-Use `RealityKit.ExternalTexture` to display a snapshot of a `PixelBuffer` or `AVCaptureVideoFrame` on a RealityKit material. This API is available on iOS 27 or later. Check `RealityKit.getCapabilities().externalTextures` before use.
+Use `RealityKit.ExternalTexture` to display a snapshot of a `PixelBuffer` or `AVCaptureVideoFrame` on a RealityKit material. This API is available on iOS 27 or macOS 27 or later. Check `RealityKit.getCapabilities().externalTextures` before use.
 
 ## Create and bind a snapshot
 

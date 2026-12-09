@@ -1,5 +1,7 @@
 Scripting 提供一套响应式状态系统，由 `Observable<T>` 与 `useObservable<T>` 组成，用于驱动组件渲染、与动画系统协同工作，并与 SwiftUI 的双向绑定能力保持一致（例如 `List(selection:)`、`NavigationStack(path:)` 等未来扩展接口）。
 
+Mac 小组件脚本可以在构建时间线条目时使用 `Observable` 和 `useObservable`。渲染后的更新仍遵循小组件时间线。
+
 ---
 
 ## 1. Observable\<T\>

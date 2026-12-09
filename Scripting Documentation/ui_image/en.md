@@ -2,6 +2,16 @@ The `UIImage` class represents an image object that can be loaded, encoded, conv
 It supports creating images from file paths, binary data, or Base64 strings and provides multiple format conversion methods (PNG/JPEG).
 `UIImage` can be displayed directly in an `Image` component or used with the `Data` class for storage, uploading, or encryption.
 
+Mac widget scripts can use `UIImage` to load, convert, and encode images.
+
+## Availability on macOS
+
+The native Mac app supports `fromPixels`, `fromRGBA`, `toPixels`, `getPixelData`, color sampling, image filters and transforms, thumbnails, cap insets, resizing modes, and `UIImageSymbolConfiguration`. The `variableValueMode` and `colorRenderingMode` configurations take effect on macOS 26 and later.
+
+The native Mac app also supports `renderingMode`, `withRenderingMode`, `withTintColor`, and `withBaselineOffset`. Tinting on Mac renders the image at its current pixel size. Use `"alwaysOriginal"` to preserve the tint in views, or `"alwaysTemplate"` to use the view’s foreground style. Use `firstTextBaseline` or `lastTextBaseline` in a stack to align an image to the baseline set by `withBaselineOffset`.
+
+`imageOrientation`, `isSymbolImage`, and `flipsForRightToLeftLayoutDirection` are currently iOS-only.
+
 ---
 
 ## Overview
@@ -161,7 +171,7 @@ Applies a tint color to the image using the specified rendering mode.
 * **Parameters:**
 
   * `color`: The tint color as a string, e.g. `"#ffcc00"` or `"rgb(255,128,0)"`
-  * `renderingMode`: The rendering mode to use. Defaults to `"automatic"`
+  * `renderingMode`: The rendering mode to use. When omitted, the image keeps its current mode.
 
 **Example:**
 
@@ -667,6 +677,16 @@ Returns a Gaussian-blurred copy. A larger `radius` produces a stronger blur.
 
 ```ts
 const soft = image?.blurred(8)
+```
+
+### blurredIn(rect, radius) / pixelated(rect, cellSize)
+
+Blur or pixelate a region while keeping the image’s dimensions and scale. Like `croppedTo`, the rectangle uses display points with a top-left origin and is clipped to the image. The blur radius and mosaic cell size use pixels. An invalid argument or a rectangle that does not overlap the image returns `null`.
+
+```ts
+const rect = { x: 20, y: 30, width: 90, height: 32 }
+const blurred = image?.blurredIn(rect, 12)
+const mosaic = image?.pixelated(rect, 16)
 ```
 
 ### grayscale()

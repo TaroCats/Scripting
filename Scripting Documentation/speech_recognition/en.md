@@ -1,5 +1,7 @@
 The `SpeechRecognition` interface provides a high-level API for performing speech recognition. It supports real-time speech recognition and recognition of audio files, offering flexibility in a variety of use cases.
 
+The native Mac app supports file recognition and live transcription. Grant Speech Recognition access in System Settings. Live transcription also requires microphone access. By default it follows the Mac’s system input. Set `preferredInput: "builtInMic"` to use the built-in microphone for this recognition session when one is available. The system input setting stays in effect for other apps.
+
 ---
 
 ## Features Overview

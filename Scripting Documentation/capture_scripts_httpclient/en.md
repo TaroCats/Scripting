@@ -21,7 +21,7 @@ type Options = string | {
   url: string
   headers?: Record<string, string>
   body?: string | object     // an object is JSON-encoded and Content-Type set to application/json
-  timeout?: number           // seconds; defaults to the rule's timeout
+  timeout?: number           // positive seconds; defaults to 5
 }
 ```
 
@@ -43,7 +43,9 @@ On success, `error` is `null` and `response`/`data` are provided. On failure (ne
 
 * The request is sent over the physical network interface, so it does not loop back through the capture tunnel.
 * `data` is returned as text. Binary responses are not decoded.
-* The effective timeout is capped by the rule's own timeout — a script cannot outlive its rule.
+* Each response body can be up to **2 MiB (2,097,152 bytes)** before decompression. Larger bodies call back with `error = "response too large"` and `null` for both `response` and `data`. A rule's `max-size` applies to the intercepted body and cannot raise the `$httpClient` limit.
+* If decompression produces an incomplete body, the callback reports `"incomplete compressed response"`.
+* The request timeout covers connection setup and reading the response body. Set `options.timeout` to change the 5-second default. The rule's `timeout` still limits how long the script can run.
 * Redirects and cookies are not followed automatically.
 
 ---

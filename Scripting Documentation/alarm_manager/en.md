@@ -1,5 +1,7 @@
 `AlarmManager` (iOS 26+) is a global API provided by Scripting for creating and managing AlarmKit-based alarms, timers, and countdown reminders. It does not need to be imported and can be used directly in scripts.
 
+The native Mac app does not provide `AlarmManager`. This API requires iOS AlarmKit.
+
 This API is suitable for scenarios such as:
 
 * Creating one-time alarms, such as “remind me tonight at 10:30 PM”

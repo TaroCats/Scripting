@@ -1,5 +1,7 @@
 `MediaPlayer` API 允许与 **Now Playing Center** 交互，管理 **Now Playing Info**，并响应远程控制事件。以下是使用指南、最佳实践及示例。
 
+macOS 主 App 和小组件脚本可使用系统「正在播放」API，设置 `UIImage` 封面，并接收系统提供给当前宿主的遥控命令。脚本结束时会释放 `commandHandler`。
+
 ---
 
 ## 入门指南

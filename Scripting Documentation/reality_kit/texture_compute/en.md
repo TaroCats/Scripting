@@ -1,6 +1,6 @@
 # Metal compute on RealityKit textures
 
-Use `LowLevelTexture.compute(pipeline, options)` to process low-level RealityKit textures on the GPU. The result is available through the same `texture` property used by materials. Use this API on iOS 18 or later, with a Metal device and low-level textures available in the foreground app.
+Use `LowLevelTexture.compute(pipeline, options)` to process low-level RealityKit textures on the GPU. The result is available through the same `texture` property used by materials. Use this API on iOS 18 or macOS 15 or later, with a Metal device and low-level textures available in the foreground app.
 
 ## Resize a texture
 

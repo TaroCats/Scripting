@@ -13,12 +13,12 @@ namespace VideoEditor
 
 ## Overview
 
-* Presents a full-screen trimming interface for a video file
+* Opens the system trimmer full-screen on iOS or in a sheet attached to the script window or the script library window that started the run on macOS
 * Users can scrub, set the in/out points, preview, then confirm or cancel
 * Resolves with the file path of the trimmed video, or `null` when the user cancels
 * The trimmed video is written to a **new file in the temporary directory** — copy or move it if you need to keep it
 * Only **one** editing interface can be presented at a time
-* Requires a visible script UI, so it is not usable from widgets or notification scripts
+* `present()` requires a visible script UI. Native Mac widgets, Share scripts, and notification content scripts can use `canEditVideo()` to check an accessible file.
 
 ---
 
@@ -48,6 +48,7 @@ Checks whether the video at the given path can be trimmed.
 
 * Resolves `true` when the video can be trimmed
 * Resolves `false` when the file does not exist or its format is not supported
+* On macOS, also resolves `false` if the script cannot access the file
 * Never throws
 
 ---
@@ -75,6 +76,8 @@ type VideoEditorQuality =
   | 'iFrame1280x720'
   | 'iFrame960x540'
 ```
+
+On macOS, choose `high`, `medium`, `low`, or `640x480`. Requesting either iFrame format rejects the promise. The Mac trimmer checks `maximumDuration` when the user confirms. If the selection is too long, the trimmer stays open so the user can choose a shorter clip.
 
 #### Return Value
 
@@ -195,5 +198,5 @@ function TrimButton({ filePath }: { filePath: string }) {
 
 * Only trimming is supported; the interface does not offer other editing operations
 * The result is always written to a new file — the source video is never modified
-* The interface needs a visible script UI, so it cannot be used in widgets or notification scripts
+* A foreground window is required to open the trimming interface.
 * `maximumDuration` limits the length of the trimmed result, not the length of the source video

@@ -1,5 +1,7 @@
 `BluetoothCentralManager` 提供了用于操作 BLE 中央设备的核心接口，包括扫描附近蓝牙设备、连接外设、获取已知设备、断开连接等能力。适用于实现如外设控制、数据采集、IoT通信等典型蓝牙场景。
 
+Mac 主 App、原生小组件和分享脚本均提供此 API。蓝牙操作需要系统授权，并在脚本宿主运行期间执行。
+
 ---
 
 ## 成员属性
@@ -186,6 +188,8 @@ console.log(`发现 ${connected.length} 个已连接电池服务设备`)
   * `notifyOnDisconnection?: boolean` - 是否通知app连接已断开
   * `notifyOnNotification?: boolean` - 是否通知app收到通知
 
+Mac 的前台 BLE 复用原中心设备管理器。启用 `enableTransportBridging` 或 `requiresANCS` 时，`connect` 和 `startSession` 返回 `BLUETOOTH_UNSUPPORTED_CONNECTION_OPTIONS`。
+
 #### 返回值
 
 * `Promise<void>`：连接成功 resolve，失败 reject
@@ -217,16 +221,35 @@ console.log("已连接到外设")
 #### 注意事项
 
 * 并不能保证物理连接立即断开（系统层面可能仍被其他 App 占用）
-* 但从 Scripting 角度来看，设备即视为断开，`onDisconnected` 回调将被调用
+* Promise 在 Scripting 提交取消请求后完成。`onDisconnected` 是独立事件，原回调和脚本上下文仍可运行时才能交付。
 
 #### 示例
 
 ```ts
 await BluetoothCentralManager.disconnect(peripheral)
-console.log("已断开连接")
+console.log("已请求取消连接")
 ```
 
 ---
+
+## 取消和查询受管会话
+
+如果后续动作需要取消连接，使用 `startSession(peripheral, options)`。连接就绪前即可取得 `token` 和该会话专用的 `peripheral`。使用外设之前可等待 `waitUntilConnected()`。取消后，该会话的外设引用不能继续提交操作。
+
+```ts
+const session = await BluetoothCentralManager.startSession(peripheral, {
+  enableAutoReconnect: false,
+})
+// 将 session.token 与当前业务请求关联。后续动作可以在连接中取消。
+const result = await BluetoothCentralManager.cancelSession(session.token, { timeoutMs: 1800 })
+if (result.status === "terminated" || result.status === "alreadyTerminated") {
+  console.log("本地终止已确认", result.sessionToken)
+}
+```
+
+`getSessionState(token)` 返回 `connecting`、`connected`、`disconnecting`、`terminated` 或 `unknown`。`cancelSession` 默认等待 1,800 毫秒。`timedOut` 表示等待结束，原生取消仍可能继续。`unknown` 表示当前进程没有可验证的结果。两者都无法确认可以释放对应保护记录。已经发送给外设的写入不能撤回。
+
+同一安装脚本的新上下文可在原生进程相同时使用 token。由 App 进程执行的小组件动作可以共享该进程；由 Widget Extension 执行的动作有独立会话，打开 App 无法直接接管。原进程退出后，token 无法恢复该会话。`BluetoothBackground` 只负责自己注册的任务。
 
 ## 注意事项
 

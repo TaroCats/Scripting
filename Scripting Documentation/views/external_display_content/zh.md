@@ -1,5 +1,7 @@
 # ExternalDisplayContent
 
+`ExternalDisplayContent` 支持 iPhone 和 iPad 上由系统管理的外接非交互 scene，原生 Mac 未注册此组件。Mac 可将受支持的 JSX 直接交给 `Navigation.present()`，显示在普通脚本窗口中，无需使用此外屏组件。
+
 主 App 组件，将一个 JSX 子树仅挂载到连接的外屏，在本机不占可见空间，也不会调用 `ExternalDisplay.createPresentation()`。子树共享当前脚本上下文和状态。请通过系统先连接屏幕镜像或实体显示器，参见 [外屏展示](../../external_display/zh.md)。
 
 ```tsx

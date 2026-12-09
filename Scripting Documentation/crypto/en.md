@@ -2,6 +2,8 @@
 
 The `Crypto` module provides a set of cryptographic utilities for hashing, HMAC authentication, symmetric key generation, and AES-GCM encryption/decryption. It is designed to securely process `Data` instances using industry-standard algorithms.
 
+The uppercase `Crypto` API is also available in Mac widget and Control Widget scripts.
+
 ---
 
 ## Overview

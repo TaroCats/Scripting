@@ -1,6 +1,6 @@
 # RealityKit 动画图
 
-动画图适用于 iOS 27 或更新版本的前台 App 脚本。使用前可检查 `RealityKit.getCapabilities().animationGraph`。多个角色可以共用一套动画图，各自保有输入参数和播放状态。
+动画图适用于 iOS 27 或 macOS 27 及以上版本的前台 App 脚本。使用前可检查 `RealityKit.getCapabilities().animationGraph`。多个角色可以共用一套动画图，各自保有输入参数和播放状态。
 
 ## 导入 Reality Composer Pro 场景
 

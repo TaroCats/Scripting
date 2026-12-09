@@ -1,5 +1,9 @@
 The global `Accelerate` API provides CPU vector operations, BLAS matrix operations, linear-system solving, least squares and Fourier transforms with float32 and float64 data. Use it without importing `scripting`.
 
+The Mac widget script runtime also provides `Accelerate`.
+
+Accelerate is available in the iPhone, iPad, and Mac apps.
+
 Numerical operations return Promises. Use TypedArrays for copied inputs or resident FloatBuffer/DoubleBuffer storage for data reused across calls. Check `Accelerate.getCapabilities()` for the available features and limits.
 
 ## Topics

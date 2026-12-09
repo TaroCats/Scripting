@@ -2,6 +2,9 @@
 
 The global `Metal` API runs Metal Shading Language (MSL) compute kernels. Get the default device with `Metal.Device.getDefault()`. It returns `null` when a Metal device is unavailable. Use `device.info` to inspect the device's limits and support for nonuniform threadgroups.
 
+
+The macOS main app exposes the same buffer and texture APIs. On macOS 14, compilation uses the original fast-math option. macOS 15 and later use Metal’s math mode.
+
 ## Add two integer vectors
 
 This example compiles a kernel, submits one threadgroup and reads four integers from a private GPU buffer.

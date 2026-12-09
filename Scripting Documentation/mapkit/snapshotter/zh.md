@@ -1,5 +1,7 @@
 `MapSnapshotter` 通过 MapKit 在后台离屏渲染一张静态地图图片。适合不能用 `<Map>`
-SwiftUI 视图的场景:widget 预览、分享缩略图、导出报告等。
+SwiftUI 视图的场景，例如小组件预览、分享缩略图和导出报告。适用于 iPhone、iPad 和 Mac。
+
+Mac 小组件的脚本运行时也提供 `MapSnapshotter`。
 
 ```tsx
 const snap = await MapSnapshotter.take({
@@ -25,7 +27,7 @@ return <Image image={snap.image} />
 | `region` | `MapRegion?` | 要捕获的区域。与 `camera` 互斥。 |
 | `camera` | `MapCamera?` | 眼位相机框定(`MapCamera.make(...)`)。同时传时 `camera` 胜出。 |
 | `size` | `{ width: number; height: number }` | 必填。输出尺寸(点),两个维度都 > 0。 |
-| `scale` | `number?` | 像素 scale 因子,默认为设备主屏 scale。 |
+| `scale` | `number?` | 像素缩放系数，默认为主显示器缩放系数。在 Mac 上，该选项决定输出图像的像素分辨率。 |
 | `mapStyle` | `MapStyleSpec?` | 与 `<Map mapStyle>` 完全同形,默认 `{ style: "standard" }`。 |
 | `appearance` | `"light" \| "dark"?` | 渲染色调。 |
 | `overlays` | `SnapshotOverlay[]?` | 画到图上的路线、区域、圆。见[叠加层与标注](#叠加层与标注)。 |
@@ -37,7 +39,7 @@ return <Image image={snap.image} />
 |---|---|---|
 | `size` | `{ width, height }` | 等于 `options.size`。 |
 | `image` | `UIImage` | 渲染好的地图。喂给 `<Image image={snap.image} />` 渲染,或者用任意 `UIImage` 方法 — `toPNGBase64String()` / `toPNGData()` / `preparingThumbnail(size)` / `withTintColor(...)` 等。 |
-| `point(coordinate)` | `{ x, y }` | 把地理坐标换算成快照内的点(单位为 points,与 `size` 一致)。坐标在画面外也会返回(可能为负或超出 `size`),需要 overlay 仅在画面内时自行 bounds 检查。 |
+| `point(coordinate)` | `{ x, y }` | 把地理坐标换算成从图像左上角起算的点坐标，单位与 `size` 一致。坐标在画面外也会返回(可能为负或超出 `size`),需要 overlay 仅在画面内时自行 bounds 检查。 |
 
 ### 叠加坐标
 

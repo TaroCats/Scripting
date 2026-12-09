@@ -1,4 +1,4 @@
-Use `Vision.Request.coreML(model, options?)` to apply a loaded [CoreML](scripting://doc?title=CoreML) image model to a UIImage or [live camera frame](scripting://doc?title=Live%20Camera%20Frames). Pass one or more requests to `Vision.perform`. You can mix model requests with face, hand, or body pose requests in the same batch. Supported on iOS 17 and later.
+Use `Vision.Request.coreML(model, options?)` to apply a loaded [CoreML](scripting://doc?title=CoreML) image model to a UIImage or [live camera frame](scripting://doc?title=Live%20Camera%20Frames). Pass one or more requests to `Vision.perform`. You can mix model requests with face, hand, or body pose requests in the same batch. Supported on iOS 17 and macOS 14 or later.
 
 ## Configure a request
 

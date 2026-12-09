@@ -1,5 +1,7 @@
 `Socket.IO` API 提供强大的工具，用于管理客户端与服务器之间的实时双向通信。它包括 `SocketManager`（用于管理多个命名空间）和 `SocketIOClient`（用于单个 socket 连接）。以下是该 API 的详细使用指南，包括设置、配置和常见用例。
 
+Mac 小组件脚本也可以创建 `SocketManager` 和 `SocketIOClient` 客户端。
+
 ---
 
 ## 入门

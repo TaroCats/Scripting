@@ -1,4 +1,6 @@
-iOS 18+ 的 `Tensor.fromTypedArray` / `fromData` 创建原生计算对象。Tensor 支持 float16/float32、bool 和有符号/无符号 8/16/32 位整数，与 MultiArray 的 dtype 集合不同。bool 输入使用值为 0 或 1 的 Uint8Array，float16 使用包含 half 原始位的 Uint16Array。操作要求 dtype 与形状兼容，并遵循具体原生算子的类型支持范围。矩阵乘法与 mean 需要 float16/float32；abs、sign、square 需要数值 dtype；bool 仍可使用 min、max、product。不同原生系统对 bool 求和的表示不一致，因此 sum/cumulativeSum 会拒绝；计数请先 cast 到 int32，逻辑或请使用 any。使用 `await tensor.copyToTypedArray()` 或 `copyToData()` 物化结果。
+iOS 18+ 或 macOS 15+ 的 `Tensor.fromTypedArray` / `fromData` 创建原生计算对象。Tensor 支持 float16/float32、bool 和有符号/无符号 8/16/32 位整数，与 MultiArray 的 dtype 集合不同。bool 输入使用值为 0 或 1 的 Uint8Array，float16 使用包含 half 原始位的 Uint16Array。操作要求 dtype 与形状兼容，并遵循具体原生算子的类型支持范围。矩阵乘法与 mean 需要 float16/float32；abs、sign、square 需要数值 dtype；bool 仍可使用 min、max、product。不同原生系统对 bool 求和的表示不一致，因此 sum/cumulativeSum 会拒绝；计数请先 cast 到 int32，逻辑或请使用 any。使用 `await tensor.copyToTypedArray()` 或 `copyToData()` 物化结果。
+
+Intel Mac 支持 float32、整型及布尔张量。浮点运算和张量模型输出请使用 float32。Mac 上的 float16 张量需要 Apple 芯片。
 
 ```ts
 async function main() {
@@ -35,7 +37,7 @@ main().catch(console.error)
 | `clamp`、`bandPart` | 数值上下界，或原生矩阵上下带宽。 |
 | `toMultiArray` | 异步物化原生数组，可选输出 dtype 与 signal。 |
 
-命名方法还包括算术与比较、矩阵乘法、浮点数学、bool 逻辑、reshape/transpose、归约、累积和/积及排序。`MultiArray.toTensor()` 从兼容数组创建原生张量。iOS 18+ 的 `model.predictTensors(inputs, { state?, signal? })` 接受并返回按名称组织的原生 Tensor 字典，不能代替 scalar、image、dictionary 或 sequence 特征转换。每个操作的 options 以最新 TypeScript 声明为准。Tensor 不提供 autograd、任意原生 shader 编译，也不保证所有算子都支持每种 dtype。
+命名方法还包括算术与比较、矩阵乘法、浮点数学、bool 逻辑、reshape/transpose、归约、累积和/积及排序。`MultiArray.toTensor()` 从兼容数组创建原生张量。iOS 18+ 或 macOS 15+ 的 `model.predictTensors(inputs, { state?, signal? })` 接受并返回按名称组织的原生 Tensor 字典，不能代替 scalar、image、dictionary 或 sequence 特征转换。每个操作的 options 以最新 TypeScript 声明为准。Tensor 不提供 autograd、任意原生 shader 编译，也不保证所有算子都支持每种 dtype。
 
 ## 相关文档
 

@@ -1,8 +1,10 @@
 # Default Scripts
 
-Open **More → Default Scripts** to choose both main-app script entries.
+On iPad and Mac, open **Tools → Script Integrations → Home Tab Scripts** to choose and enable up to five Home Screen scripts. Select a script in the sidebar to open its UI.
 
-- **Home Screen** selects a script containing `home_screen_default_ui.tsx`. That file default-exports a JSX component and runs with `Script.env === "home_screen"`. Turn on **Show Home Tab** in Settings. Long-pressing the Home tab still provides Choose Script, Reload and Clear Selection.
+On iPhone and iPad, open **More → Default Scripts** for these main-app entries:
+
+- **Home Screen** on iPhone selects a script containing `home_screen_default_ui.tsx`. That file default-exports a JSX component and runs with `Script.env === "home_screen"`. Turn on **Show Home Tab** in Settings. Long-press the Home tab to choose, reload or clear a script.
 - **Camera Control** selects a TypeScript script containing `index.tsx`. It runs in the main app with `Script.env === "camera_control"`, either to draw its own camera UI or process photos/videos from Scripting's native capture extension. **Open Camera Script** tests this without a hardware camera key.
 
 Selecting a script does not change the iPhone's system Camera Control assignment. Choose Scripting separately in system Camera settings. **Refresh Camera Setup** checks the current access state, updates the selected script for locked capture, and receives completed Lock Screen files. The button shows progress and a completion message; any errors appear separately. Use the latest example code to update an installed DEMO. After changing script storage or restoring a removed script, reselect it if shown as unavailable.

@@ -1,5 +1,7 @@
 # Screen Capture: Video, Audio and Timing
 
+Native Mac requires macOS 27 or later. Screen/system-audio samples, timing, copying and output disposal use the same API. A microphone output is accepted only when the native selection reports microphone capture enabled; Mac does not expose the iOS picker microphone-control option.
+
 Attach `addVideoOutput({maxFPS?, buffering?})` and `addAudioOutput({source, buffering?})` before start when initial samples matter. Audio `source` is `system` or `microphone`. System audio requires `configuration.capturesAudio`; microphone requires the user's picker selection. The actual microphone format is independent of configured system sample rate/channel count.
 
 Each output exposes `samples`, a single-consumer async iterable, `closed`, `getStatistics()`, `onError`, and `dispose()`. Breaking iteration detaches that output, without stopping the session or disposing a sample retained by the script. Always dispose each delivered sample in `finally`. Copy methods return independent `Data`; disposing the original does not invalidate those copies.

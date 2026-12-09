@@ -1,6 +1,8 @@
-Scripting can require **per-script permission** for sensitive device capabilities. When the user enables **Require Per-Script Permission** in Settings, each script must be individually granted access to capabilities such as Calendar, Reminders, Contacts, Location, Photos, HomeKit, Health, the clipboard, and the file system — even if the app itself already has the corresponding system permission.
+Scripting requires **per-script permission** by default. Turning off **Require Per-Script Permission** in Settings allows API calls with no saved decision. Saved Allow and Deny decisions still apply.
 
-By default a capability is requested the first time the script calls the matching API. `Script.requestAccess` lets a script request several capabilities up front, so the user grants them all at once instead of being prompted one by one.
+`Script.requestAccess` lets a script ask for access before it first calls an API. `pythonExecution` and `shellExecution` can be requested separately. `typeScriptExecution` is requested by Python’s `Script.runTS` or set in Settings → Script Permissions.
+
+`Script.run` and `ScriptSession.call` share the saved decision for each caller → target pair. Allowing a launch lets a JavaScript target use its existing API grants and request undecided permissions. An API you already denied remains denied.
 
 ---
 
@@ -20,7 +22,13 @@ type ScriptingApi =
   | "health"
   | "clipboard"
   | "fileSystem"
+  | "sqlite" // macOS
+  | "pythonExecution"
+  | "shellExecution"
+  | "typeScriptExecution"
 ```
+
+On macOS, `sqlite` records a separate decision for each script, even when the global per-script permission setting is off. You can revoke it in Script Permissions. The Files permission and the directories available to the script still determine which database files it can access.
 
 ---
 
@@ -32,7 +40,7 @@ Requests per-script access to one or more capabilities and resolves with the cap
 - Prompts for the requested capabilities that have not been decided yet for this script, remembers the choices, and enforces them when the corresponding API is later used.
 - Capabilities already allowed or denied are not asked again. If every requested capability is already decided, no prompt is shown.
 - In environments without a presenting UI (Widget, Keyboard, Notification, or Share extensions), no prompt is shown.
-- The prompt lets the user set each capability individually, or use **Allow All** / **Deny All**.
+- The permission sheet for device APIs lets the user set each capability individually or use **Allow All** / **Deny All**.
 - API-specific access requirements are checked when the corresponding API is called.
 
 ```ts
@@ -44,6 +52,10 @@ if (granted.includes("calendar")) {
 ```
 
 ---
+
+### macOS
+
+A script launched from the Mac app uses the same per-script permission workflow. The request accepts permissions supported on Mac, including Files and SQLite. Declare the required permissions in the script manifest or await `Script.requestAccess` before using a synchronous API. You can review decisions in Settings → Script Permissions. Personal data access still requires the relevant macOS permission.
 
 ## Declaring required permissions
 

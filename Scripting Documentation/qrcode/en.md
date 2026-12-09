@@ -1,5 +1,9 @@
 The `QRCode` module provides functionality for **parsing**, **generating**, and **scanning** QR codes. Scripts can use this module to decode QR codes from images, generate QR code images from text, or open the system scanning interface to scan a QR code.
 
+Mac widget scripts can generate and decode QR codes. Camera scanning requires a foreground script window.
+
+QR code generation is also available in the native Mac app. The generated image uses the same script image type and can be displayed with the shared JSX component.
+
 This module is suitable for the following scenarios:
 
 * Parsing QR code content from a local image file
@@ -91,7 +95,7 @@ Open the scanning interface and scan a QR code.
 function scan(): Promise<string | null>
 ```
 
-This method opens the QR code scanning interface and uses the device camera to scan a QR code.
+This method opens a scanner in the foreground app and uses the device camera to read a QR code. On Mac, call it from a visible script window or from the foreground script library. macOS may ask for camera access. An unavailable script window rejects the call.
 
 When the scan succeeds, the text content embedded in the QR code is returned.
 

@@ -1,5 +1,7 @@
 The three main things you need to worry about when using `AVCaptureSession` are:
 
+On macOS, use runtime-error callbacks and `isRunning` for session state. The SDK does not expose the iOS interruption state or reasons. Movie stabilization remains off, setting it returns `false`, and `availableVideoCodecTypes` is empty. Movie recording still uses the system codec and supports pause and resume.
+
 * tap-to-focus and tap-to-meter (focus / exposure point of interest on the device)
 * session interruption notifications (a phone call, another app grabbing the camera, system pressure)
 * video stabilization on the movie output

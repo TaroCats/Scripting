@@ -1,10 +1,14 @@
 `MapDirections` plans routes between two endpoints using MapKit. Two entry points:
 
+The Mac widget script runtime also provides `MapDirections`.
+
 - `MapDirections.calculate(options)` — full route(s) with turn-by-turn steps and
   a ready-to-render polyline.
 - `MapDirections.calculateETA(options)` — travel time / distance / arrival
   window only. Cheaper and faster than `calculate` when you don't need the
   geometry.
+
+The native Mac app uses the same MapKit requests.
 
 Both APIs are network-backed by Apple's directions servers and require **no
 iOS system permissions**. The result is plain data — no opaque handles to

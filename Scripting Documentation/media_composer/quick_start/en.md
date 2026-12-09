@@ -1,6 +1,11 @@
 `MediaComposer` is used in Scripting to **compose video, image, and audio timelines and export a final media file**.
 It provides a stable and precise timeline model that supports video clips, image clips, audio overlays, fades, audio ducking, and flexible export configuration.
 
+The Mac widget runtime also exports `MediaComposer` and `MediaTime`. Export uses the widget’s execution time and the script’s file access.
+
+
+The macOS main app uses the same timeline and export API. Source files and the destination require script file access. QuickTime audio (`.qta`) requires macOS 26 or later.
+
 This module is suitable for:
 
 * Mixing videos and images into a single output

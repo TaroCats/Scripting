@@ -1,5 +1,7 @@
 `JWT` 类提供同步 API，用于签发、验证和解码 JSON Web Token。
 
+Mac 小组件脚本也支持相同的 `JWT` API。
+
 ---
 
 ## 构造函数

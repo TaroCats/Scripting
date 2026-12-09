@@ -1,5 +1,7 @@
 每个 `AVCaptureDevice` 都会暴露一个 `AVCaptureDeviceFormat` 数组——硬件支持的每种采集模式都是一项 (1080p30 / 4K60 / 720p binned / spatial video 等)。挑对 format 就是在控制分辨率、帧率、HDR、multi-cam 兼容性、稳定化, 以及一小撮前置摄像头特效 (Center Stage / Studio Light / Portrait)。
 
+在 macOS 上，通过当前设备查询可用格式、帧率、色彩空间和相机效果。缩放和曝光补偿不可调，相应读取值为 1 倍和 0。深度格式列表为空。视场角返回 0，iOS 的像素合并、HDR、最高照片画质、多摄像头及防抖能力返回 `false`。此 API 的 HLG 和 Apple Log 采集色彩空间仅适用于 iOS。
+
 `session.sessionPreset = "photo"` 是粗粒度的别名 ("让系统帮我挑一个合适的"), 自己 `setActiveFormat` 才能锁死具体分辨率和帧率。
 
 ## 类型一览

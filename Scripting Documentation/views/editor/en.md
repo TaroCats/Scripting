@@ -6,6 +6,8 @@ A powerful code editor that can be controlled programmatically or embedded into 
 
 ### Overview
 
+The Mac app uses its built-in Monaco editor for both `Editor` and `EditorController.present()`. Editors start with the supplied text and stay in memory.
+
 `EditorController` is used to manage an instance of the editor. It allows you to configure the editor content, track changes, present the UI, and release resources.
 
 ### Constructor
@@ -32,7 +34,7 @@ A string representing the current content of the editor. You can assign a new va
 
 #### `onContentChanged`
 
-An optional callback function that will be triggered when the content is changed by the user. This callback is **not called immediately**, but approximately 100 milliseconds after editing occurs. This allows for debounced content tracking or autosave behavior.
+An optional callback for edits made in the editor. iPhone and iPad debounce the callback by about 100 milliseconds. Mac delivers the Monaco change event.
 
 It reports edits made **in the editor**. Content you write yourself — assigning `content` or calling `appendContent` — does not trigger it.
 
@@ -51,6 +53,8 @@ Displays the editor modally.
 * `fullscreen` (optional): A boolean value that determines whether the editor should be presented in fullscreen mode. Defaults to `false`.
 
 **Returns**: A Promise that resolves when the editor is dismissed.
+
+On Mac, the editor opens as a sheet in the visible script window or the script library window that started the run. `fullscreen` sizes the sheet to that window, and `scriptName` supplies the title when `navigationTitle` is omitted.
 
 #### `dismiss()`
 
@@ -105,6 +109,8 @@ The `Editor` component is a React-style view that renders the editor inline with
 * `controller`: An `EditorController` instance that manages the editor's content and behavior.
 * `scriptName` (optional): Overrides the default script name for the embedded editor session.
 * `showAccessoryView` (optional): Whether to show the accessory view when the keyboard is visible. This is useful for showing buttons like "Move Left", "Move Right", "Delete", "Dissmiss Keyboard", etc. Defaults to `false`. It is recommended to set this to `true` when the editor is fully visible on the screen, such as when the editor is the only view in the screen.
+
+Mac uses Monaco's keyboard shortcuts and menus for editing and search. The mobile editor's accessory, search button, and export options apply on iPhone and iPad.
 
 ---
 

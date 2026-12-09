@@ -9,6 +9,13 @@ Compared to the deprecated `Clipboard` API, `Pasteboard` offers more robust feat
 > To allow pasting from other apps, go to:
 > **Settings > Scripting > Paste from Other Apps > Allow**
 
+
+## macOS
+
+On macOS, the same API reads and writes text, images, URLs and binary item data through the system pasteboard. The script needs Clipboard permission. `localOnly` keeps the data on the current Mac. `expirationDate` rejects on macOS. The system does not expose the iOS pasteboard notifications, so assigning either callback throws; `changeCount` is available for scripts that need to check for changes. For an encoded PNG or JPEG in `setItems`, pass the corresponding `Data`; the image-specific setters accept `UIImage`.
+
+Mac widget scripts can also use `Pasteboard` and the legacy `Clipboard` API. If the script needs to request Clipboard permission, grant it from the main app first.
+
 ---
 
 ## Namespace: `Pasteboard`

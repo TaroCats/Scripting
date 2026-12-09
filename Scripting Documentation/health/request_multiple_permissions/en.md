@@ -52,5 +52,5 @@ Prefer starting requests together when you know up front which data types your s
 
 ## Notes
 
-* Check `Health.isHealthDataAvailable` before querying; it is `false` on devices without HealthKit.
+* In cross-platform scripts, check `typeof Health !== "undefined" && Health.isHealthDataAvailable` before querying. Scripting for Mac does not expose `Health`.
 * The authorization sheet only lists data types that are not yet determined. If everything is already authorized, no sheet appears and the queries run immediately.

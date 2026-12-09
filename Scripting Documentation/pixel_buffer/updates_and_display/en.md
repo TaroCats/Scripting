@@ -1,4 +1,4 @@
-`PixelBuffer.writePlanes()` updates native pixel storage in place. You can write the entire buffer, a rectangle or multiple planes in one call. `AVSampleBufferDisplayLayer.enqueuePixelBuffer()` displays a snapshot of BGRA8 or 8-bit NV12 through `SampleBufferView`.
+`PixelBuffer.writePlanes()` updates native pixel storage in place. You can write the entire buffer, a rectangle or multiple planes in one call. On iOS, `AVSampleBufferDisplayLayer.enqueuePixelBuffer()` displays a snapshot of BGRA8 or 8-bit NV12 through `SampleBufferView`.
 
 ## Plane layout
 

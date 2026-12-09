@@ -1,6 +1,6 @@
 `BackgroundURLSession` 提供在 **Scripting app** 中发起、恢复与查询「后台可持续」的下载与上传任务的能力。
 
-> **可用性：** 仅当脚本运行在主应用（`Script.env === "index"`、`"home_screen"` 或 `"camera_control"`）时可用。
+> **可用性：** Mac 和 iOS 主 App 的普通脚本可用。iOS 还支持 `"home_screen"` 和 `"camera_control"`。Mac 后台任务使用本机 App 的会话，上传和下载路径须在脚本有权访问的范围内。
 
 ---
 

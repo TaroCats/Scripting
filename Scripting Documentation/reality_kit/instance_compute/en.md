@@ -1,6 +1,6 @@
 # Metal compute on RealityKit instances
 
-Use `instances.compute(options)` to update the transforms in a `RealityKit.InstanceData` with a Metal compute kernel. All model parts and entities bound to that instance data use the published result. Check `RealityKit.getCapabilities().instanceCompute` in a supported foreground App script on iOS 26 or later with a Metal device.
+Use `instances.compute(options)` to update the transforms in a `RealityKit.InstanceData` with a Metal compute kernel. All model parts and entities bound to that instance data use the published result. Check `RealityKit.getCapabilities().instanceCompute` in a supported foreground App script on iOS 26 or macOS 26 or later with a Metal device.
 
 ## Move one instance
 

@@ -1,4 +1,4 @@
-On iOS 18 or later, call `RealityKit.OffscreenRenderer.setPostProcess(options)` to run a Metal compute kernel on each rendered image. Pass `null` to clear the effect. Use a pipeline created with [Metal](scripting://doc?title=Metal%20Compute).
+On iOS 18 or macOS 15 or later, call `RealityKit.OffscreenRenderer.setPostProcess(options)` to run a Metal compute kernel on each rendered image. Pass `null` to clear the effect. Use a pipeline created with [Metal](scripting://doc?title=Metal%20Compute).
 
 - The kernel reads the rendered color in a `texture2d<float, access::read>` or `texture2d<half, access::read>` at `sourceColorIndex` (default 0).
 - It writes to a separate `texture2d<float, access::write>` or `texture2d<half, access::write>` at `targetColorIndex` (default 1). Pixels that the kernel leaves alone keep the original color.

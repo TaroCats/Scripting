@@ -2,6 +2,12 @@ FileManager 模块提供对文件系统的统一访问接口，是脚本与本�
 
 ---
 
+## macOS
+
+在 Mac 主 App 中，`scriptsDirectory` 使用用户选择的本机、iCloud 或 WebDAV 脚本库。文件操作同时受脚本文件权限和 macOS App 沙盒约束。访问沙盒外的文件时请使用 `DocumentPicker` 授权，需要再次使用时可保存命名书签。四个 `safariBrowser…Directory` 属性跟随 Safari 扩展的数据存储设置。所选存储不可用时返回本机 App Group 中的目录。使用 `webDAVDocumentsDirectory` 前请先检查 `isWebDAVAvailable`。
+
+Mac 小组件和控制中心小组件使用与主 App 相同的文件 API 和已保存的脚本权限。与主 App 共享文件时使用 `appGroupDocumentsDirectory`。扩展在渲染或执行操作时无法弹出授权，请先在 Mac 主 App 里授予所需的文件权限。
+
 ## 基本属性
 
 ### `FileManager.scriptsDirectory: string`

@@ -1,6 +1,8 @@
-在 Scripting 应用中，**QuickLook API** 提供了一种简单的方法，用于在脚本中预览文本、图片或文件。这是对 iOS QuickLook 功能的封装，允许您快速显示多种内容类型的预览。
+**QuickLook API** 使用 iOS 和 macOS 的系统预览，在脚本中展示文本、图片或文件。
 
 每个方法都会返回一个 Promise，该 Promise 会在 QuickLook 视图被关闭时解析，从而使您可以轻松地链式调用操作或处理预览后的逻辑。
+
+在 Mac 上，Quick Look 从可见的脚本窗口或启动脚本的脚本库窗口打开。每个脚本一次可打开一个预览。`previewURLs` 需要传入可读取的本地文件路径。无法打开预览时，Promise 会拒绝。`fullscreen` 参数控制 iOS 上的展示模式，Mac 上由系统 Quick Look 控制。
 
 ---
 

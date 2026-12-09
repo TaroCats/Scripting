@@ -1,5 +1,7 @@
 # ExternalDisplayContent
 
+`ExternalDisplayContent` supports iPhone and iPad's system-managed, noninteractive external-display scenes. It is not registered in the native Mac app. On Mac, place supported JSX directly in `Navigation.present()` to display it in the ordinary script window; the external-display component is unnecessary for that window.
+
 A main App component that mounts one JSX subtree exclusively on a connected external display. It occupies no visible space on the device and does not invoke `ExternalDisplay.createPresentation()`. Children share the existing script context and state. Connect Screen Mirroring or a physical display through the system first; see [External Display](../../external_display/en.md).
 
 ```tsx

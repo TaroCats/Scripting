@@ -1,7 +1,9 @@
 `MapSnapshotter` renders a static map image offscreen via MapKit. Useful when
 you need a map picture without a live `<Map>` view — widget previews,
 share-sheet thumbnails, exported reports, or any place SwiftUI's `Map` isn't
-available.
+available. The API is available in the iPhone, iPad, and Mac apps.
+
+The Mac widget script runtime also provides `MapSnapshotter`.
 
 ```tsx
 const snap = await MapSnapshotter.take({
@@ -27,7 +29,7 @@ return <Image image={snap.image} />
 | `region` | `MapRegion?` | Region to capture. Mutually exclusive with `camera`. |
 | `camera` | `MapCamera?` | Eye-style framing (`MapCamera.make(...)`). Wins over `region` if both are supplied. |
 | `size` | `{ width: number; height: number }` | Required. Output dimensions in points; both > 0. |
-| `scale` | `number?` | Pixel scale factor. Default = device main screen scale. |
+| `scale` | `number?` | Pixel scale factor. Defaults to the main display scale. On Mac, this sets the raster output resolution. |
 | `mapStyle` | `MapStyleSpec?` | Same shape as `<Map mapStyle>`. Default `{ style: "standard" }`. |
 | `appearance` | `"light" \| "dark"?` | Color tint of the rendered map. |
 | `overlays` | `SnapshotOverlay[]?` | Routes, areas, and circles drawn onto the image. See [Overlays & annotations](#overlays--annotations). |
@@ -39,7 +41,7 @@ return <Image image={snap.image} />
 |---|---|---|
 | `size` | `{ width, height }` | Matches `options.size`. |
 | `image` | `UIImage` | Rendered map. Plug into `<Image image={snap.image} />` or use any of the `UIImage` instance methods — `toPNGBase64String()`, `toPNGData()`, `preparingThumbnail(size)`, `withTintColor(...)`, etc. |
-| `point(coordinate)` | `{ x, y }` | Convert a geographic coordinate into snapshot-space points (matches `size`). Coordinates outside the visible region still return a point — values may be negative or exceed `size`, so bounds-check if you only want to draw overlays inside the frame. |
+| `point(coordinate)` | `{ x, y }` | Convert a geographic coordinate into points measured from the image’s top-left corner (matches `size`). Coordinates outside the visible region still return a point — values may be negative or exceed `size`, so bounds-check if you only want to draw overlays inside the frame. |
 
 ### Overlay coordinates
 

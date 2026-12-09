@@ -85,7 +85,7 @@
 #### 界面呈现
 
 - **`present(options?: { fullscreen?: boolean, navigationTitle?: string }): Promise<void>`**
-  - 以模态形式呈现 WebView。
+  - 以模态形式呈现 WebView。Mac 上需要先打开脚本窗口，WebView 会以弹层呈现。设置 `fullscreen: true` 会使 Promise 被拒绝。
 
 - **`dismiss(): void`**
   - 如果 WebView 当前正在显示，关闭它。
@@ -126,7 +126,7 @@ await controller.waitForLoad()
 ```typescript
 const controller = new WebViewController()
 controller.loadURL("https://example.com")
-controller.present({ fullscreen: true, navigationTitle: "Example" }).then(() => {
+controller.present({ navigationTitle: "Example" }).then(() => {
   console.log("dismissed")
 })
 await controller.waitForLoad()
@@ -186,7 +186,7 @@ controller.addScriptMessageHandler("sayHi", (message: string) => {
 await controller.loadURL("https://example.com")
 
 // 显示 WebView
-controller.present({ fullscreen: true, navigationTitle: "示例网站" }).then(() => {
+controller.present({ navigationTitle: "示例网站" }).then(() => {
     console.log("WebView 已关闭")
 })
 

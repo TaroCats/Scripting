@@ -1,3 +1,5 @@
+原生 Mac 主 App 脚本支持结构化请求、流式请求及 `getProviders()`。在可见的脚本窗口中，可用 `presentModelPicker()` 为本次请求选择模型。详见[方法支持表](../zh.md)。
+
 Scripting 的 Assistant API 提供了三类能力，分别面向 **数据处理**、**流式输出** 和 **交互式聊天** 三种不同使用场景。
 在使用之前，建议先明确你的需求属于哪一类。
 
@@ -9,7 +11,7 @@ Scripting 的 Assistant API 提供了三类能力，分别面向 **数据处理*
 | ------ | ---------------------------------------------------------------- | ---------------------- |
 | 结构化数据  | `requestStructuredData`                                          | 从文本 / 图片中提取结构化 JSON 数据 |
 | 流式生成   | `requestStreaming`                                               | 实时展示 AI 输出内容           |
-| 会话聊天   | `startConversation` / `present` / `dismiss` / `stopConversation` | 托管式聊天体验                |
+| 会话聊天（仅 iPhone/iPad） | `startConversation` / `present` / `dismiss` / `stopConversation` | 托管式聊天体验                |
 
 ---
 
@@ -123,7 +125,9 @@ for await (const chunk of stream) {
 
 ---
 
-### 聊天会话
+### 聊天会话（仅 iPhone/iPad）
+
+原生 Mac 的 Agent 聊天请使用 [ScriptingAgent.openNewChat](../../scripting_agent/zh.md)。它有独立的会话生命周期，Assistant 的会话控制方法不会操作 Agent 聊天。
 
 ```ts
 await Assistant.startConversation({ message: "你好", autoStart: true })

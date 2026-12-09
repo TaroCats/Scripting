@@ -1,8 +1,8 @@
-在使用 Scripting 提供的 Health 模块访问 iOS 健康数据时，开发者需要了解 iOS HealthKit 特有的授权机制，以及 Scripting API 的行为设计。本说明文档将帮助你正确处理无权限时的情况，并提供开发建议。
+Scripting 的 `Health` 模块可在 iPhone 和运行 iPadOS 17 或更高版本的 iPad 上读写 HealthKit 数据。macOS 没有 HealthKit 健康数据库，因此 Mac 版 Scripting 及其原生桌面小组件均无法使用 `Health`。跨平台脚本访问健康数据前，请先检查 `typeof Health !== "undefined" && Health.isHealthDataAvailable`。[Apple 的 HealthKit 可用性说明](https://developer.apple.com/documentation/healthkit/hkhealthstore/ishealthdataavailable%28%29)
 
 ---
 
-## iOS HealthKit 授权机制特性
+## iPhone 和 iPad 上的 HealthKit 授权
 
 1. **无法主动查询授权状态**
    iOS 不提供 API 用于判断某个健康数据类型是否已授权或被拒绝。授权状态不可直接获知。

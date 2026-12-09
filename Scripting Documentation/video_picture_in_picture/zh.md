@@ -2,6 +2,8 @@
 
 Scripting 3.2.2 新增。通过此全局类，JavaScript 可以从 Layer 模式的 `AVPlayerView` 主动请求系统视频画中画（PiP）。直接使用，无需从 `"scripting"` 导入。它与自定义 UI 的 PiP 视图修饰符是独立的功能。
 
+macOS 主 App 支持此控制器。普通播放器可通过系统控件开启画中画。脚本主动开启时，使用显式的 Layer 模式并传入控制器。从内联播放自动进入画中画是 iOS 和 iPadOS 选项。
+
 ## API
 
 ```ts
@@ -37,7 +39,7 @@ class VideoPictureInPictureController {
 
 通过 `pictureInPictureController` 传入句柄，并且必须**显式**指定 `renderingMode="layer"`。省略模式或传入 `"controller"` 会抛出错误，即使所在长按菜单预览默认采用 Layer 也不例外。一个句柄同一时间只能绑定一个源视图。
 
-在组件重渲染之间保持句柄稳定，PiP 期间保持源视图挂载及 AVPlayer 存活。源视图移除后会停止并解绑 PiP；此 API 不支持关闭页面或退出脚本后继续浮窗。显式配置 `SharedAudioSession` 的 playback 音频会话，SDK 不会自动修改全局音频设置。Layer 模式没有原生播放控件、自动 PiP、全屏切换或 Now Playing 管理。`pipStatus` 仍为必传属性，绑定句柄时接收生命周期更新；启动失败通过 `onStateChanged` 通知。
+在组件重渲染之间保持句柄稳定，PiP 期间保持源视图挂载及 AVPlayer 存活。源视图移除后会停止并解绑 PiP；此 API 不支持关闭页面或退出脚本后继续浮窗。iOS 和 iPadOS 需要显式配置 `SharedAudioSession` 为播放模式，SDK 不会自动修改全局音频会话。Layer 模式没有原生播放控件、自动 PiP、全屏切换或 Now Playing 管理。`pipStatus` 仍为必传属性，绑定句柄时接收生命周期更新；启动失败通过 `onStateChanged` 通知。
 
 离开页面时先释放 PiP 句柄，再停止并释放播放器。临时视频文件应保留到播放器释放后；不要删除用户选择的源文件。
 
@@ -81,8 +83,10 @@ function Demo() {
     try {
       const paths = await DocumentPicker.pickFiles({ types: ["public.movie"], allowsMultipleSelection: false });
       if (!alive.current || hasSource.current || !paths[0]) return;
-      await SharedAudioSession.setCategory("playback", []);
-      await SharedAudioSession.setActive(true);
+      if (!Device.isMac) {
+        await SharedAudioSession.setCategory("playback", []);
+        await SharedAudioSession.setActive(true);
+      }
       if (!alive.current || hasSource.current) return;
       if (!player.setSource(paths[0])) { setMessage("Unable to load video"); return; }
       hasSource.current = true;

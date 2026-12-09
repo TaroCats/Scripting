@@ -1,6 +1,16 @@
 `UIImage` 类表示一个图像对象，可用于加载、编码、转换与显示。它支持从文件路径、二进制数据或 Base64 字符串中创建图像，并提供多种格式转换方法（PNG/JPEG）。
 `UIImage` 可直接用于 `Image` 组件显示，也可与 `Data` 类配合用于图像存储、上传、加密等操作。
 
+Mac 小组件脚本可以使用 `UIImage` 加载、转换和编码图片。
+
+## macOS 可用性
+
+原生 Mac App 支持 `fromPixels`、`fromRGBA`、`toPixels`、`getPixelData`、取色、滤镜和图像变换、缩略图、九宫格边距、缩放模式以及 `UIImageSymbolConfiguration`。`variableValueMode` 和 `colorRenderingMode` 配置在 macOS 26 及以上生效。
+
+原生 Mac App 也支持 `renderingMode`、`withRenderingMode`、`withTintColor` 和 `withBaselineOffset`。Mac 着色使用图像当前的像素尺寸。使用 `"alwaysOriginal"` 可在视图中保留着色，使用 `"alwaysTemplate"` 则由视图的前景样式着色。在布局容器中选择 `firstTextBaseline` 或 `lastTextBaseline`，即可按 `withBaselineOffset` 设置的图像基线对齐。
+
+`imageOrientation`、`isSymbolImage` 和 `flipsForRightToLeftLayoutDirection` 目前仅在 iOS 可用。
+
 ---
 
 ## 概述
@@ -166,7 +176,7 @@ const flipped = image?.withHorizontallyFlippedOrientation()
 * **参数：**
 
   * `color`: 要应用的颜色字符串，例如 `"#ffcc00"` 或 `"rgb(255,128,0)"`
-  * `renderingMode`: 渲染模式，默认为 `"automatic"`
+  * `renderingMode`: 要使用的渲染模式。省略时沿用当前模式。
 
 **示例：**
 
@@ -673,6 +683,16 @@ const turned = image?.rotated(90)
 
 ```ts
 const soft = image?.blurred(8)
+```
+
+### blurredIn(rect, radius) / pixelated(rect, cellSize)
+
+对原图的指定区域应用模糊或马赛克，返回原尺寸和缩放比例的图片。矩形和 `croppedTo` 一样使用左上原点的显示点坐标，超出图像的部分会裁掉。模糊半径和马赛克格宽使用像素。矩形没有有效交集或参数无效时返回 `null`。
+
+```ts
+const rect = { x: 20, y: 30, width: 90, height: 32 }
+const blurred = image?.blurredIn(rect, 12)
+const mosaic = image?.pixelated(rect, 16)
 ```
 
 ### grayscale()

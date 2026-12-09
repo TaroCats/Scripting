@@ -40,6 +40,8 @@ The `onReadyToSendWriteWithoutResponse` callback is triggered when this changes 
 
 Indicates whether the peripheral is authorized to use Apple Notification Center Service (ANCS). Relevant only for peripherals that support ANCS.
 
+On Mac this property returns `false` because macOS does not expose ANCS authorization.
+
 ---
 
 ### `services: BluetoothService[] | null`

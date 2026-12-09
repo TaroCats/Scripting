@@ -158,7 +158,7 @@ repeatForever(autoreverses?: boolean): Animation
 
 ##  Transition Class
 
-`Transition` describes how a view enters or leaves the hierarchy.
+`Transition` describes how a view enters or leaves the hierarchy. The Mac app uses the same transition builders for script windows.
 
 ##  Instance Methods
 

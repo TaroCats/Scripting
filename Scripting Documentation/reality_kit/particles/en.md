@@ -1,4 +1,4 @@
-Add native particles to an entity in a RealityKit scene on iOS 18 or later. Check `RealityKit.getCapabilities().particles` before using these APIs. Mount the scene with `RealityView`. [RealityKit Rendering and Interaction](scripting://doc?title=RealityKit%20Rendering%20and%20Interaction)
+Add native particles to an entity in a RealityKit scene on iOS 18 or macOS 15 or later. Check `RealityKit.getCapabilities().particles` before using these APIs. Mount the scene with `RealityView`. [RealityKit Rendering and Interaction](scripting://doc?title=RealityKit%20Rendering%20and%20Interaction)
 
 ## Create or update an emitter
 

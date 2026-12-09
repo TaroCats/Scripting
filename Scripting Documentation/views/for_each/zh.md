@@ -163,7 +163,7 @@ toolbar={{
 
 ---
 
-## 原生拖拽重排（iOS 27.0+）
+## 原生拖拽重排（iOS 27.0+ 和 macOS 27.0+）
 
 使用 data 的 ForEach 支持 `reorderable?: boolean | { collectionID: string }`，需放在设置 `reorderContainer` 的父容器中。默认关闭；旧系统忽略原生重排。现有 ReorderableForEach 组件保留原有行为。
 

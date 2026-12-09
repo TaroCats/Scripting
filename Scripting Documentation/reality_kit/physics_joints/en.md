@@ -1,4 +1,4 @@
-Connect rigid bodies with native joints and query colliders in a mounted RealityKit scene. Joints require iOS 18 or later.
+Connect rigid bodies with native joints and query colliders in a mounted RealityKit scene. Joints require iOS 18 or macOS 15 or later.
 
 ## Connect two bodies
 
@@ -57,6 +57,6 @@ function inspectMountedScene() {
 
 Use `query: "all"` for all results, `"nearest"` for the closest, or `"any"` for a single native match. Use a 32-bit unsigned `mask` to select collision groups. The optional `relativeTo` entity defines the coordinates of the inputs, output positions and output normals. Without it, the cast uses scene coordinates.
 
-Every hit includes an entity, position, normal and native distance. On iOS 18 or later, results also include a shape index and any triangle face index and UV supplied by RealityKit. Convex casts require nonzero translation. A shape that starts intersecting a collider can return a special native position and distance, so keep initial-overlap handling separate from normal travel-distance measurements.
+Every hit includes an entity, position, normal and native distance. On iOS 18 or macOS 15 or later, results also include a shape index and any triangle face index and UV supplied by RealityKit. Convex casts require nonzero translation. A shape that starts intersecting a collider can return a special native position and distance, so keep initial-overlap handling separate from normal travel-distance measurements.
 
 Run the example to slide a carriage along a rail and sweep the scene for its collision shape.

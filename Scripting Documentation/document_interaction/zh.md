@@ -21,6 +21,8 @@ namespace DocumentInteraction {
 
 在 iPad 上,菜单以 popover 形式从当前页面中心弹出。
 
+Mac 在脚本窗口或启动脚本的脚本库窗口显示能打开文件的应用。完整菜单也提供快速查看、在访达中显示和分享。用应用打开时返回它的 Bundle ID，取消或选择其他操作时返回 `null`。脚本需已持有文件访问权限。
+
 ## 示例
 
 ```tsx

@@ -1,4 +1,4 @@
-Model structure and compute-plan inspection require iOS 17.4 or later. They query local model information and do not run a benchmark.
+Model structure and compute-plan inspection require iOS 17.4 or macOS 14.4 and later. They query local model information and do not run a benchmark.
 
 `getModelStructure(source)` returns supported Program functions/blocks/operations, neural-network layers or pipeline submodels. `getComputePlan(source, configuration?)` adds native device usage and optional estimated cost. Uninspectable values and types are explicitly `opaque`; unsupported structure remains unsupported. Cost weights are estimates, not latency measurements or proof of actual GPU/ANE use. This API does not edit model graphs or assign devices to individual operations.
 

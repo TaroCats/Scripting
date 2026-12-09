@@ -1,6 +1,8 @@
-The `scripting` Python package provides a `Script` namespace that mirrors the JS-side `Script` global, so a Python `index.py` can read its runtime context and hand a result back to the JS caller of `await Script.run({name})`.
+The `Script` namespace lets a Python `index.py` read its runtime context, call other scripts, and return a result to its JavaScript or Python caller.
 
 The package is bundled with the runtime — `from scripting import Script` works out of the box in any Python index script.
+
+`Script.run()` starts a script and waits for its exit value. For repeated requests, use `ScriptSession.call`. Services can be written in JavaScript, TypeScript or Python. See [ScriptSession (Python)](scripting://doc?title=ScriptSession%20%28Python%29).
 
 ---
 
@@ -61,7 +63,9 @@ asset = os.path.join(Script.directory, "assets", "icon.png")
 
 ### `Script.run(name, queryParameters=None, singleMode=False)`
 
-Run another script and synchronously wait for it to exit. Call `Script.run()` and `Script.runTS()` on the original Python execution thread. JavaScript targets run without inherited script permissions. A Python script started from JavaScript `Script.run()` can return a result with `Script.exit()`; it cannot use these two methods to start another script.
+Run a JavaScript/TypeScript or Python script and synchronously wait for it to exit. Call `Script.run()` and `Script.runTS()` on the original Python execution thread. Each script-to-script call uses the same caller → target decision as JavaScript `Script.run()`. In A → B → C, B is the caller of C. JavaScript targets use their own script API permissions; Python targets retain their Python runtime capabilities.
+
+On Mac, the target must be an installed JavaScript, TypeScript or Python script, and the calling script’s window must be visible.
 
 ```python
 def run(name: str, queryParameters: dict | None = None, singleMode: bool = False) -> Any | None
@@ -75,7 +79,9 @@ def run(name: str, queryParameters: dict | None = None, singleMode: bool = False
 
 Returns whatever the called script delivered through `Script.exit(value)`, or `None` if the script didn't call `Script.exit` with a value.
 
-Raises `RuntimeError` if the host fails to launch the script (script not found, runtime not available, etc.) or if the RPC bridge is missing. Raises `ValueError` for an empty `name`.
+Raises `RuntimeError` if the call is blocked, the target Python script fails or is cancelled, the host cannot launch the target, or the RPC bridge is unavailable. When supplied by the host, `error.code` identifies `SCRIPT_INVOCATION_BLOCKED`, `SCRIPT_INVOCATION_CANCELLED`, or `SCRIPT_EXECUTION_FAILED`. Raises `ValueError` for an empty `name`.
+
+`singleMode=True` checks authorization before stopping an existing target, then waits for a Python target to exit before restarting it. Restarting a Python script that is waiting for the current call raises an error.
 
 ```python
 import scripting; Script = scripting.Script
@@ -88,6 +94,10 @@ print("got:", result)
 
 Run a `.ts` / `.tsx` file by absolute filesystem path and synchronously wait for it to exit. Useful when you have a TypeScript helper sitting next to your Python `index.py` (or anywhere on disk) and want to call it directly without registering it as a separate index script.
 
+This call checks the actual Python caller’s `typeScriptExecution` permission, including when the file is beside `index.py`. If denied, it raises `RuntimeError` with `error.code == "SCRIPT_API_ACCESS_DENIED"` before the helper runs.
+
+On Mac, supply an absolute path inside the Python project. The host checks the resolved file path and the caller’s TypeScript execution permission.
+
 ```python
 def runTS(path: str, queryParameters: dict | None = None, scriptName: str | None = None) -> Any | None
 ```
@@ -96,7 +106,7 @@ The host transpiles the source on the fly and runs it as an entry-style JS scrip
 
 `scriptName` controls the script-namespace the called file runs under — that is the key under which Storage / Keychain etc. are isolated. By default it falls back to the current Python script's `Script.name`, so a Python `index.py` and the `.tsx` helpers it invokes **share the same Storage / Keychain scope**. Pass an explicit string to override; pass an empty string to fall back to the file's basename (independent scope).
 
-`Script.directory` inside the called file is the parent directory of `path`.
+`Script.directory` inside the called file is the parent directory of `path`. Calls made by the helper retain the Python caller’s script identity; `scriptName` changes the data namespace, not that identity.
 
 Returns whatever the file delivers through `Script.exit(value)`, or `None` if the file completed without calling `Script.exit` with a value. Raises `RuntimeError` if the path doesn't exist, can't be read, fails to transpile, or the JS code throws during evaluation.
 
@@ -118,13 +128,13 @@ Script.exit(items)
 
 ### `Script.exit(value=None)`
 
-Exit the current script. If `value` is provided, it is JSON-serialized and delivered back to the JS caller of `await Script.run({name})` as the resolution value. Without `value`, the JS caller receives `None`.
+Exit the current script. If `value` is provided, it is JSON-serialized and returned to the JavaScript or Python `Script.run` caller. Without `value`, JavaScript receives `null` and Python receives `None`. Exiting a Python service also closes it and rejects its pending requests.
 
 ```python
 def exit(value: Any | None = None) -> NoReturn
 ```
 
-`value` must be JSON-serializable (`dict`, `list`, `str`, `int`, `float`, `bool`, `None`, and combinations). If serialization fails, the JS caller receives `None` (no exception is raised — the call still terminates the script).
+`value` must be JSON-serializable (`dict`, `list`, `str`, `int`, `float`, `bool`, `None`, and combinations). If serialization fails, the script still exits and the caller receives `null` in JavaScript or `None` in Python.
 
 ```python
 import scripting; Script = scripting.Script

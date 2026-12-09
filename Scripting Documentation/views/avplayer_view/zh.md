@@ -1,5 +1,7 @@
 # AVPlayerView
 
+macOS 主 App 的控制器模式使用 AppKit 的 `AVPlayerView`，Layer 模式沿用同一个 `AVPlayerLayer`。两种模式均可使用系统画中画。离开 App 自动进入画中画以及自动全屏切换是 iOS 和 iPadOS 选项。
+
 `AVPlayerView` 可以通过原生控制器或视频 Layer 显示视频。Scripting 3.2.2 中，普通页面默认采用 `AVPlayerViewController`，自定义 `contextMenu.preview` 子树默认采用 `AVPlayerLayer`。显式指定 `renderingMode` 可覆盖默认值。
 
 下文的 PiP、原生控件、全屏和 Now Playing 配置适用于 **controller 模式**。两种模式下，AVPlayer 均由调用者管理。

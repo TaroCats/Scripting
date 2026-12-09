@@ -1,4 +1,4 @@
-全局 `PixelBuffer` 类为模型输入、输出及 outputBackings 持有原生图像存储，无需从 `scripting` 导入。推理见 [CoreML](scripting://doc?title=CoreML)；普通 UIImage 像素的创建与读取见 [UIImage](scripting://doc?title=UIImage)。
+全局 `PixelBuffer` 类为模型输入、输出及 outputBackings 持有原生图像存储，支持 iOS 与 macOS，无需从 `scripting` 导入。推理见 [CoreML](scripting://doc?title=CoreML)；普通 UIImage 像素的创建与读取见 [UIImage](scripting://doc?title=UIImage)。
 
 参见 [PixelBuffer 更新与显示](scripting://doc?title=PixelBuffer%20Updates%20and%20Display)，了解如何创建 NV12 平面、更新局部像素并提交显示快照。
 

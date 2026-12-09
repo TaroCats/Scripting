@@ -1,5 +1,7 @@
 The `Safari` module provides functions to open and display websites either externally using the system default browser or internally within the Scripting app using an in-app Safari view. It enables seamless web content access in both immersive and external browsing scenarios.
 
+`Safari.openURL` opens links in the system-assigned app on Mac. Mac scripts cannot use it to route Scripting commands. `Safari.present` requires the iOS Safari view and rejects on macOS.
+
 ---
 
 ## Module: `Safari`

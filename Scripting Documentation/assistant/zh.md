@@ -6,6 +6,19 @@
 
 该模块统一封装了多 AI Provider 的差异，使脚本可以用一致的方式访问不同模型能力。
 
+## 平台支持
+
+原生 Mac App 支持原有的结构化请求、流式请求和已配置 Provider 查询。请求通过共享 Agent 网关使用 Mac App 已有的 Provider 配置与凭据。`getProviders()` 返回元数据，不返回 API key 或 OAuth token。显式 `providerID` 保持原账号身份，失败时不会换用其他账号。
+
+| API 或状态 | iPhone / iPad | 原生 Mac 主 App 脚本 |
+| --- | --- | --- |
+| `requestStructuredData`、`requestStreaming`、`getProviders` | 支持 | 支持 |
+| `presentModelPicker` | 有 UI 上下文时支持 | 脚本窗口可见时支持 |
+| `startConversation`、`present`、`stopConversation`、`dismiss` | 支持 | 四个方法都会拒绝 Promise，错误信息提示改用 `ScriptingAgent` |
+| `isPresented`、`hasActiveConversation` | 反映会话状态 | 始终为 `false` |
+
+`isAvailable` 仍表示当前访问资格，不代表所有 UI 方法都已支持。Mac 小组件及其他 Mac 扩展不提供此 API。Mac 新建 Agent 聊天请使用 [ScriptingAgent](../scripting_agent/zh.md)，其工作区和会话生命周期独立；Assistant 不会将旧会话调用转向 Agent，也不会迁移旧聊天历史。
+
 ---
 
 ## 一、Provider（AI 提供商）
@@ -405,10 +418,11 @@ function present(): Promise<void>
 ### 3. `dismiss`
 
 ```ts
-function dismiss(): Promise<void>
+function dismiss(): Promise<boolean>
 ```
 
 * 仅关闭 UI
+* 已展示的会话 UI 关闭后返回 `true`；没有展示会话 UI 时返回 `false`（iPhone 和 iPad）
 * **不会结束会话**
 * 可稍后再次 `present`
 
@@ -461,6 +475,8 @@ await Assistant.stopConversation()
 
 ## 模型选择器
 
+在 Mac 上，可从可见的脚本窗口或脚本库调用此选择器。
+
 ```ts
 const selected = await Assistant.presentModelPicker({
   provider: { custom: "已配置的服务商名称或 ID" },
@@ -477,7 +493,7 @@ if (selected) {
 }
 ```
 
-`presentModelPicker(options?)` 在当前脚本界面展示已配置服务商与模型，返回 `{ provider, modelId }`；关闭或下拉取消返回 `null`。自定义服务商返回 `{ custom: 服务商ID }`，可以直接传给请求 API。初始选项可以省略。选择仅影响本次返回值，不修改全局默认模型，也不修改服务商配置。配置服务商或增删模型请在应用设置中完成。
+`presentModelPicker(options?)` 在当前脚本界面展示已配置服务商与模型，返回所选的 `{ provider, providerID, modelId }`，取消时返回 `null`。在 Mac 上，可从前台 App 中可见的脚本窗口或脚本库打开，可按 Esc 取消。脚本缺少可用于展示的前台窗口时，调用会在解析初始服务商选项之前返回错误。自定义服务商返回 `{ custom: 服务商ID }`，可以直接传给请求 API。初始选项可以省略。选择仅影响本次返回值，不修改全局默认模型，也不修改服务商配置。配置服务商或增删模型请在应用设置中完成。
 
 此 API 需要可展示界面的运行环境；没有 UI 的后台脚本会拒绝 Promise。支持 `translation_ui_provider.tsx` 的翻译面板，选择模型前建议调用 `TranslationUIProvider.expandSheet()`。
 

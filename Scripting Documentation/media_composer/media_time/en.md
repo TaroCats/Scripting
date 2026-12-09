@@ -4,6 +4,8 @@ Conceptually, `MediaTime` corresponds to a time value with an explicit time base
 
 A `MediaTime` instance can represent **numeric time**, **invalid time**, **indefinite time**, or **infinite time**, and supports strict arithmetic and comparison operations.
 
+`MediaTime` is available in the Mac and iOS main apps. The `MediaComposer` processing API is currently available on iOS.
+
 ---
 
 ## Key Features

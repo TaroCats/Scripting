@@ -1,5 +1,9 @@
 The `Data` class represents binary data in memory and provides a wide range of methods for manipulating, converting, compressing, decompressing, and transforming that data. It is useful for working with raw byte buffers, encoded files, images, and more.
 
+The native Mac app supports `Data.fromJPEG()` and `Data.fromPNG()` with the same `UIImage` script wrapper. Mac supplies the image through AppKit.
+
+Mac widgets and controls support `Data` for reading and writing bytes with `FileManager`. The `Data.fromJPEG()` and `Data.fromPNG()` image constructors require the Mac app.
+
 ---
 
 ## CompressionAlgorithm (Enum)
@@ -17,7 +21,7 @@ Specifies which compression algorithm to use when compressing or decompressing a
 
 ## Instance Properties and Methods
 
-### `size: number`
+### `size: number` / `length: number`
 
 The length of the data in bytes (read-only).
 

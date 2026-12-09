@@ -1,6 +1,10 @@
 # DeviceServices
 
+On macOS, use `DeviceServices.connect` in the main app to open a TCP connection to an existing plist service. The connection provides `writePlist`, `readPlist` and `close`. macOS may request local network access when connecting to a nearby device.
+
 `DeviceServices` is a global API on the main thread of App scripts. **Do not import it from `scripting` or a Node package.** It connects to an existing device-service endpoint, exchanges length-prefixed property lists, and transfers files using AFC. It does not perform pairing, establish TLS, sign packages, or install applications. RSD sessions can resolve service names through a supplied native tunnel. Your script supplies the endpoint, session and service-specific commands.
+
+The AFC and native tunnel examples below apply to iOS.
 
 ## Connect and exchange property lists
 
@@ -69,7 +73,8 @@ Call `transfer` with your established endpoint and absolute paths. `FileManager`
 - `readDirectory(path)` returns names, including any `.`/`..` entries supplied by the server.
 - `stat(path)` returns the server's string metadata (`st_size`, `st_ifmt`, etc.).
 - `makeDirectory(path)`, `rename(source, destination)` and `remove(path)` issue AFC commands. These can modify remote files; `remove` is not a recursive directory walk. `rename` follows the server's replacement behavior.
-- `upload`/`download` return `{ result, cancel() }`. `result` resolves to `{ bytesTransferred, seconds, sha256 }`. SHA-256 covers the locally read/written bytes; it is not a remote-storage durability guarantee.
+- `upload()` writes ZIP archives with recognized unencrypted LZFSE entries directly to AFC. It stores those entries without compression (`STORE`) and copies the other entries' compressed bytes verbatim. Standard ZIPs and ordinary files are uploaded byte for byte. A detected ZIP format or entry integrity error rejects the task with `ERR_DEVICE_INVALID_ZIP`.
+- `upload`/`download` return `{ result, cancel() }`. `result` resolves to `{ bytesTransferred, seconds, sha256 }`. Progress and SHA-256 describe the transferred contents, including the rewritten ZIP when conversion occurs. Remote persistence depends on the AFC server.
 - Transfers use native chunks with bounded memory. A supplied progress callback runs at most about every 250 ms, with a final byte-count update. No callback means no progress events or logging. A final byte-count update precedes final close/publication checks; await `result` for success.
 - Uploads use a unique temporary remote file and check that the target does not exist before publication. AFC has no atomic no-replace rename: do not share the destination with another writer. Cleanup is best effort if the connection is lost; an owned `.scripting-<UUID>` temporary file may remain.
 - Uploads continue valid short file reads. A size change or early EOF rejects the upload. If source timestamps change, the pinned source is re-read with bounded memory and must match the uploaded content hash before publication.

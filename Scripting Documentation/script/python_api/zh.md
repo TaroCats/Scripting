@@ -1,6 +1,8 @@
-`scripting` Python 包提供了 `Script` 命名空间,与 JS 端的 `Script` 全局对象一一对应,让 Python 索引脚本(`index.py`)既能读取自身运行上下文,也能把执行结果回传给调用方 `await Script.run({name})`。
+`Script` 命名空间让 Python 入口脚本（`index.py`）读取运行上下文、调用其他脚本，并向 JavaScript 或 Python 调用方返回结果。
 
 该包随运行时一起内置 —— 任意 Python 索引脚本里直接 `from scripting import Script` 即可使用。
+
+`Script.run()` 启动脚本并等待退出结果。使用 `ScriptSession.call` 可以向常驻服务反复发送请求。Mac、iPhone 和 iPad 均支持调用 JavaScript、TypeScript 或 Python 服务。详见 [ScriptSession（Python）](scripting://doc?title=ScriptSession%20%28Python%29)。
 
 ---
 
@@ -61,7 +63,9 @@ asset = os.path.join(Script.directory, "assets", "icon.png")
 
 ### `Script.run(name, queryParameters=None, singleMode=False)`
 
-启动另一个脚本并同步等待其退出。请在原 Python 执行线程中调用 `Script.run()` 和 `Script.runTS()`。JavaScript 目标不会继承脚本权限。由 JavaScript `Script.run()` 启动的 Python 脚本仍可用 `Script.exit()` 返回结果，但不能用这两个方法启动其他脚本。
+启动 JavaScript/TypeScript 或 Python 脚本并同步等待其退出。请在原 Python 执行线程中调用 `Script.run()` 和 `Script.runTS()`。脚本间调用与 JavaScript `Script.run()` 共用调用方 → 目标的授权决定；A → B → C 中，C 的调用方是 B。JavaScript 目标使用自身的脚本 API 权限，Python 目标保留 Python 运行时能力。
+
+在 Mac 上，此方法支持调用已安装的 JavaScript、TypeScript 或 Python 脚本，调用方脚本的窗口须保持可见。
 
 ```python
 def run(name: str, queryParameters: dict | None = None, singleMode: bool = False) -> Any | None
@@ -75,7 +79,9 @@ def run(name: str, queryParameters: dict | None = None, singleMode: bool = False
 
 返回值为被调脚本通过 `Script.exit(value)` 传出的值;若未调 `Script.exit` 或未提供 value,则返回 `None`。
 
-宿主启动脚本失败(找不到脚本、运行时不可用等)或 RPC 桥不可用时抛 `RuntimeError`;`name` 为空字符串抛 `ValueError`。
+调用被阻止、目标 Python 脚本失败或被取消、宿主无法启动目标或 RPC 桥不可用时抛 `RuntimeError`。宿主提供错误码时，可通过 `error.code` 区分 `SCRIPT_INVOCATION_BLOCKED`、`SCRIPT_INVOCATION_CANCELLED` 和 `SCRIPT_EXECUTION_FAILED`。`name` 为空字符串时抛 `ValueError`。
+
+`singleMode=True` 先检查授权，再停止已有目标；Python 目标实际退出后才会重启。若目标 Python 脚本正在等待当前调用，则返回错误。
 
 ```python
 import scripting; Script = scripting.Script
@@ -88,6 +94,10 @@ print("got:", result)
 
 按文件路径直接跑一个 `.ts` / `.tsx` 文件,并同步阻塞等待其退出。适合手边有一个跟 `index.py` 放一起(或在磁盘任意位置)的 TS 辅助脚本、又不想专门把它注册成独立索引脚本时。
 
+此调用按实际发起调用的 Python 脚本检查 `typeScriptExecution` 权限，包括执行与 `index.py` 同目录的文件。拒绝时会在执行前抛出 `RuntimeError`，其 `error.code` 为 `SCRIPT_API_ACCESS_DENIED`。
+
+在 Mac 上传入 Python 项目内文件的绝对路径。宿主会检查解析后的文件位置和调用方的 TypeScript 执行权限。
+
 ```python
 def runTS(path: str, queryParameters: dict | None = None, scriptName: str | None = None) -> Any | None
 ```
@@ -96,7 +106,7 @@ def runTS(path: str, queryParameters: dict | None = None, scriptName: str | None
 
 `scriptName` 决定被调文件运行时所属的脚本作用域,也即 Storage / Keychain 的命名空间。默认会回退到当前 Python 脚本的 `Script.name`,让 Python `index.py` 与它调起的 `.tsx` 辅助脚本**共享同一份 Storage / Keychain 作用域**。可显式传字符串覆盖;传空串则按文件 basename 跑(独立作用域)。
 
-`Script.directory` 在被调文件内为 `path` 所在目录。
+`Script.directory` 在被调文件内为 `path` 所在目录。辅助文件继续使用 Python 调用方的脚本身份发起调用；`scriptName` 只改变数据命名空间。
 
 返回值为被调文件通过 `Script.exit(value)` 回传的值;未调 `Script.exit` 时返回 `None`。文件不存在、读取失败、transpile 失败或 JS 执行抛异常时,抛 `RuntimeError`。
 
@@ -118,13 +128,13 @@ Script.exit(items)
 
 ### `Script.exit(value=None)`
 
-退出当前脚本。提供 `value` 时,会把它 JSON 序列化后回传给调用方 `await Script.run({name})` 作为 resolution;不提供时,调用方收到 `None`。
+退出当前脚本。提供 `value` 时,会把它 JSON 序列化后回传给调用 `Script.run` 的 JavaScript 或 Python 脚本。不提供 `value` 时，JavaScript 收到 `null`，Python 收到 `None`。退出 Python 服务也会关闭该服务并拒绝待处理请求。
 
 ```python
 def exit(value: Any | None = None) -> NoReturn
 ```
 
-`value` 必须可 JSON 序列化(`dict`、`list`、`str`、`int`、`float`、`bool`、`None` 及它们的嵌套组合)。序列化失败时调用方收到 `None`(不会抛异常 —— 进程仍正常退出)。
+`value` 必须可 JSON 序列化(`dict`、`list`、`str`、`int`、`float`、`bool`、`None` 及它们的嵌套组合)。序列化失败时脚本仍会正常退出，JavaScript 调用方收到 `null`，Python 调用方收到 `None`。
 
 ```python
 import scripting; Script = scripting.Script

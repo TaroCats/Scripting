@@ -1,5 +1,7 @@
 通过 `SharedAudioSession`，你可以在脚本中方便地管理和操作共享音频会话（audio session）。音频会话充当脚本、Scripting 应用、操作系统和底层音频硬件之间的中介，允许你有效地配置和控制音频的行为。
 
+原生 Mac App 不提供 `SharedAudioSession`。这项限制适用于共享音频会话管理，macOS 不支持此 API 依赖的 `AVAudioSession`。
+
 ---
 
 ## 功能简介

@@ -21,7 +21,7 @@ type Options = string | {
   url: string
   headers?: Record<string, string>
   body?: string | object     // 对象会被 JSON 编码, 并把 Content-Type 设为 application/json
-  timeout?: number           // 秒; 默认取规则的 timeout
+  timeout?: number           // 正数，单位为秒，默认 5
 }
 ```
 
@@ -43,7 +43,9 @@ type Callback = (
 
 * 请求经物理网卡发出,不会回环进抓包隧道。
 * `data` 以文本返回,二进制响应不做解码。
-* 实际超时受规则自身 timeout 限制——脚本不会比它的规则活得更久。
+* 单次响应体上限为 **2 MiB（2,097,152 字节）**，按解压前的正文大小计算。超限时回调的 `error` 为 `"response too large"`，`response` 和 `data` 均为 `null`。规则的 `max-size` 用于被拦截消息的正文，无法提高 `$httpClient` 的上限。
+* 解压结果不完整时，回调会报告 `"incomplete compressed response"`。
+* 请求超时覆盖建连和读取响应正文。可通过 `options.timeout` 覆盖默认的 5 秒。规则的 `timeout` 仍限制脚本总运行时间。
 * 不自动跟随重定向,也不携带 cookie。
 
 ---

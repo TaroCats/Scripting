@@ -1,5 +1,7 @@
 The `MediaPlayer` API allows you to interact with the Now Playing Center, manage Now Playing Info, and respond to remote control events. Below is a comprehensive guide on its usage, including best practices and examples.
 
+On macOS, app and widget scripts have access to the Now Playing API, with `UIImage` artwork and remote commands the system makes available to the host. The script’s `commandHandler` is released when the script ends.
+
 ---
 
 ## Getting Started

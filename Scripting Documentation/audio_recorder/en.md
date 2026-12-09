@@ -1,5 +1,7 @@
 The `AudioRecorder` class allows you to record audio data to a file. It provides functionalities to start, stop, pause, and manage audio recordings, with configurable settings for audio quality, sample rate, format, and more.
 
+The native Mac app can record audio with the system-selected microphone. Grant microphone access in System Settings and use an output path the script can write to. Mac uses the same recording options and callbacks.
+
 ## Features
 - Record audio from the system’s active input device.
 - Record for a specified duration or until manually stopped.

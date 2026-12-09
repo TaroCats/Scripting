@@ -103,7 +103,7 @@ function Demo() {
       activeClock.setRate(0, origin)
       // Playback borrows the existing shared session. Activate it explicitly without
       // deactivating other script/session owners during cleanup.
-      await SharedAudioSession.setActive(true)
+      if (!Device.isMac) await SharedAudioSession.setActive(true)
       let lastTime = origin.seconds
       await Promise.all(outputs.map(output => pumpSamples(output.reader, async sample => {
         const duration = sample.duration.isNumeric ? Math.max(0, sample.duration.seconds) : 0

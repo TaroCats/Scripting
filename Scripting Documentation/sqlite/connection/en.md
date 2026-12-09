@@ -2,6 +2,10 @@ This section describes how to open SQLite databases, configure connections, and 
 
 SQLite is exposed as a **global namespace** in Scripting and can be used directly without importing.
 
+A disk database uses the supplied file path. Changing the script library's local or iCloud storage preference does not move an existing database.
+
+In the native Mac app, declare the `sqlite` permission in the project or call `await Script.requestAccess(["sqlite"])` before opening a database. Disk databases also follow `fileSystem` permission and the script's file access, including files opened by statements such as `ATTACH`. Scripts can use in-memory databases without file permission. Connections close when the script ends or a permission they use is revoked.
+
 ---
 
 ## Opening a Database
@@ -36,7 +40,7 @@ const db = SQLite.openInMemory("temp")
 * All data is lost when the script ends or the database is released
 * Suitable for temporary computations, testing, or intermediate results
 
-The `name` parameter is used to distinguish different in-memory database instances.
+The `name` parameter identifies an in-memory database. On native Mac, connections opened with the same permissions during one script run can share a database with the same name. Each script run has its own in-memory databases.
 
 ---
 

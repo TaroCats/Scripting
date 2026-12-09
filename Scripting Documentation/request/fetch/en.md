@@ -1,5 +1,5 @@
 The `fetch()` method initiates an HTTP/HTTPS network request and returns a `Promise` that resolves to a `Response` object.
-It behaves similarly to the standard **Fetch API** available in browsers but includes **native extensions** optimized for Scripting’s iOS runtime environment — such as local file access, `Data` integration, custom redirect handling, abort control, and debugging labels.
+It behaves similarly to the standard browser **Fetch API** and adds native extensions such as local file access, `Data` integration, custom redirect handling, abort control, and debugging labels. Scripts in the iPhone, iPad, and Mac apps and their widgets can send HTTP/HTTPS requests. Widget execution remains subject to the system’s timeline and runtime limits.
 
 ---
 
