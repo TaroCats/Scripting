@@ -2,14 +2,14 @@ import { AppIntentManager, AppIntentProtocol, Widget } from "scripting"
 import { enqueuePendingCommand, KEY_SESSION, readPlayback, writePlayback } from "./shared/storage"
 import type { TransportAction } from "./shared/types"
 
-const TOGGLE_TIMEOUT_MS = 4000
+const TOGGLE_TIMEOUT_MS = 8000
 
 /**
  * Ask the running player to perform a transport command.
  *
  * Returns `true` when the player session answered, `false` when it was unreachable and the
- * command had to be queued for the next launch. Widget buttons and the Live Activity share
- * this path so both behave identically.
+ * command had to be queued for the next launch. All widget buttons share this path so they
+ * behave identically.
  */
 async function dispatch(action: TransportAction): Promise<boolean> {
   const session = Storage.get<string>(KEY_SESSION, { shared: true })

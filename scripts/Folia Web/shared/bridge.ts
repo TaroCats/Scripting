@@ -105,7 +105,19 @@ export const BRIDGE_MEDIA = String.raw`
     return { title: title, artist: artist, album: album, artwork: artwork };
   }
 
+  function forcePlaybackAudioSession() {
+    try {
+      var nav = navigator;
+      if (nav.audioSession && nav.audioSession.type !== 'playback') {
+        nav.audioSession.type = 'playback';
+      }
+    } catch (e) {}
+  }
+
   function sample() {
+    // WebKit picks music vs video from the page's audio session type. Folia sets it
+    // once during analyser setup; keep asserting it in case the page resets it.
+    forcePlaybackAudioSession();
     var el = pickMedia();
     if (!el) return;
     var meta = readMetadata();
@@ -164,10 +176,9 @@ export const BRIDGE_MEDIA = String.raw`
  * emulate the media key and let WebKit invoke the page's own media-session handler.
  */
 export const BRIDGE_TRANSPORT = String.raw`
-  // NOTE: navigator.mediaSession.setActionHandler is deliberately NOT wrapped here.
-  // Shadowing it with a JS function may stop WebKit from turning the page's
-  // nexttrack / previoustrack handlers into system remote-command targets, which is the
-  // only thing that makes those buttons tappable on the lock screen.
+  // NOTE: navigator.mediaSession.setActionHandler is deliberately NOT wrapped.
+  // WebKit only turns the page's own handlers into system lock-screen command targets
+  // when they are registered directly; shadowing the method breaks that mapping.
 
   function clickControl(pattern) {
     var nodes = document.querySelectorAll("button,[role='button'],a");
@@ -226,33 +237,73 @@ export const BRIDGE_TRANSPORT = String.raw`
     }
   };
 
-  /** Called from native: returns how the request was served, for logging. */
+  /** Called from native: click the page's labelled skip control. */
   window.__foliaSkip = function (direction) {
     var isNext = direction !== "prev";
-
-    // No captured handler any more: emulate a media key, which WebKit maps onto the
-    // session's own nexttrack / previoustrack handler.
-    try {
-      var key = isNext ? "MediaTrackNext" : "MediaTrackPrevious";
-      var target = document.activeElement || document.body || document.documentElement;
-      target.dispatchEvent(
-        new KeyboardEvent("keydown", {
-          key: key,
-          code: key,
-          keyCode: isNext ? 176 : 177,
-          which: isNext ? 176 : 177,
-          bubbles: true,
-          cancelable: true,
-        }),
-      );
-    } catch (e) {}
-
-    if (clickControl(isNext ? /下一|next|skip.*forward/i : /上一|prev|skip.*back/i)) return "click";
-    return "none";
+    // Never synthesise a media key here — untrusted events reach WebKit's native
+    // command path and can crash the app. DOM clicks stay inside the page.
+    return clickControl(isNext ? /下一|next|skip.*forward/i : /上一|prev|skip.*back/i) ? "click" : "none";
   };
 `;
 
-/** The complete documentStart script: full-screen prelude + transport + media sampler. */
+/**
+ * iOS / WKWebView maps Media Session track handlers to lock-screen prev/next buttons ONLY
+ * when the handlers are registered after playback actually begins. Folia registers its four
+ * handlers at React mount (page load), which is too early — so iOS falls back to the
+ * video-style ±10s seek buttons.
+ *
+ * Fix: on the first genuine `playing` event, register the handlers again with the real
+ * (unwrapped) setActionHandler. This deliberately does NOT wrap or shadow the method —
+ * shadowing it is what previously broke WebKit's command-target mapping (grey buttons).
+ * Handler bodies reuse the DOM-click / play helpers, so skipping stays inside the page and
+ * never reaches WebKit's native media-key path (which used to crash the app).
+ */
+export const BRIDGE_SESSION = String.raw`
+  (function () {
+    if (window.__foliaSessionScriptInstalled) return;
+    window.__foliaSessionScriptInstalled = true;
+    window.__foliaSessionArmed = 'pending';
+
+    function armTrackCommands() {
+      if (window.__foliaSessionArmed === 'armed') return true;
+      var ms = navigator.mediaSession;
+      if (!ms || typeof ms.setActionHandler !== 'function') return false;
+      try {
+        ms.setActionHandler('play', function () {
+          return window.__foliaSetPlaying ? window.__foliaSetPlaying(true) : undefined;
+        });
+        ms.setActionHandler('pause', function () {
+          return window.__foliaSetPlaying ? window.__foliaSetPlaying(false) : undefined;
+        });
+        ms.setActionHandler('previoustrack', function () {
+          return window.__foliaSkip ? window.__foliaSkip('prev') : undefined;
+        });
+        ms.setActionHandler('nexttrack', function () {
+          return window.__foliaSkip ? window.__foliaSkip('next') : undefined;
+        });
+        window.__foliaSessionArmed = 'armed';
+        return true;
+      } catch (e) {
+        window.__foliaSessionArmed = 'error:' + String(e && e.message ? e.message : e);
+        return false;
+      }
+    }
+
+    // First genuine playback is the moment iOS is listening for track handlers.
+    document.addEventListener('playing', function () { armTrackCommands(); }, true);
+
+    // The element may already be playing when the bridge installs (reload with restored
+    // playback); catch that case without looping forever.
+    var tries = 0;
+    var poll = setInterval(function () {
+      var el = window.__foliaMedia;
+      if (el && !el.paused && !el.ended) armTrackCommands();
+      if (++tries >= 30) clearInterval(poll);
+    }, 1000);
+  })();
+`;
+
+/** The complete documentStart script: full-screen prelude + transport + media sampler + session. */
 export function bridgeScript(): string {
   return (
     "(function () {\n" +
@@ -261,6 +312,7 @@ export function bridgeScript(): string {
     BRIDGE_FULLSCREEN +
     BRIDGE_TRANSPORT +
     BRIDGE_MEDIA +
+    BRIDGE_SESSION +
     "})();\n"
   )
 }

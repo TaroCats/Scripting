@@ -1,5 +1,5 @@
 /** Player screen: owns UI-only state and wires the settings sheet to the player engine. */
-import { NavigationStack, useRef, useState } from "scripting"
+import { NavigationStack, VStack, useRef, useState } from "scripting"
 import { normalizeUrl } from "../shared/storage"
 import type { DeviceHingeContext, Settings } from "../shared/types"
 import { PlayerSurface } from "./PlayerChrome"
@@ -17,10 +17,17 @@ export function PlayerView(props: {
   const [confirmClose, setConfirmClose] = useState(false)
   /** Settings is a sheet presented from the player's toolbar. */
   const [showSettings, setShowSettings] = useState(false)
+  /** Unmount the WebView view before dispose() so no renderer touches a destroyed controller. */
+  const [closing, setClosing] = useState(false)
   const hingeContextRef = useRef<DeviceHingeContext>({
     status: "closed",
     angle: { degrees: 0, radians: 0 },
   })
+
+  const closeApp = () => {
+    setClosing(true)
+    setTimeout(() => props.onClose(), 60)
+  }
 
   const applyUrl = async () => {
     const url = normalizeUrl(draftUrl)
@@ -46,7 +53,7 @@ export function PlayerView(props: {
       onDraftUrl={setDraftUrl}
       onSettings={props.onSettings}
       onConfirmClose={setConfirmClose}
-      onClose={props.onClose}
+      onClose={closeApp}
       onDone={() => setShowSettings(false)}
       onApplyUrl={() => void applyUrl()}
       onReload={() => engine.reload()}
@@ -70,15 +77,23 @@ export function PlayerView(props: {
         content: settingsSheet,
       }}
     >
-      <PlayerSurface
-        controller={engine.controller}
-        hasUrl={props.settings.url !== ""}
-        loading={engine.loading}
-        error={engine.error}
+      {closing ? (
+        <VStack
+          frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
+          background="#09090b"
+          ignoresSafeArea
+        />
+      ) : (
+        <PlayerSurface
+          controller={engine.controller}
+          hasUrl={props.settings.url !== ""}
+          loading={engine.loading}
+          error={engine.error}
         onBoot={() => void engine.boot()}
         onSettings={() => setShowSettings(true)}
         onRetry={() => void engine.open()}
-      />
+        />
+      )}
     </NavigationStack>
   )
 }

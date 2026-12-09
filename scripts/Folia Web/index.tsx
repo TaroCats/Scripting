@@ -29,12 +29,21 @@ function RootView() {
 
   const dismiss = Navigation.useDismiss()
 
-  /** Quit the whole app: tear the player down first, then dismiss the presented page. */
+  /**
+   * Quit the whole app. PlayerView unmounts its WebView before calling this, so dispose()
+   * no longer touches a live view. dispose() also closes the presented WebView page, which
+   * is what actually makes present() resolve — dismiss() alone is not enough here.
+   */
   const closeApp = async () => {
-    await new Promise<void>((resolve) => setTimeout(() => resolve(), 60))
-    if (playerRuntime.shutdown != null) await playerRuntime.shutdown()
-    // Resolving the present() promise lets main() reach Script.exit().
-    dismiss()
+    try {
+      if (playerRuntime.shutdown != null) await playerRuntime.shutdown()
+    } finally {
+      dismiss()
+      // A presented page with an open sheet does not always resolve Navigation.present().
+      // Exit explicitly so the script — and its UI, including the temporary blank view —
+      // is actually removed instead of leaving a black page behind.
+      Script.exit()
+    }
   }
 
   return <PlayerView settings={settings} onSettings={persist} onClose={() => void closeApp()} />

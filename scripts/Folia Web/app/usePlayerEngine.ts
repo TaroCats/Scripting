@@ -29,6 +29,8 @@ export function usePlayerEngine(settings: Settings) {
   const controllerRef = useRef<WebViewController | null>(null)
   const sessionRef = useRef<string | null>(null)
   const booted = useRef(false)
+  /** Set at the start of shutdown so late timers cannot touch a disposed WebView. */
+  const closed = useRef(false)
   const settingsRef = useRef(settings)
   settingsRef.current = settings
   const meta = useRef({
@@ -50,25 +52,43 @@ export function usePlayerEngine(settings: Settings) {
    * Play/pause drives the media element directly. Skipping is different: the queue lives in
    * the page, so it has to trigger the nexttrack / previoustrack flow (BRIDGE_TRANSPORT).
    */
-  const runTransport = async (action: TransportAction): Promise<string> => {
-    const script =
-      action === "toggle"
-        ? `return (function () {
-            if (typeof window.__foliaToggle !== 'function') return 'none';
-            return window.__foliaToggle();
-          })()`
-        : `return (function () {
-            if (typeof window.__foliaSkip !== 'function') return 'none';
-            return window.__foliaSkip('${action}');
-          })()`
+  const executeTransport = async (action: TransportAction): Promise<string> => {
+    if (closed.current) return "error"
+    try {
+      // Evaluating JS against a page whose process just died / reloaded is a crash source.
+      const state = await controller.getState().catch(() => null)
+      if (state == null || state.isDisposed) return "error"
+      const script =
+        action === "toggle"
+          ? `return (function () {
+              if (typeof window.__foliaToggle !== 'function') return 'none';
+              return window.__foliaToggle();
+            })()`
+          : `return (function () {
+              if (typeof window.__foliaSkip !== 'function') return 'none';
+              return window.__foliaSkip('${action}');
+            })()`
 
-    const result = await controller.evaluateJavaScript<string>(script).catch(() => "error")
-    if (action === "toggle") {
-      if (result === "none") setError("网页里还没有可播放的音频")
-    } else if (result === "none" || result === "error" || result === "handler-error") {
-      setError(action === "next" ? "网页没有提供下一曲" : "网页没有提供上一曲")
+      const result = await controller.evaluateJavaScript<string>(script)
+      if (action === "toggle") {
+        if (result === "none") setError("网页里还没有可播放的音频")
+      } else if (result === "none" || result === "error" || result === "handler-error") {
+        setError(action === "next" ? "网页没有提供下一曲" : "网页没有提供上一曲")
+      }
+      return result
+    } catch (error) {
+      console.log("Folia: transport failed", String(error))
+      return "error"
     }
-    return result
+  }
+
+  // Widget taps can arrive in bursts. Serialising them keeps one reloading page from
+  // receiving several overlapping evaluations, and keeps a slow handler from stacking up.
+  const transportTail = useRef<Promise<string>>(Promise.resolve(""))
+  const runTransport = (action: TransportAction): Promise<string> => {
+    const task = transportTail.current.then(() => executeTransport(action))
+    transportTail.current = task.catch(() => "error")
+    return task
   }
 
   /**
@@ -137,6 +157,7 @@ export function usePlayerEngine(settings: Settings) {
   }
 
   const open = async (targetUrl?: string) => {
+    if (closed.current) return
     const url = targetUrl ?? settingsRef.current.url
     if (!url) {
       setLoading(false)
@@ -145,10 +166,16 @@ export function usePlayerEngine(settings: Settings) {
     }
     setLoading(true)
     setError(null)
-    const ok = await controller.loadURL(url).catch(() => false)
-    await controller.evaluateJavaScript(VIEWPORT_RESET_SCRIPT)
-    setLoading(false)
-    if (!ok) setError("打不开这个地址，检查网络或网址")
+    try {
+      const ok = await controller.loadURL(url).catch(() => false)
+      if (closed.current) return
+      await controller.evaluateJavaScript(VIEWPORT_RESET_SCRIPT)
+      setLoading(false)
+      if (!ok) setError("打不开这个地址，检查网络或网址")
+    } catch (error) {
+      // loadURL can throw synchronously once the controller is disposed.
+      console.log("Folia: open failed", String(error))
+    }
   }
 
   /** Replay widget commands that arrived while this script was not running. */
@@ -191,6 +218,7 @@ export function usePlayerEngine(settings: Settings) {
       onFinish: finish,
       onFail: fail,
       onTerminated: () => {
+        if (closed.current) return
         console.log("Folia: web content process terminated, reloading")
         setTimeout(() => void open(), 300)
       },
@@ -200,16 +228,24 @@ export function usePlayerEngine(settings: Settings) {
     // Widget buttons talk to this instance through ScriptSession.
     if (typeof ScriptSession !== "undefined") {
       sessionRef.current = ScriptSession.register(async (message: any) => {
-        const action = message?.action
-        if (action === "toggle" || action === "next" || action === "prev") {
-          const result = await runTransport(action)
-          return { ok: result !== "error" && result !== "none" && result !== "handler-error", result }
+        // Never let an exception escape into ScriptSession: the extension sees a handler
+        // failure and retries, which is how a single bad tap turns into a crash loop.
+        try {
+          if (closed.current) return { ok: false, result: "closed" }
+          const action = message?.action
+          if (action === "toggle" || action === "next" || action === "prev") {
+            const result = await runTransport(action)
+            return { ok: result !== "error" && result !== "none" && result !== "handler-error", result }
+          }
+          if (action === "reload") {
+            controller.reload()
+            return { ok: true, result: "reload" }
+          }
+          return { ok: false, result: "unknown" }
+        } catch (error) {
+          console.log("Folia: session command failed", String(error))
+          return { ok: false, result: "error" }
         }
-        if (action === "reload") {
-          controller.reload()
-          return { ok: true, result: "reload" }
-        }
-        return { ok: false, result: "unknown" }
       })
       Storage.set(KEY_SESSION, sessionRef.current, { shared: true })
     }
@@ -229,7 +265,7 @@ export function usePlayerEngine(settings: Settings) {
     // for a few seconds after every WebKit update.
     meta.current.panelTimer = setInterval(() => {
       if (meta.current.last != null) publishNowPlaying(meta.current.last)
-    }, 3000)
+    }, 1000)
   }
 
   /** Re-assert the system entry after WebKit re-registers its own session on resume. */
@@ -238,6 +274,7 @@ export function usePlayerEngine(settings: Settings) {
   }
 
   const shutdown = async () => {
+    closed.current = true
     if (meta.current.panelTimer != null) {
       clearInterval(meta.current.panelTimer)
       meta.current.panelTimer = null
@@ -260,7 +297,11 @@ export function usePlayerEngine(settings: Settings) {
     writePlayback(meta.current.last)
     publishNowPlaying(null)
     clearRemoteCommands()
-    controller.dispose()
+    try {
+      controller.dispose()
+    } catch (error) {
+      console.log("Folia: dispose failed", String(error))
+    }
     playerRuntime.shutdown = null
     playerRuntime.refreshNowPlaying = null
   }
@@ -274,8 +315,13 @@ export function usePlayerEngine(settings: Settings) {
   }
 
   const reload = () => {
+    if (closed.current) return
     setLoading(true)
-    controller.reload()
+    try {
+      controller.reload()
+    } catch (error) {
+      console.log("Folia: reload failed", String(error))
+    }
   }
 
   const setBackgroundAudio = (enabled: boolean) => {

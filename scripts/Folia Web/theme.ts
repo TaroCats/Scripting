@@ -1,9 +1,9 @@
 /**
  * Cover-art derived theming.
  *
- * Pure functions only: this file is imported by the widget and the Live Activity
- * extension, so it must not touch Storage, files or the network. The main app samples the
- * cover once and stores the resulting accent hex in shared storage.
+ * Pure functions only: this file is imported by the widget extension, so it must not touch
+ * Storage, files or the network. The main app samples the cover once and stores the resulting
+ * accent hex in shared storage.
  */
 
 export type RGB = { r: number; g: number; b: number }
@@ -161,7 +161,7 @@ export function pickAccent(colors: ScoredColor[]): HexColor {
   return best == null ? FALLBACK_ACCENT : accentFrom(best)
 }
 
-/** Colors shared by the widget and the Live Activity. */
+/** Colors shared by the widget. */
 export type CoverTheme = {
   accent: HexColor
   background: HexColor

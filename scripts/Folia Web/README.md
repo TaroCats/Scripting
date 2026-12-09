@@ -1,8 +1,9 @@
 # Folia Web
 
 把已部署的 Folia 网页前端装进 Scripting 的 WebView 里，**只跑前端、不跑本地后端**。
-附带桌面小组件（上一曲 / 播放暂停 / 下一曲）；锁屏、控制中心与灵动岛**用系统原生的媒体面板**
-（`MediaPlayer`，媒体类型 = 音乐），不写自定义实时活动。
+附带桌面小组件（上一曲 / 播放暂停 / 下一曲）；锁屏、控制中心与灵动岛用**系统原生媒体面板**，
+媒体类型为音乐，锁屏可显示上一曲 / 下一曲并真正切歌。不用 Live Activity 卡片，
+避免和原生 Now Playing 面板抢占锁屏空间。
 
 ## 启动流程
 
@@ -19,7 +20,6 @@ PlayerView（根 NavigationStack，statusBarHidden）
 ```
 
 `?url=` 可注入地址（会写入设置并直接进播放器）。
-
 首次保存地址时，WebView 还没挂载则由 `boot()` 加载；已挂载则原地 `loadURL`。
 
 ## 播放器页与设置页
@@ -27,14 +27,17 @@ PlayerView（根 NavigationStack，statusBarHidden）
 - 根视图是 `NavigationStack`（`statusBarHidden`、sheet 挂在这里）；`WebViewController` 由
   `usePlayerEngine` 创建并跨重渲染复用。
 - 设置页导航栏：左「关闭」+ 居中「设置」+ 右「完成」。
-  「关闭」= **退出整个应用**：先经 `playerRuntime.shutdown` 停保活、清空系统 Now Playing、
-  dispose WebView，再 `Navigation.useDismiss()` 让 `Navigation.present` 的 promise 结束，
-  `main()` 才走到 `Script.exit()`。会断掉正在播放的音乐，所以先弹 `confirmationDialog` 确认。
+  「关闭」= **退出整个应用**：`PlayerView` 先把 WebView 换成空占位视图（渲染器不再持有
+  controller），60ms 后 `RootView.closeApp()` 调用 `playerRuntime.shutdown()` 停保活、清空
+  Now Playing、dispose WebView，然后 `dismiss()` 并**显式 `Script.exit()`**。三个坑：
+  WebView 还在屏幕上时 dispose 会报「WebView 已被销毁」；只 dismiss 不 dispose 关闭按钮失效；
+  sheet 打开时 dismiss 不保证 `Navigation.present` 的 promise 返回，不显式 exit 就留黑屏。
+  会断掉正在播放的音乐，所以先弹 `confirmationDialog` 确认。
   标题用 `principal` 而不是 `navigationTitle`，否则会和左侧按钮挤在一起。
 - 铰链 `partiallyOpen` 时在设置页给分屏提示（非折叠机也会报 `fullyOpen`，不能据此判断）。
 - WebView 的 `ignoresSafeArea` **全放开**（底部也不保留安全区），页面自己用注入的
-  `--folia-safe-*` 变量避让。加载/错误提示行用 `overlay` 浮在页面上，不占 WebView 高度。
-- 加载 / 错误提示用顶部悬浮胶囊（`allowsHitTesting` 只在报错时开启），不要用底部通栏，否则看起来像黑条。
+  `--folia-safe-*` 变量避让。加载/错误提示用顶部悬浮胶囊（`allowsHitTesting` 只在报错时开启），
+  不要用底部通栏，否则看起来像黑条。
 - 未配置网址时播放器位置显示引导占位视图，设置按钮仍可进入。
 - `resyncPlayback()` 已在 engine 中备好：WKWebView 脱离窗口时 WebKit 可能暂停媒体元素。
   若后续改回多页/标签结构，切回播放器时应调用它。
@@ -87,61 +90,78 @@ iOS 上「不是全屏」有三个来源，三个都处理了：
 | `app/SettingsView.tsx` | 设置表单、运行开关、手动播放控制 |
 | `app/audioSession.ts` | 音频会话（只配置一次）+ 后台音频保活与看门狗 |
 | `app/webview.ts` | `WebViewController` 配置、注入脚本注册、viewport 重置 |
-| `app/nowPlaying.ts` | `MediaPlayer.nowPlayingInfo` / 命令集（锁屏与灵动岛的原生面板） |
+| `app/nowPlaying.ts` | `MediaPlayer.nowPlayingInfo` / 命令集（锁屏与灵动岛的原生面板元数据） |
 | `app/artwork.ts` | 封面下载、模糊背景、主色提取、写入 app group |
 | `app/playerRuntime.ts` | 引擎向入口发布的 shutdown / refresh 句柄 |
 | `shared/types.ts` | 跨扩展共用的纯数据类型 |
 | `shared/storage.ts` | Storage 键、封面路径、设置/播放/命令读写、normalize / format |
-| `shared/bridge.ts` | 注入 WebView 的三段 JS（全屏 / transport / 媒体采样） |
+| `shared/bridge.ts` | 注入 WebView 的四段 JS（全屏 / transport / 媒体采样 / 会话重注册） |
 | `shared.ts` | 兼容 re-export，旧 `./shared` 导入仍可用 |
 | `theme.ts` | 纯函数：封面主色 → accent / 背景 / surface |
 | `widget.tsx` | Widget 入口：读快照、按 family 选布局 |
 | `widget/parts.tsx` | Widget 通用件：播放/跳曲按钮、进度行、封面背景、毛玻璃 |
 | `widget/layouts.tsx` | systemSmall / systemMedium / systemLarge / accessory 布局 |
 | `app_intents.tsx` | 三个 `AudioPlaybackIntent`（toggle / next / prev）→ `ScriptSession.request` |
-| `live_activity.tsx` | 旧版自定义 Live Activity（当前未启用，保留作参考） |
 | `updates.ts` | 上游版本 / 网页可达性检查（当前未接入 UI） |
 | `_probe_blur.tsx` | 模糊封面渲染对比探针（调试用） |
 
 ## 上一曲 / 下一曲
 
 播放/暂停能直接驱动 `<audio>`，跳曲不行：**队列在网页里**，原生侧不知道下一首是什么。
-所以跳曲走网页自己注册的媒体会话处理器：
+所以两种入口最终都落到网页自己的播放控件上：
 
-1. `BRIDGE_TRANSPORT`（`documentStart`，在页面脚本之前）提供 `__foliaToggle()` /
-   `__foliaSetPlaying(bool)` / `__foliaSkip(dir)` / `__foliaSeek(seconds)`。
-   **故意不**包装 `setActionHandler`：包装会阻止 WebKit 把页面注册的处理器变成系统远程命令目标。
-2. 采样时上报 `canNext` / `canPrev`（当前恒为 true），小组件据此画跳曲按钮，
-   两者也进入原生侧的变化 key。
-3. 点击 → intent → `ScriptSession.request({ action: "next" | "prev" })` →
-   `window.__foliaSkip(direction)`：派发 `MediaTrackNext` / `MediaTrackPrevious` 键盘事件，
-   再按 `aria-label` / `title` 匹配按钮点击兜底。
+1. **锁屏 / 控制中心**：点上下曲 → WebKit 调用页面注册的 Media Session handler 切歌
+   （handler 在 `playing` 后重注册，见「锁屏媒体面板」）。
+2. **小组件**：点击 → intent → `ScriptSession.request({ action: "next" | "prev" })` →
+   `window.__foliaSkip(direction)` → 按 `aria-label` / `title` / 文本匹配页面按钮点击。
+   **不派发合成 `MediaTrackNext` 键盘事件**——合成事件会进入 WebKit 原生命令路径，
+   是 widget 连点时 App 崩溃的触发源。
+
+`BRIDGE_TRANSPORT` 暴露 `__foliaToggle()` / `__foliaSetPlaying(bool)` / `__foliaSkip(dir)` /
+`__foliaSeek(seconds)`，全部是页面内调用，不包装 `setActionHandler`。
+采样时上报 `canNext` / `canPrev`（当前恒为 true），小组件据此画跳曲按钮。
+主脚本串行执行 transport 命令、调用前检查 WebView 是否销毁、ScriptSession handler 全程捕获异常，
+避免扩展收到 handler 失败后重试形成崩溃循环。
 
 intent 只用一套 `AudioPlaybackIntent`——系统把它当传输操作，不会把 App 拉到前台。
-锁屏面板那边帮不上忙（见下节）。
-
 脚本没在跑时，命令进 `folia.pendingAction` 队列（最多 4 条），下次进入按序重放；
 队列格式兼容旧的单条 `{ action, at }` 形状。
 
 ## 锁屏媒体面板
 
-我们只写 **`nowPlayingInfo`**（封面 / 标题 / 歌手 / 进度 / `mediaType: audio`），**不挂 `commandHandler`**；
-启动时用 `setAvailableCommands` 声明一次按钮集合，之后由 WebKit 接管。
+我们写 `nowPlayingInfo`（封面 / 标题 / 歌手 / 进度 / `mediaType: audio`），周期
+`setAvailableCommands` 声明音乐命令集（含 `nextTrack` / `previousTrack`，
+**不含** `skipForward` / `skipBackward`，否则就是 ±10s 按钮）。
+**不注册 `MediaPlayer.commandHandler`**：remote command 是 macOS 宿主特性，
+iOS 上注册它从未收到过命令，只会和 WebKit target 竞争。
 
-### 为什么不碰
+按钮形态和 target 在 iOS 上**完全由 WKWebView 的页面媒体会话决定**，原生写入抢不过来；
+原生侧只负责把元数据写对并持续重断言。
 
-实测两次（第二次 `commandHandler` 是无条件赋值的，测试有效）：**系统命令从未送到脚本**。
-`MediaPlayer.commandHandler` 只把回调存在 JS 侧，没有挂 `MPRemoteCommand.addTarget`；
-`setAvailableCommands` 只能改按钮的启用状态，改不了有没有 target。所以：
+### 上下曲按钮的关键：handler 注册时机（`BRIDGE_SESSION`）
 
-| 写法 | 结果 |
-| --- | --- |
-| 不碰命令集 | 系统默认：播放/暂停 + ±10s + 可拖进度条，**稳定可用** |
-| `setAvailableCommands([...nextTrack, previousTrack])` | 按钮变上一首/下一首，但**灰的、点不动** |
-| `commandHandler = …` 写在最后 | 命令集被恢复成默认，面板又变回 ±10s |
+iOS / WKWebView 只有在音频**真正开播之后**（`playing` 事件）注册的 `nexttrack` /
+`previoustrack` handler，WebKit 才会映射成锁屏上下曲按钮；页面加载（React mount）时注册的不认，
+退回视频式 ±10s。
 
-结论：**WebView 播放器在 iOS 上拿不到上一首/下一首的系统控件**。要可点的跳曲，只能靠锁屏卡片
-（Live Activity 上的 `LiveActivityIntent` 按钮）。本版没有卡片，所以面板保持系统默认形态。
+Folia 在上游 `src/hooks/useMediaSessionBridge.ts` 注册 `play / pause / previoustrack / nexttrack`
+（无 seek handler），但时机是 mount 的 `useEffect`，正好太早。所以注入脚本 `BRIDGE_SESSION`
+在首个 `playing` 事件后用**未包装的** `setActionHandler` 重新注册这四个 handler，让 WebKit 拿到活的 target：
+
+- **不包装 / 不改写 `setActionHandler`**：包装原型方法会破坏 WebKit 的命令 target 映射，
+  这正是此前「按钮是灰的、点不动」的根因。
+- handler 内部复用 `__foliaSkip`（DOM 按钮点击）/ `__foliaSetPlaying`，队列仍在页面里，
+  不碰 WebKit 原生媒体键路径（那条路曾导致 widget 跳曲崩溃）。
+
+真机验证（iOS）：重注册后锁屏由 ±10s 变成上下曲按钮，按钮可点、点击真正切歌。
+
+### 为什么元数据要反复断言
+
+WKWebView 在每次媒体事件时重新注册自己的 web/video 媒体会话，把原生命令集覆盖回默认形态，
+于是面板可能退化成 ±10s。启动时设一次会在几秒内失效；现在 `publishNowPlaying()` 每次都重设，
+1s 的 panelTimer 持续压制。另外 `MediaType.audio` / `MediaPlayerPlaybackState.*` 改用数字字面量
+（audio=0 / playing=1 / paused=2 / stopped=3），避免 iOS 上运行时枚举缺失导致对象字面量求值抛错、
+被 catch 吞掉使元数据根本没写进去；桥接侧每秒强制 `navigator.audioSession.type = 'playback'`。
 
 ## 封面与主题色
 
@@ -160,17 +180,41 @@ intent 只用一套 `AudioPlaybackIntent`——系统把它当传输操作，不
 
 ## 桥接
 
-`bridgeScript()` 拼出 `BRIDGE_FULLSCREEN` + `BRIDGE_TRANSPORT` + `BRIDGE_MEDIA`，在 `documentStart` 注入，做五件事：
+`bridgeScript()` 拼出 `BRIDGE_FULLSCREEN` + `BRIDGE_TRANSPORT` + `BRIDGE_MEDIA` + `BRIDGE_SESSION`，
+在 `documentStart` 注入：
 
 1. 补 `viewport-fit=cover` 与安全区 CSS 变量（全屏）。
-2. 暴露 `__foliaToggle()` / `__foliaSetPlaying(bool)` / `__foliaSkip(dir)` / `__foliaSeek(seconds)`；
-   不包装 `setActionHandler`，避免 WebKit 丢失系统远程命令目标。
+2. 不包装 `setActionHandler`，保留 WebKit 把页面处理器映射成系统命令 target 的能力；
+   暴露 `__foliaToggle()` / `__foliaSetPlaying(bool)` / `__foliaSkip(dir)` / `__foliaSeek(seconds)`；
+   不派发合成媒体键。
 3. 劫持 `HTMLMediaElement.prototype.play`，记住真正在播的元素（`window.__foliaMedia`）。
 4. 读 `navigator.mediaSession.metadata` 拿标题/歌手/封面。
 5. 每秒 + 媒体事件时采样，状态变化立刻上报，否则 5s 节流，经
    `window.webkit.messageHandlers.foliaState` 发到原生。
+6. 首个 `playing` 事件后重注册四个 Media Session handler（`BRIDGE_SESSION`，见上节）。
 
 原生侧节流：shared Storage 5s、Now Playing 5s；播放/暂停立刻 `Widget.reloadAll()`，切歌 15s 节流。
+
+## 故障排查记录
+
+- **锁屏只有 ±10s、没有上下曲（已解决）**：根因不是原生命令集覆盖，而是 Folia 在页面加载时
+  注册 Media Session handler，时机太早，iOS 不认。A/B 实验（关掉全部原生写入仍是 ±10s）
+  把问题锁定在 WebKit 页面会话侧，排除了原生双写竞争。`BRIDGE_SESSION` 改在 `playing` 后
+  重新注册 handler，真机确认恢复上下曲且可点、可切歌。详见「锁屏媒体面板」。
+- **上下曲按钮灰色不可点（已解决）**：桥接层曾包装 `MediaSession.prototype.setActionHandler`
+  供 widget 调用，这破坏了 WebKit 的命令 target 映射。`BRIDGE_SESSION` 用未包装的
+  `setActionHandler` 重新注册，target 恢复。
+- **注册 `MediaPlayer.commandHandler` 会退回 ±10s（已确认并移除）**：iOS 上 remote command 是
+  macOS 宿主特性，注册它从未收到命令，还会和 WebKit target 竞争。原生侧现在只写元数据 + 命令集，
+  不注册 handler。
+- **元数据没写进去**：`MediaType.audio` / `MediaPlayerPlaybackState.*` 依赖运行时全局枚举，
+  若 iOS 上不存在，对象字面量求值时就抛错、被 catch 吞掉。改用数字字面量解决。
+- **widget 跳曲导致 App 崩溃**：原 `__foliaSkip` 先派发合成 `MediaTrackNext/Previous` 键盘事件，
+  再点按钮；合成事件进入 WebKit 原生命令路径，在页面重载/进程终止时触发崩溃。
+  现在只做 DOM 按钮点击；命令串行、调用前检查 `isDisposed`、异常不逃逸到 ScriptSession，
+  intent 超时从 4s 提到 8s。
+- **点「关闭」提示「WebView 已被销毁」/ 关闭按钮失效 / 关闭后黑屏**：见「播放器页与设置页」
+  的关闭流程；必须 WebView 先卸载再 dispose、保留 dispose、显式 `Script.exit()`。
 
 ## 已知边界
 
@@ -179,9 +223,9 @@ intent 只用一套 `AudioPlaybackIntent`——系统把它当传输操作，不
 - 后台保活依赖系统授予的音频资源；被电话、其他播放器抢占时可能短暂中断，恢复后自动重新申请。
   预览/后台进程下 `keepAlive` 会返回 `unavailable / audio-interrupted`，前台正常使用不受影响。
 - 小组件的按钮在脚本未运行时只会排队（`folia.pendingAction`），下次进入时执行。
-- 跳曲依赖网页注册了 `nexttrack` / `previoustrack` 处理器。当前桥接恒上报
-  `canNext/canPrev = true`（按钮总是显示）；网页没注册时设置页手动点会提示
-  「网页没有提供上一曲/下一曲」。
+- 跳曲依赖网页注册了 `nexttrack` / `previoustrack` 处理器并在 `playing` 后能被重注册。
+  当前桥接恒上报 `canNext/canPrev = true`（按钮总是显示）；widget 点击走 DOM 按钮匹配，
+  匹配不到时设置页手动点会提示「网页没有提供上一曲/下一曲」。
 - 封面取不到（CORS、防盗链、离线）时小组件退回渐变色占位卡，主题色退到品牌蓝。
 - 小组件里的图片：`Image` 用 **无限 frame + `scaleToFill` 会溢出自己的框**（盖住兄弟视图），
   实测只能用有限尺寸（固定或有限 max）+ `clipped`。所以小号小组件是卡片式而不是封面铺底，
