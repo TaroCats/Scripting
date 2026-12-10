@@ -24,6 +24,8 @@ export function PlayerView(props: {
     status: "closed",
     angle: { degrees: 0, radians: 0 },
   })
+  // Mirror the hinge status into state so chrome offsets react to unfold/fold in real time.
+  const [hingeStatus, setHingeStatus] = useState<DeviceHingeContext["status"]>("closed")
 
   const closeApp = () => {
     setClosing(true)
@@ -35,7 +37,7 @@ export function PlayerView(props: {
       settings={props.settings}
       now={engine.now}
       confirmClose={confirmClose}
-      hingeStatus={hingeContextRef.current.status}
+      hingeStatus={hingeStatus}
       onSettings={props.onSettings}
       onConfirmClose={setConfirmClose}
       onClose={closeApp}
@@ -45,7 +47,6 @@ export function PlayerView(props: {
       onClearDisplay={engine.clearDisplay}
       onBackgroundAudio={(enabled) => engine.setBackgroundAudio(enabled)}
       onWakeLock={engine.setWakeLock}
-      onNativePlayback={(enabled) => engine.setNativePlayback(enabled)}
       onMixWithOthers={(enabled) => engine.setMixWithOthers(enabled)}
     />
   )
@@ -67,6 +68,19 @@ export function PlayerView(props: {
     <NavigationStack
       background="#09090b"
       statusBarHidden={true}
+      // Track fold state so DUO can shift the floating chrome only while unfolded.
+      // Scripting's context nests status under `hinge`; shared state stays flat.
+      onHingeChange={(_old, next) => {
+        const status = next?.hinge?.status ?? "closed"
+        hingeContextRef.current = {
+          status,
+          angle: {
+            degrees: next?.hinge?.angle?.degrees ?? 0,
+            radians: next?.hinge?.angle?.radians ?? 0,
+          },
+        }
+        setHingeStatus(status)
+      }}
       // The nav bar's hit-test strip covers the page top and swallowed Folia's own
       // top-left back-button taps. Hide it at the root (like statusBarHidden); settings
       // now floats as a top-right button in PlayerChrome instead of a toolbar item.
@@ -91,6 +105,7 @@ export function PlayerView(props: {
           loading={engine.loading}
           bootStage={engine.bootStage}
           error={engine.error}
+          hingeStatus={hingeStatus}
           onBoot={() => void engine.boot()}
           onSettings={() => setSheet("settings")}
           onQueue={() => setSheet("queue")}

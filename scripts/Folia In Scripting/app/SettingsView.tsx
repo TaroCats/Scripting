@@ -27,7 +27,6 @@ export type SettingsViewProps = {
   onClearDisplay: () => void
   onBackgroundAudio: (enabled: boolean) => void
   onWakeLock: (enabled: boolean) => void
-  onNativePlayback: (enabled: boolean) => void
   onMixWithOthers: (enabled: boolean) => void
 }
 
@@ -97,22 +96,13 @@ export function SettingsView(props: SettingsViewProps) {
         </Section>
 
         <Section
-          header={<Text font="footnote" foregroundStyle="secondaryLabel">实验</Text>}
+          header={<Text font="footnote" foregroundStyle="secondaryLabel">音频</Text>}
           footer={
             <Text font="footnote" foregroundStyle="secondaryLabel">
-              开启后由 Scripting 原生播放器发声，后台播放与锁屏控制更稳定；此时网页内的 EQ、自动混音、分轨调音与实时频谱会停用。切换后需要重新加载页面。
+              播放器始终由 Scripting 原生引擎发声，后台播放与锁屏控制更稳定。网页内的 EQ、自动混音与分轨调音在原生模式下不可用。
             </Text>
           }
         >
-          <Toggle
-            title="原生播放（实验）"
-            value={s.nativePlayback}
-            onChanged={(value) => {
-              props.onSettings({ ...s, nativePlayback: value })
-              props.onNativePlayback(value)
-              props.onReload()
-            }}
-          />
           <Toggle
             title="与其他应用混音"
             value={s.mixWithOthers}
@@ -126,7 +116,7 @@ export function SettingsView(props: SettingsViewProps) {
           header={<Text font="footnote" foregroundStyle="secondaryLabel">关于锁屏面板</Text>}
           footer={
             <Text font="footnote" foregroundStyle="secondaryLabel">
-              「与其他应用混音」关闭时，Folia 独占音频焦点，锁屏/灵动岛才会显示播放面板。打开它可让 Folia 与其他声音同时播放，但系统会收回播放面板。仅在原生播放开启时生效。
+              「与其他应用混音」关闭时，Folia 独占音频焦点，锁屏/灵动岛才会显示播放面板。打开它可让 Folia 与其他声音同时播放，但系统会收回播放面板。
             </Text>
           }
         />

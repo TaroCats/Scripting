@@ -1,6 +1,20 @@
 /** Player-page chrome: the full-screen WebView, floating status capsules and empty state. */
-import { Button, HStack, Image, ProgressView, Text, VStack, WebView, ZStack } from "scripting"
+import { Button, Circle, Device, HStack, Image, ProgressView, Text, VStack, WebView, ZStack } from "scripting"
+import type { DeviceHingeContext } from "../shared/types"
 import type { BootStage } from "./usePlayerEngine"
+
+/**
+ * Top-right chrome offset. The page's in-page back button (`.lattice-back`) sits at
+ * top 14 / leading 16; these two floating buttons mirror it on the trailing side.
+ * On the foldable iPhone ("DUO", hardwareModel iPhone19,4) an unfolded screen shifts
+ * the page, so the buttons need a larger trailing inset — but when the hinge is closed
+ * the device is a plain phone again and the inset falls back to 14 (see PlayerSurface).
+ */
+const IS_DUO = Device.hardwareModel === "iPhone19,4"
+
+const CHROME_TOP = 28
+const CHROME_DUO_TRAILING = 80
+const CHROME_NOR_TRAILING = 14
 
 /** Ordered, human-readable startup phases shown while the local page comes up. */
 const BOOT_PHASES: { key: BootStage; label: string }[] = [
@@ -71,12 +85,39 @@ export function NotConfiguredView(props: { onSettings: () => void }) {
   )
 }
 
+/**
+ * Round floating chrome button styled after Folia's in-page back button
+ * (`.lattice-back`): 40px circle, white-8% fill over a blurred (ultraThinMaterial)
+ * background, soft shadow, 20px linear glyph. Both chrome buttons share the exact
+ * same frame so they stay pixel-aligned on one horizontal line.
+ */
+function FloatingChromeButton(props: {
+  systemName: string
+  label: string
+  action: () => void
+}) {
+  return (
+    <Button action={props.action} buttonStyle="plain" accessibilityLabel={props.label}>
+      <ZStack frame={{ width: 40, height: 40 }} shadow={{ color: "rgba(0,0,0,0.24)", radius: 12, y: 3 }}>
+        <Circle fill="ultraThinMaterial" />
+        <ZStack
+          frame={{ width: 40, height: 40 }}
+          background={{ style: "rgba(255,255,255,0.08)", shape: "circle" }}
+        >
+          <Image systemName={props.systemName} foregroundStyle="white" font="title3" />
+        </ZStack>
+      </ZStack>
+    </Button>
+  )
+}
+
 export function PlayerSurface(props: {
   controller: WebViewController
   hasUrl: boolean
   loading: boolean
   bootStage: BootStage
   error: string | null
+  hingeStatus: DeviceHingeContext["status"]
   onBoot: () => void
   onSettings: () => void
   onQueue: () => void
@@ -132,33 +173,25 @@ export function PlayerSurface(props: {
       {props.hasUrl ? (
         // Floating queue + gear at the top-right. Only the buttons themselves are hittable,
         // so the page's own top-left back button stays tappable. Safe-area padding clears the notch.
-        <HStack spacing={8} padding={{ top: 44, trailing: 12 }}>
-          <Button
+        // Both buttons use the same 40px frame so they sit on one horizontal line.
+        <HStack
+          spacing={10}
+          padding={{
+            top: CHROME_TOP,
+            // A folded DUO is a plain phone (14); only an unfolded hinge needs the 80px shift.
+            trailing: props.hingeStatus === "closed" && IS_DUO ? CHROME_DUO_TRAILING : CHROME_NOR_TRAILING,
+          }}
+        >
+          <FloatingChromeButton
+            systemName="list.bullet"
+            label="播放队列"
             action={props.onQueue}
-            buttonStyle="plain"
-            accessibilityLabel="播放队列"
-          >
-            <HStack
-              spacing={4}
-              padding={{ horizontal: 10, vertical: 7 }}
-              background={{ style: "rgba(28,28,34,0.86)", shape: "capsule" }}
-            >
-              <Image systemName="list.bullet" foregroundStyle="white" font="body" />
-            </HStack>
-          </Button>
-          <Button
+          />
+          <FloatingChromeButton
+            systemName="gearshape"
+            label="设置"
             action={props.onSettings}
-            buttonStyle="plain"
-            accessibilityLabel="设置"
-          >
-            <HStack
-              spacing={4}
-              padding={{ horizontal: 10, vertical: 7 }}
-              background={{ style: "rgba(28,28,34,0.86)", shape: "capsule" }}
-            >
-              <Image systemName="gearshape.fill" foregroundStyle="white" font="body" />
-            </HStack>
-          </Button>
+          />
         </HStack>
       ) : null}
     </ZStack>

@@ -273,18 +273,6 @@ export function usePlayerEngine(settings: Settings) {
     playQueueIndex(index)
   }
 
-  const setNativePlayback = (enabled: boolean) => {
-    // Update the ref synchronously: SettingsView calls onReload() right after this, in the
-    // SAME event handler before React re-renders with the new settings prop. reload() rebuilds
-    // the URL from this ref, so without this write the page would reload with a stale flag.
-    settingsRef.current.nativePlayback = enabled
-    applyNativeMode(enabled)
-    if (!enabled && meta.current.last != null) {
-      // The native engine owns its own state; falling back needs a page reload to re-arm Web Audio.
-      publishNowPlaying(null)
-    }
-  }
-
   const boot = async () => {
     if (booted.current) return
     booted.current = true
@@ -491,7 +479,6 @@ export function usePlayerEngine(settings: Settings) {
     setError,
     setBackgroundAudio,
     setWakeLock,
-    setNativePlayback,
     setMixWithOthers,
   }
 }

@@ -116,7 +116,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keepAwake: true,
   backgroundAudio: true,
   edgeToEdge: true,
-  nativePlayback: false,
+  nativePlayback: true,
   mixWithOthers: false,
 }
 
@@ -129,8 +129,9 @@ export function loadSettings(): Settings {
     backgroundAudio:
       typeof raw.backgroundAudio === "boolean" ? raw.backgroundAudio : DEFAULT_SETTINGS.backgroundAudio,
     edgeToEdge: typeof raw.edgeToEdge === "boolean" ? raw.edgeToEdge : DEFAULT_SETTINGS.edgeToEdge,
-    nativePlayback:
-      typeof raw.nativePlayback === "boolean" ? raw.nativePlayback : DEFAULT_SETTINGS.nativePlayback,
+    // Native playback is now always on; the settings toggle was removed. Ignore any
+    // stale stored `false` so existing installs are upgraded to the native route.
+    nativePlayback: true,
     mixWithOthers:
       typeof raw.mixWithOthers === "boolean" ? raw.mixWithOthers : DEFAULT_SETTINGS.mixWithOthers,
   }
