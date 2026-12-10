@@ -9,10 +9,11 @@
  * - State is pushed back into the page through `window.__foliaNativeState(...)`; the page owns
  *   the queue, lyrics and visual presentation, this module only owns real audio output.
  */
-import { artworkPath } from "../shared/storage"
-import type { PlaybackState } from "../shared/types"
+import { artworkPath, readQueue, writeQueue } from "../shared/storage"
+import type { PlaybackState, QueueSnapshot } from "../shared/types"
 
 type SendState = (payload: Record<string, unknown>) => void
+type SendQueue = (snapshot: QueueSnapshot) => void
 
 type LoadCommand = {
   cmd: "load"
@@ -48,15 +49,19 @@ type SimpleCommand =
   | { cmd: "rate"; rate: number }
   | { cmd: "volume"; volume: number }
 
-export type NativePlayerCommand = LoadCommand | LocalStartCommand | LocalChunkCommand | LocalEndCommand | SimpleCommand | { cmd: "activate"; enabled: boolean }
+type QueueCommand = { cmd: "queue"; tracks: unknown; currentId?: string; at?: number }
+
+export type NativePlayerCommand = LoadCommand | LocalStartCommand | LocalChunkCommand | LocalEndCommand | SimpleCommand | QueueCommand | { cmd: "activate"; enabled: boolean; mixWithOthers?: boolean }
 
 type Meta = { title: string; artist: string; album: string; id: string; artwork: string }
 
 let player: AVPlayer | null = null
 let sendState: SendState | null = null
+let sendQueue: SendQueue | null = null
 let pageController: WebViewController | null = null
 let enabled = false
 let sessionReady = false
+let mixWithOthers = false
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let meta: Meta = { title: "", artist: "", album: "", id: "", artwork: "" }
 let pendingPosition = 0
@@ -87,14 +92,22 @@ function publishNativeNowPlaying(playback: PlaybackState): void {
       MediaPlayer.playbackState = 3 as MediaPlayerPlaybackState
       return
     }
+    // Artwork A/B was inconclusive: removing it did NOT restore the panel (READBACK even went
+    // NULL on a playing=false frame). So keep production behaviour — load the cached cover —
+    // and report in `artworkInfo` whether it was actually loaded. This keeps the cover working
+    // while the WebView-ownership probe below determines why the panel never appears.
     let artwork: UIImage | undefined
+    let artworkInfo = "none"
     try {
       if (FileManager.existsSync(artworkPath())) {
         const loaded = UIImage.fromFile(artworkPath())
         if (loaded != null) artwork = loaded
+        artworkInfo = loaded != null ? "yes" : "load-failed"
+      } else {
+        artworkInfo = "file-missing"
       }
     } catch (error) {
-      console.log("Folia native player: artwork failed", String(error))
+      artworkInfo = "error:" + String(error)
     }
     MediaPlayer.nowPlayingInfo = {
       title: playback.title || playback.artist,
@@ -114,10 +127,25 @@ function publishNativeNowPlaying(playback: PlaybackState): void {
       loggedNowPlayingTitle = playback.title
       console.log(
         "Folia native player: now playing written title=" + playback.title +
-        " artwork=" + (artwork != null ? "yes" : "no") +
+        " artwork=" + artworkInfo +
         " playing=" + playback.playing +
         " pos=" + playback.position.toFixed(1) + "/" + playback.duration.toFixed(1),
       )
+      // Read back the dictionary from the system. If the write was silently rejected (e.g. an
+      // incompatible artwork image makes iOS drop the whole dictionary), the title comes back
+      // null here even though no exception was thrown. This is the decisive ownership/validity probe.
+      try {
+        const back: any = MediaPlayer.nowPlayingInfo
+        console.log(
+          "Folia native player: now playing READBACK title=" +
+          (back?.title ?? "NULL") + " state=" + String(MediaPlayer.playbackState),
+        )
+      } catch (error) {
+        console.log("Folia native player: now playing readback failed", String(error))
+      }
+      // Same one-shot cadence as the readback: prove whether WKWebView still holds its own
+      // media session / playing element and is therefore stealing the panel from MediaPlayer.
+      probeWebViewMedia()
     }
   } catch (error) {
     console.log("Folia native player: now playing failed", String(error))
@@ -227,12 +255,44 @@ function emit(state: "state" | "ready" | "ended" | "error" | "loaded", extra?: R
 async function ensureSession(): Promise<void> {
   if (sessionReady) return
   try {
-    await SharedAudioSession.setCategory("playback", ["mixWithOthers"])
+    // mixWithOthers OFF (default) is required for iOS to hand us the lock-screen / Dynamic
+    // Island Now Playing panel. When it is ON the app merely mixes in the background and the
+    // system withholds the panel — this is now a user-facing setting (Settings → 实验).
+    await SharedAudioSession.setCategory("playback", mixWithOthers ? ["mixWithOthers"] : [])
     await SharedAudioSession.setActive(true)
     sessionReady = true
+    // Confirm what the session actually ended up with (async, diagnostic only).
+    void SharedAudioSession.categoryOptions
+      .then((opts: any) => console.log("Folia native player: session options " + JSON.stringify(opts)))
+      .catch(() => {})
   } catch (error) {
     console.log("Folia native player: audio session failed", String(error))
   }
+}
+
+/**
+ * Called when the user toggles the mix-with-others setting. The category is process-wide, so
+ * re-apply it: deactivate, set the new category, then reactivate (only while the engine is on).
+ */
+export function setNativeMixWithOthers(enabled: boolean): void {
+  mixWithOthers = enabled === true
+  sessionReady = false
+  void (async () => {
+    try {
+      if (enabled) {
+        await SharedAudioSession.setCategory("playback", mixWithOthers ? ["mixWithOthers"] : [])
+        await SharedAudioSession.setActive(true)
+        sessionReady = true
+      } else {
+        await SharedAudioSession.setActive(false)
+      }
+      void SharedAudioSession.categoryOptions
+        .then((opts: any) => console.log("Folia native player: session options " + JSON.stringify(opts)))
+        .catch(() => {})
+    } catch (error) {
+      console.log("Folia native player: session reconfigure failed", String(error))
+    }
+  })()
 }
 
 function ensurePlayer(): AVPlayer {
@@ -304,6 +364,35 @@ function finishLocalLoad(id: string): void {
   }
 }
 
+/**
+ * One-shot WebView media-state probe. WKWebView can hold its own media session and steal the
+ * lock-screen panel from Scripting's MediaPlayer even when the JS-side mediaSession was cleared
+ * at documentStart. Reading it back from the page proves who iOS considers the now-playing owner.
+ */
+function probeWebViewMedia(): void {
+  const controller = pageController
+  if (controller == null) return
+  // This Scripting build does not return JS values through evaluateJavaScript (even `1+1`
+  // resolves to NULL). So instead of reading a return value, EXECUTE a script that pushes the
+  // result back over the working page->native `foliaNative` message channel.
+  const script =
+    "(function(){" +
+    "try{" +
+    "var out={msMeta:'none',msState:'?',audioSession:'?',audios:0,playing:0};" +
+    "try{var m=navigator.mediaSession;if(m){out.msMeta=(m.metadata&&m.metadata.title)||'none';out.msState=m.playbackState||'?'}}" +
+    "catch(e){out.msState='err:'+e}" +
+    "try{out.audioSession=(navigator.audioSession&&navigator.audioSession.type)||'none'}" +
+    "catch(e){out.audioSession='err:'+e}" +
+    "try{var a=document.querySelectorAll('audio,video');out.audios=a.length;" +
+    "for(var i=0;i<a.length;i++){if(!a[i].paused&&!a[i].ended)out.playing++}}" +
+    "catch(e){}" +
+    "window.__foliaNativeCommand&&window.__foliaNativeCommand({cmd:'__mediaProbe',data:out})" +
+    "}catch(e){window.__foliaNativeCommand&&window.__foliaNativeCommand({cmd:'__mediaProbe',data:{error:String(e)}})}}" +
+    "})()"
+  void controller.evaluateJavaScript(script)
+    .catch((e: any) => console.log("Folia native player: WEBVIEW MEDIA push failed " + String(e)))
+}
+
 /** Handle one command posted by the WebView bridge. */
 export function handleNativeCommand(raw: any): void {
   if (raw == null || typeof raw !== "object" || typeof raw.cmd !== "string") return
@@ -315,8 +404,33 @@ export function handleNativeCommand(raw: any): void {
     console.log("Folia native player: command " + command.cmd + " enabled=" + enabled + " hasPlayer=" + (player != null))
   }
 
+  // Page-pushed WebView media-state probe. evaluateJavaScript cannot return values in this
+  // Scripting build, so the page posts its media-session state back over this channel instead.
+  if ((raw as any).cmd === "__mediaProbe") {
+    console.log("Folia native player: WEBVIEW MEDIA " + JSON.stringify((raw as any).data))
+    return
+  }
+
+  // The page mirrors its play queue so the native app can list/drive it. Accept regardless of
+  // `enabled`: the queue is page-owned data, and the UI must stay in sync even while paused.
+  if (command.cmd === "queue") {
+    const snapshot = writeQueue({
+      tracks: command.tracks,
+      currentId: command.currentId,
+      at: command.at,
+    })
+    if (snapshot != null) {
+      try { sendQueue?.(snapshot) } catch (error) { console.log("Folia native player: queue push failed", String(error)) }
+    }
+    return
+  }
+
   if (command.cmd === "activate") {
     console.log("Folia native player: activate " + command.enabled)
+    if (typeof command.mixWithOthers === "boolean" && command.mixWithOthers !== mixWithOthers) {
+      mixWithOthers = command.mixWithOthers
+      sessionReady = false
+    }
     enabled = command.enabled === true
     if (enabled) {
       void ensureSession()
@@ -450,9 +564,18 @@ export function configureNativePlayer(
       }
       case "nextTrack":
       case "previousTrack": {
+        // Prefer the explicit page-side queue control (real handleNextTrack / handlePrevTrack),
+        // which works on the native route. Fall back to the legacy labelled-button click only if
+        // the page has not registered the new control (older bundles).
         const direction = command === "nextTrack" ? "next" : "prev"
         void controller
-          .evaluateJavaScript(`window.__foliaSkip && window.__foliaSkip('${direction}')`)
+          .evaluateJavaScript(
+            "(function(){" +
+            "if (window.__foliaNativeQueue && typeof window.__foliaNativeQueue['" + direction + "'] === 'function') " +
+            "{ window.__foliaNativeQueue['" + direction + "'](); return 'queue'; } " +
+            "return window.__foliaSkip ? window.__foliaSkip('" + direction + "') : 'none';" +
+            "})()",
+          )
           .catch(() => {})
         break
       }
@@ -494,10 +617,34 @@ export function configureNativePlayer(
   }
 }
 
+/** Register the native queue UI's sink so page pushes update the list in real time. */
+export function setQueueSink(sink: SendQueue | null): void {
+  sendQueue = sink
+  if (sink != null) {
+    const current = readQueue()
+    if (current != null) {
+      try { sink(current) } catch (error) { console.log("Folia native player: initial queue push failed", String(error)) }
+    }
+  }
+}
+
+/** Ask the page to play a queue row by index (the page resolves the real audio source). */
+export function playQueueIndex(index: number): void {
+  const controller = pageController
+  if (controller == null) return
+  void controller
+    .evaluateJavaScript(
+      "(function(){return window.__foliaNativeQueue && typeof window.__foliaNativeQueue.playIndex === " +
+      "'function' ? window.__foliaNativeQueue.playIndex(" + index + ") : 'none'})()",
+    )
+    .catch(() => {})
+}
+
 /** Release native audio resources. Called on script shutdown. */
 export function disposeNativePlayer(): void {
   stopPolling()
   sendState = null
+  sendQueue = null
   pageController = null
   enabled = false
   try { MediaPlayer.commandHandler = undefined } catch (error) { console.log("Folia native player: clear commands failed", String(error)) }

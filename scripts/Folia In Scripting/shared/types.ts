@@ -37,6 +37,12 @@ export type Settings = {
   edgeToEdge: boolean;
   /** Route real audio output through Scripting's native AVPlayer instead of the page's Web Audio. */
   nativePlayback: boolean;
+  /**
+   * Let the native audio session mix with other apps. OFF (default) is required for the
+   * lock-screen / Dynamic Island Now Playing panel to appear; turn ON only if you need Folia
+   * to play alongside other audio (the system panel will then not be handed to Folia).
+   */
+  mixWithOthers: boolean;
 };
 
 /**
@@ -61,3 +67,24 @@ export type ArtworkInfo = {
 };
 
 export type PendingCommand = { action: TransportAction; at: number };
+
+/** One row of the play queue mirrored from Folia into the native app. */
+export type QueueTrack = {
+  /** Stable key from Folia (online:provider:mediaId) used for highlighting and play-by-index. */
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  /** Cover URL; the native queue view can render a thumbnail when reachable. */
+  artwork: string;
+  /** Seconds. */
+  duration: number;
+};
+
+/** A snapshot of Folia's current play queue, shared so the native UI can list and drive it. */
+export type QueueSnapshot = {
+  tracks: QueueTrack[];
+  /** id of the song Folia is currently on; highlighted in the native list. */
+  currentId: string;
+  at: number;
+};

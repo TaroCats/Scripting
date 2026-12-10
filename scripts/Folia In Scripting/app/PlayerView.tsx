@@ -2,8 +2,11 @@
 import { NavigationStack, VStack, useRef, useState } from "scripting"
 import type { DeviceHingeContext, Settings } from "../shared/types"
 import { PlayerSurface } from "./PlayerChrome"
+import { QueueView } from "./QueueView"
 import { SettingsView } from "./SettingsView"
 import { usePlayerEngine } from "./usePlayerEngine"
+
+type SheetKind = "none" | "settings" | "queue"
 
 export function PlayerView(props: {
   settings: Settings
@@ -13,8 +16,8 @@ export function PlayerView(props: {
 }) {
   const engine = usePlayerEngine(props.settings)
   const [confirmClose, setConfirmClose] = useState(false)
-  /** Settings is a sheet presented from the player's toolbar. */
-  const [showSettings, setShowSettings] = useState(false)
+  /** One sheet slot at the root; switch its content between settings and the play queue. */
+  const [sheet, setSheet] = useState<SheetKind>("none")
   /** Unmount the WebView view before dispose() so no renderer touches a destroyed controller. */
   const [closing, setClosing] = useState(false)
   const hingeContextRef = useRef<DeviceHingeContext>({
@@ -36,15 +39,26 @@ export function PlayerView(props: {
       onSettings={props.onSettings}
       onConfirmClose={setConfirmClose}
       onClose={closeApp}
-      onDone={() => setShowSettings(false)}
+      onDone={() => setSheet("none")}
       onReload={() => engine.reload()}
       onTransport={(action) => void engine.runTransport(action)}
       onClearDisplay={engine.clearDisplay}
       onBackgroundAudio={(enabled) => engine.setBackgroundAudio(enabled)}
       onWakeLock={engine.setWakeLock}
       onNativePlayback={(enabled) => engine.setNativePlayback(enabled)}
+      onMixWithOthers={(enabled) => engine.setMixWithOthers(enabled)}
     />
   )
+
+  const queueSheet = (
+    <QueueView
+      queue={engine.queue}
+      onPlayIndex={(index) => engine.playQueue(index)}
+      onDone={() => setSheet("none")}
+    />
+  )
+
+  const sheetContent = sheet === "queue" ? queueSheet : settingsSheet
 
   return (
     // The player *is* the page: no launch screen. The toolbar is the only chrome; the WebView
@@ -58,9 +72,9 @@ export function PlayerView(props: {
       // now floats as a top-right button in PlayerChrome instead of a toolbar item.
       navigationBarVisibility="hidden"
       sheet={{
-        isPresented: showSettings,
-        onChanged: setShowSettings,
-        content: settingsSheet,
+        isPresented: sheet !== "none",
+        onChanged: (presented: boolean) => { if (!presented) setSheet("none") },
+        content: sheetContent,
       }}
     >
       {closing ? (
@@ -78,7 +92,8 @@ export function PlayerView(props: {
           bootStage={engine.bootStage}
           error={engine.error}
           onBoot={() => void engine.boot()}
-          onSettings={() => setShowSettings(true)}
+          onSettings={() => setSheet("settings")}
+          onQueue={() => setSheet("queue")}
           onRetry={() => void engine.open()}
         />
       )}

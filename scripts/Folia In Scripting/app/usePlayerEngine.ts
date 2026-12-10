@@ -11,14 +11,15 @@ import {
   normalizePlayback,
   readPendingCommands,
   readPlayback,
+  readQueue,
   writeArtwork,
   writePlayback,
 } from "../shared/storage"
-import type { PlaybackState, Settings, TransportAction } from "../shared/types"
+import type { PlaybackState, QueueSnapshot, Settings, TransportAction } from "../shared/types"
 import { acquireBackgroundAudio, ensureBackgroundAudio, releaseBackgroundAudio } from "./audioSession"
 import { refreshArtwork } from "./artwork"
 import { startLocalServer, type LocalServer } from "./localServer"
-import { configureNativePlayer, disposeNativePlayer, handleNativeCommand } from "./nativePlayer"
+import { configureNativePlayer, disposeNativePlayer, handleNativeCommand, playQueueIndex, setNativeMixWithOthers, setQueueSink } from "./nativePlayer"
 import { clearRemoteCommands, publishNowPlaying } from "./nowPlaying"
 import { playerRuntime } from "./playerRuntime"
 import { createController, installControllerHooks, VIEWPORT_RESET_SCRIPT } from "./webview"
@@ -39,6 +40,7 @@ function withNativeFlag(base: string, enabled: boolean): string {
 
 export function usePlayerEngine(settings: Settings) {
   const [loading, setLoading] = useState(true)
+  const [queue, setQueue] = useState<QueueSnapshot | null>(() => readQueue())
   const [bootStage, setBootStage] = useState<BootStage>("server")
   const [error, setError] = useState<string | null>(null)
   const [now, setNow] = useState<PlaybackState | null>(readPlayback)
@@ -252,7 +254,23 @@ export function usePlayerEngine(settings: Settings) {
     void controller
       .evaluateJavaScript(`window.__foliaNativeMode = ${enabled ? "true" : "false"}`)
       .catch((error) => console.log("Folia: native mode flag failed", String(error)))
-    handleNativeCommand({ cmd: "activate", enabled })
+    handleNativeCommand({
+      cmd: "activate",
+      enabled,
+      mixWithOthers: settingsRef.current.mixWithOthers,
+    })
+  }
+
+  /** Toggle mix-with-others without a page reload: reconfigures the process-wide session. */
+  const setMixWithOthers = (value: boolean) => {
+    settingsRef.current.mixWithOthers = value
+    setNativeMixWithOthers(value)
+  }
+
+  /** Play a mirrored queue row: hand the index to the page, which resolves the real source. */
+  const playQueue = (index: number) => {
+    if (closed.current) return
+    playQueueIndex(index)
   }
 
   const setNativePlayback = (enabled: boolean) => {
@@ -321,11 +339,17 @@ export function usePlayerEngine(settings: Settings) {
       onNativeCommand: (raw) => handleNativeCommand(raw),
     })
     configureNativePlayer(controller, handleState)
+    // Queue UI sink: page-pushed queue snapshots update the native list in real time.
+    setQueueSink((snapshot) => setQueue(snapshot))
     // CRITICAL: arm the native engine BEFORE the page loads. handleNativeCommand drops
     // every command while `enabled` is false; if the page posts its "load" on mount
     // before loadFinish activates the engine, the song is silently lost — which was the
     // root cause of no Now Playing / no progress / no visualizer on the native route.
-    handleNativeCommand({ cmd: "activate", enabled: settingsRef.current.nativePlayback })
+    handleNativeCommand({
+      cmd: "activate",
+      enabled: settingsRef.current.nativePlayback,
+      mixWithOthers: settingsRef.current.mixWithOthers,
+    })
 
     setBootStage("session")
     // Widget buttons talk to this instance through ScriptSession.
@@ -392,6 +416,7 @@ export function usePlayerEngine(settings: Settings) {
       meta.current.keepTimer = null
     }
     Device.setWakeLockEnabled(false)
+    setQueueSink(null)
     disposeNativePlayer()
     await releaseBackgroundAudio()
     if (sessionRef.current != null) {
@@ -453,6 +478,8 @@ export function usePlayerEngine(settings: Settings) {
     bootStage,
     error,
     now,
+    queue,
+    playQueue,
     isBooted: () => booted.current,
     boot,
     open,
@@ -465,6 +492,7 @@ export function usePlayerEngine(settings: Settings) {
     setBackgroundAudio,
     setWakeLock,
     setNativePlayback,
+    setMixWithOthers,
   }
 }
 

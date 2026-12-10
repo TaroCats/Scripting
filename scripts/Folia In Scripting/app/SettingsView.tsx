@@ -28,6 +28,7 @@ export type SettingsViewProps = {
   onBackgroundAudio: (enabled: boolean) => void
   onWakeLock: (enabled: boolean) => void
   onNativePlayback: (enabled: boolean) => void
+  onMixWithOthers: (enabled: boolean) => void
 }
 
 export function SettingsView(props: SettingsViewProps) {
@@ -112,7 +113,23 @@ export function SettingsView(props: SettingsViewProps) {
               props.onReload()
             }}
           />
+          <Toggle
+            title="与其他应用混音"
+            value={s.mixWithOthers}
+            onChanged={(value) => {
+              props.onSettings({ ...s, mixWithOthers: value })
+              props.onMixWithOthers(value)
+            }}
+          />
         </Section>
+        <Section
+          header={<Text font="footnote" foregroundStyle="secondaryLabel">关于锁屏面板</Text>}
+          footer={
+            <Text font="footnote" foregroundStyle="secondaryLabel">
+              「与其他应用混音」关闭时，Folia 独占音频焦点，锁屏/灵动岛才会显示播放面板。打开它可让 Folia 与其他声音同时播放，但系统会收回播放面板。仅在原生播放开启时生效。
+            </Text>
+          }
+        />
 
         <Section title="界面">
           <Toggle

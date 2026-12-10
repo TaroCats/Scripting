@@ -79,6 +79,7 @@ export function PlayerSurface(props: {
   error: string | null
   onBoot: () => void
   onSettings: () => void
+  onQueue: () => void
   onRetry: () => void
 }) {
   return (
@@ -129,25 +130,36 @@ export function PlayerSurface(props: {
         <NotConfiguredView onSettings={props.onSettings} />
       )}
       {props.hasUrl ? (
-        // Floating gear at the top-right. Only the button itself is hittable, so the page's
-        // own top-left back button stays tappable. Uses safe-area padding to clear the notch.
-        <Button
-          action={props.onSettings}
-          buttonStyle="plain"
-          accessibilityLabel="设置"
-          // Clear the status bar / Dynamic Island: the ZStack ignores the safe area,
-          // so without this the gear would sit under the notch. trailing keeps the
-          // capsule off the right edge (alignment is topTrailing).
-          padding={{ top: 44, trailing: 12 }}
-        >
-          <HStack
-            spacing={4}
-            padding={{ horizontal: 10, vertical: 7 }}
-            background={{ style: "rgba(28,28,34,0.86)", shape: "capsule" }}
+        // Floating queue + gear at the top-right. Only the buttons themselves are hittable,
+        // so the page's own top-left back button stays tappable. Safe-area padding clears the notch.
+        <HStack spacing={8} padding={{ top: 44, trailing: 12 }}>
+          <Button
+            action={props.onQueue}
+            buttonStyle="plain"
+            accessibilityLabel="播放队列"
           >
-            <Image systemName="gearshape.fill" foregroundStyle="white" font="body" />
-          </HStack>
-        </Button>
+            <HStack
+              spacing={4}
+              padding={{ horizontal: 10, vertical: 7 }}
+              background={{ style: "rgba(28,28,34,0.86)", shape: "capsule" }}
+            >
+              <Image systemName="list.bullet" foregroundStyle="white" font="body" />
+            </HStack>
+          </Button>
+          <Button
+            action={props.onSettings}
+            buttonStyle="plain"
+            accessibilityLabel="设置"
+          >
+            <HStack
+              spacing={4}
+              padding={{ horizontal: 10, vertical: 7 }}
+              background={{ style: "rgba(28,28,34,0.86)", shape: "capsule" }}
+            >
+              <Image systemName="gearshape.fill" foregroundStyle="white" font="body" />
+            </HStack>
+          </Button>
+        </HStack>
       ) : null}
     </ZStack>
   )

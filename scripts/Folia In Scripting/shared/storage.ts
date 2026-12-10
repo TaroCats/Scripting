@@ -7,6 +7,7 @@ import {
   type ArtworkInfo,
   type PendingCommand,
   type PlaybackState,
+  type QueueSnapshot,
   type Settings,
   type TransportAction,
 } from "./types"
@@ -116,6 +117,7 @@ export const DEFAULT_SETTINGS: Settings = {
   backgroundAudio: true,
   edgeToEdge: true,
   nativePlayback: false,
+  mixWithOthers: false,
 }
 
 export function loadSettings(): Settings {
@@ -129,6 +131,8 @@ export function loadSettings(): Settings {
     edgeToEdge: typeof raw.edgeToEdge === "boolean" ? raw.edgeToEdge : DEFAULT_SETTINGS.edgeToEdge,
     nativePlayback:
       typeof raw.nativePlayback === "boolean" ? raw.nativePlayback : DEFAULT_SETTINGS.nativePlayback,
+    mixWithOthers:
+      typeof raw.mixWithOthers === "boolean" ? raw.mixWithOthers : DEFAULT_SETTINGS.mixWithOthers,
   }
 }
 
@@ -146,6 +150,36 @@ export function writePlayback(state: PlaybackState | null): void {
     return
   }
   Storage.set(KEY_PLAYBACK, state, { shared: true })
+}
+
+const KEY_QUEUE = "folia.queue"
+
+/** Read the queue snapshot mirrored from Folia (shared so UI reads don't need the page). */
+export function readQueue(): QueueSnapshot | null {
+  return Storage.get<QueueSnapshot>(KEY_QUEUE, { shared: true })
+}
+
+/** Store a normalized queue snapshot pushed by the page. */
+export function writeQueue(raw: any): QueueSnapshot | null {
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.tracks)) return null
+  const tracks = raw.tracks
+    .filter((t: any) => t && typeof t === "object" && typeof t.id === "string")
+    .slice(0, 2000)
+    .map((t: any) => ({
+      id: String(t.id),
+      title: typeof t.title === "string" ? t.title : "",
+      artist: typeof t.artist === "string" ? t.artist : "",
+      album: typeof t.album === "string" ? t.album : "",
+      artwork: typeof t.artwork === "string" ? t.artwork : "",
+      duration: Number.isFinite(t.duration) ? Number(t.duration) : 0,
+    }))
+  const snapshot: QueueSnapshot = {
+    tracks,
+    currentId: typeof raw.currentId === "string" ? raw.currentId : "",
+    at: Number.isFinite(raw.at) ? Number(raw.at) : Date.now(),
+  }
+  Storage.set(KEY_QUEUE, snapshot, { shared: true })
+  return snapshot
 }
 
 /** Normalize an untrusted message coming from the page. Returns null when there is no track. */
