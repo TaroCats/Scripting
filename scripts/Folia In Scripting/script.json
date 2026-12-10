@@ -1,34 +1,33 @@
 {
-  "icon" : "music.note",
-  "remoteDefinitionId" : null,
-  "iconImage" : "",
-  "runInApp" : true,
-  "name" : "Folia In Scripting",
-  "localizedNames" : {
-    "fr" : "",
-    "ru" : "",
-    "de" : "",
-    "es" : "",
-    "it" : "",
-    "en" : "",
-    "ja" : "",
-    "pt" : "",
-    "zh" : "Folia In Scripting"
+  "icon": "music.note",
+  "remoteDefinitionId": null,
+  "iconImage": "",
+  "runInApp": true,
+  "name": "Folia In Scripting",
+  "localizedNames": {
+    "fr": "",
+    "ru": "",
+    "de": "",
+    "es": "",
+    "it": "",
+    "en": "",
+    "ja": "",
+    "pt": "",
+    "zh": "Folia In Scripting"
   },
-  "color" : "#1F5BC6",
-  "permissions" : null,
-  "author" : null,
-  "contributors" : [
-
-  ],
-  "intentInputTypes" : [
-
-  ],
-  "entry" : "index.tsx",
-  "description" : "Full-screen Folia player with the web frontend bundled locally and served from the script - no online site required. Background audio keep-alive, Home Screen widget, and the system Now Playing panel (lock screen \/ Dynamic Island) driven through MediaPlayer as music.",
-  "remoteResource" : null,
-  "localizedDescriptions" : {
-    "zh" : "内置 Folia 网页前端并通过本地服务加载，不再依赖在线站点；支持后台保活播放、桌面小组件；锁屏与灵动岛用系统原生媒体面板（音乐类型）。音乐搜索、歌单与 AI 配色仍需联网。"
+  "color": "#1F5BC6",
+  "permissions": null,
+  "author": null,
+  "contributors": [],
+  "intentInputTypes": [],
+  "entry": "index.tsx",
+  "description": "Full-screen Folia player with the web frontend bundled locally and served from the script - no online site required. Background audio keep-alive, Home Screen widget, and the system Now Playing panel (lock screen / Dynamic Island) driven through MediaPlayer as music.",
+  "remoteResource": {
+    "url": "https://github.com/TaroCats/Scripting/tree/main/scripts/Folia%20In%20Scripting",
+    "autoUpdateInterval": 3600
   },
-  "version" : "2.1.4"
+  "localizedDescriptions": {
+    "zh": "内置 Folia 网页前端并通过本地服务加载，不再依赖在线站点；支持后台保活播放、桌面小组件；锁屏与灵动岛用系统原生媒体面板（音乐类型）。音乐搜索、歌单与 AI 配色仍需联网。"
+  },
+  "version": "2.1.5"
 }
