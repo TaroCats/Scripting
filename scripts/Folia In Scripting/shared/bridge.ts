@@ -371,6 +371,28 @@ export const BRIDGE_NATIVE = String.raw`
       return false;
     }
   };
+  // Native Navidrome connection, baked into the URL by the host as base64 JSON. Decoded
+  // here at documentStart so navidromeService can prefer it over localStorage before React
+  // mounts. Invalid/absent values are ignored and the page falls back to its own saved config.
+  window.__foliaNativeNavidrome = null;
+  try {
+    var navim = /(?:^|[?&])__foliaNavi=([^&]*)/.exec((location && location.search) || '');
+    if (navim && navim[1]) {
+      var b64 = decodeURIComponent(navim[1]);
+      var raw = atob(b64);
+      var bytes = new Uint8Array(raw.length);
+      for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      var text = new TextDecoder('utf-8').decode(bytes);
+      var cfg = JSON.parse(text);
+      if (cfg && typeof cfg.serverUrl === 'string') {
+        window.__foliaNativeNavidrome = {
+          serverUrl: cfg.serverUrl,
+          username: typeof cfg.username === 'string' ? cfg.username : '',
+          passwordHash: typeof cfg.passwordHash === 'string' ? cfg.passwordHash : ''
+        };
+      }
+    }
+  } catch (e) {}
 `;
 
 /** The complete documentStart script: full-screen prelude + transport + media sampler + session. */

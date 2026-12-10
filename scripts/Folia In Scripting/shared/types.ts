@@ -43,6 +43,11 @@ export type Settings = {
    * to play alongside other audio (the system panel will then not be handed to Folia).
    */
   mixWithOthers: boolean;
+  /** Navidrome (Subsonic) connection pushed into the Folia page at load time. */
+  navidromeEnabled: boolean;
+  navidromeUrl: string;
+  navidromeUsername: string;
+  navidromePassword: string;
 };
 
 /**

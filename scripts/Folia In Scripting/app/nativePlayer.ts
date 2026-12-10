@@ -393,6 +393,21 @@ function probeWebViewMedia(): void {
     .catch((e: any) => console.log("Folia native player: WEBVIEW MEDIA push failed " + String(e)))
 }
 
+/**
+ * Apply one seek target to AVPlayer with a single shared clamp. Used by both the page's
+ * `seek` command and the system Now Playing drag (`changePlaybackPosition`) so a scrub from
+ * either side lands on exactly the same, duration-clamped position.
+ */
+function seekTo(targetRaw: number): void {
+  if (player == null) return
+  const target = Number(targetRaw)
+  if (!Number.isFinite(target)) return
+  const duration = safePlayerNumber(() => player!.duration)
+  const clamped = Math.min(Math.max(target, 0), duration > 0 ? duration : target)
+  safePlayerAction("seek", () => { if (player != null) player.currentTime = clamped })
+  emit("state")
+}
+
 /** Handle one command posted by the WebView bridge. */
 export function handleNativeCommand(raw: any): void {
   if (raw == null || typeof raw !== "object" || typeof raw.cmd !== "string") return
@@ -499,13 +514,7 @@ export function handleNativeCommand(raw: any): void {
       break
     }
     case "seek": {
-      if (player == null) return
-      const target = Number(command.position)
-      if (!Number.isFinite(target)) return
-      const duration = safePlayerNumber(() => player!.duration)
-      const clamped = Math.min(Math.max(target, 0), duration > 0 ? duration : target)
-      safePlayerAction("command seek", () => { if (player != null) player.currentTime = clamped })
-      emit("state")
+      seekTo(Number(command.position))
       break
     }
     case "rate": {
@@ -534,8 +543,20 @@ export function configureNativePlayer(
   pageController = controller
   // Lock-screen commands are only registered on the native route. On the Web Audio route
   // WKWebView owns them, and registering a competing target used to flip iOS back to ±10 s.
-  MediaPlayer.commandHandler = ((command: string) => {
+  MediaPlayer.commandHandler = ((command: string, event?: any) => {
     if (!enabled) return
+    // Scripting passes the drag target on the event: MediaPlayerChangePlaybackPositionCommandEvent
+    // exposes `positionTime` (seconds). Accept a couple of aliases for version tolerance. Log the
+    // raw event once so a real-device run can confirm the exact shape if a future OS changes it.
+    const seekFromEvent = (): void => {
+      const raw = typeof event === "number"
+        ? event
+        : (event?.positionTime ?? event?.time ?? event?.position)
+      let dumped = "none"
+      try { dumped = JSON.stringify(event) ?? "none" } catch (e) { dumped = String(event) }
+      console.log("Folia native player: remote seek event=" + dumped)
+      seekTo(Number(raw))
+    }
     switch (command) {
       case "play": {
         const active = ensurePlayer()
@@ -577,6 +598,22 @@ export function configureNativePlayer(
             "})()",
           )
           .catch(() => {})
+        break
+      }
+      case "changePlaybackPosition": {
+        // Lock-screen / Control Center / Dynamic Island scrub: the target time is on the event.
+        seekFromEvent()
+        break
+      }
+      default: {
+        // Some Scripting versions may surface the drag under a different command name while still
+        // passing a position on the event. Handle that too, and log unknowns so a device run can
+        // confirm the exact command string / event shape instead of failing silently.
+        const raw = typeof event === "number"
+          ? event
+          : (event?.positionTime ?? event?.time ?? event?.position)
+        if (raw !== undefined && Number.isFinite(Number(raw))) seekFromEvent()
+        else console.log("Folia native player: remote command unhandled=" + command)
         break
       }
     }

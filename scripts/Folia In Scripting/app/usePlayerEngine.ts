@@ -38,6 +38,29 @@ function withNativeFlag(base: string, enabled: boolean): string {
   return stripped + sep + "__foliaNative=" + (enabled ? "1" : "0")
 }
 
+/**
+ * Bake the native Navidrome connection into the page URL as a base64 JSON blob. The
+ * documentStart bridge decodes it to `window.__foliaNativeNavidrome`, which navidromeService
+ * prefers over localStorage. We encode rather than pass raw fields so passwords and URLs
+ * with `?`/`&` cannot corrupt the query string. Empty/disabled config injects nothing, so
+ * the page falls back to its own saved settings.
+ */
+function withNavidromeParam(base: string, settings: Settings): string {
+  // Strip a previously injected value so reload never stacks parameters.
+  let url = base.replace(/([?&])__foliaNavi=[^&]*(?:&|$)/g, "$1").replace(/[?&]$/, "")
+  if (!settings.navidromeEnabled || settings.navidromeUrl.trim() === "") return url
+  const config = {
+    serverUrl: settings.navidromeUrl.trim().replace(/\/$/, ""),
+    username: settings.navidromeUsername,
+    passwordHash: settings.navidromePassword,
+  }
+  const json = JSON.stringify(config)
+  const encoded = Data.fromRawString(json)?.toBase64String()
+  if (!encoded) return url
+  const sep = url.includes("?") ? "&" : "?"
+  return url + sep + "__foliaNavi=" + encodeURIComponent(encoded)
+}
+
 export function usePlayerEngine(settings: Settings) {
   const [loading, setLoading] = useState(true)
   const [queue, setQueue] = useState<QueueSnapshot | null>(() => readQueue())
@@ -217,6 +240,7 @@ export function usePlayerEngine(settings: Settings) {
     // The native-route flag must be in the URL, not only assigned after load: the page's
     // audio bridge reads it on mount and decides then whether to hand audio to AVPlayer.
     url = withNativeFlag(url, settingsRef.current.nativePlayback)
+    url = withNavidromeParam(url, settingsRef.current)
     setLoading(true)
     setError(null)
     try {

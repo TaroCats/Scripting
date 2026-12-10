@@ -6,7 +6,9 @@ import {
   Image,
   NavigationStack,
   Section,
+  SecureField,
   Text,
+  TextField,
   Toggle,
   VStack,
 } from "scripting"
@@ -111,6 +113,41 @@ export function SettingsView(props: SettingsViewProps) {
               props.onMixWithOthers(value)
             }}
           />
+        </Section>
+        <Section
+          header={<Text font="footnote" foregroundStyle="secondaryLabel">Navidrome 音乐库</Text>}
+          footer={
+            <Text font="footnote" foregroundStyle="secondaryLabel">
+              填入自建 Navidrome（Subsonic）服务后重新加载页面，Folia 会用这组地址与账号解析并加载音乐库。密码仅保存在本机并随请求下发，不上传第三方。
+            </Text>
+          }
+        >
+          <Toggle
+            title="启用 Navidrome"
+            value={s.navidromeEnabled}
+            onChanged={(value) => props.onSettings({ ...s, navidromeEnabled: value })}
+          />
+          <TextField
+            title="服务器地址"
+            value={s.navidromeUrl}
+            onChanged={(value) => props.onSettings({ ...s, navidromeUrl: value })}
+            prompt="https://music.example.com"
+            keyboardType="URL"
+            autocorrectionDisabled
+          />
+          <TextField
+            title="用户名"
+            value={s.navidromeUsername}
+            onChanged={(value) => props.onSettings({ ...s, navidromeUsername: value })}
+            autocorrectionDisabled
+          />
+          <SecureField
+            title="密码"
+            value={s.navidromePassword}
+            onChanged={(value) => props.onSettings({ ...s, navidromePassword: value })}
+            prompt="Navidrome 密码"
+          />
+          <Button title="保存并重新加载页面" action={props.onReload} />
         </Section>
         <Section
           header={<Text font="footnote" foregroundStyle="secondaryLabel">关于锁屏面板</Text>}

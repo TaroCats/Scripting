@@ -118,6 +118,10 @@ export const DEFAULT_SETTINGS: Settings = {
   edgeToEdge: true,
   nativePlayback: true,
   mixWithOthers: false,
+  navidromeEnabled: false,
+  navidromeUrl: "",
+  navidromeUsername: "",
+  navidromePassword: "",
 }
 
 export function loadSettings(): Settings {
@@ -134,6 +138,13 @@ export function loadSettings(): Settings {
     nativePlayback: true,
     mixWithOthers:
       typeof raw.mixWithOthers === "boolean" ? raw.mixWithOthers : DEFAULT_SETTINGS.mixWithOthers,
+    navidromeEnabled:
+      typeof raw.navidromeEnabled === "boolean" ? raw.navidromeEnabled : DEFAULT_SETTINGS.navidromeEnabled,
+    navidromeUrl: typeof raw.navidromeUrl === "string" ? raw.navidromeUrl : DEFAULT_SETTINGS.navidromeUrl,
+    navidromeUsername:
+      typeof raw.navidromeUsername === "string" ? raw.navidromeUsername : DEFAULT_SETTINGS.navidromeUsername,
+    navidromePassword:
+      typeof raw.navidromePassword === "string" ? raw.navidromePassword : DEFAULT_SETTINGS.navidromePassword,
   }
 }
 
