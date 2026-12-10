@@ -1,0 +1,63 @@
+/**
+ * Plain data contracts shared by the app, widget and intents.
+ * No platform APIs here: safe to import from any host extension.
+ */
+
+export type PlaybackState = {
+  title: string;
+  artist: string;
+  album: string;
+  artwork: string;
+  playing: boolean;
+  position: number;
+  duration: number;
+  /** The page registered a `nexttrack` media-session handler, so skipping works. */
+  canNext?: boolean;
+  /** The page registered a `previoustrack` media-session handler. */
+  canPrev?: boolean;
+  /** Wall-clock time (ms) when this sample was taken. */
+  at: number;
+};
+
+export type DeviceHingeContext = {
+  status: "closed" | "partiallyOpen" | "fullyOpen" | "unknown";
+  angle: {
+    degrees: number;
+    radians: number;
+  };
+};
+
+export type Settings = {
+  url: string;
+  /** Keep the screen on while playing. */
+  keepAwake: boolean;
+  /** Hold the background audio resource so the page keeps running off-screen. */
+  backgroundAudio: boolean;
+  /** Let the page paint under the notch and home indicator (true full screen). */
+  edgeToEdge: boolean;
+  /** Route real audio output through Scripting's native AVPlayer instead of the page's Web Audio. */
+  nativePlayback: boolean;
+};
+
+/**
+ * A transport command. `toggle` flips play/pause, `next` / `prev` move through the
+ * page's queue. All three are executed inside the page, never by the native side.
+ */
+export type TransportAction = "toggle" | "next" | "prev";
+
+/**
+ * The cover art of the current track, cached so the widget extension can draw it without a
+ * network round trip (and without a remote fetch budget).
+ * `color` is the accent extracted from the artwork itself.
+ */
+export type ArtworkInfo = {
+  /** Original remote URL, used to detect when the cover changed. */
+  url: string;
+  /** JPEG in `FileManager.appGroupDocumentsDirectory`. */
+  filePath: string;
+  /** `#RRGGBB` accent picked from the artwork palette. */
+  color: string;
+  at: number;
+};
+
+export type PendingCommand = { action: TransportAction; at: number };

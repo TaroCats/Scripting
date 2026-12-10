@@ -1,0 +1,54 @@
+/**
+ * Cover cache: download once per track, bake a blurred backdrop and extract the accent.
+ * Files live in the app group so the widget extension can draw them without a fetch.
+ */
+import { Widget } from "scripting"
+import { artworkBlurPath, artworkExists, artworkPath, readArtwork, writeArtwork } from "../shared/storage"
+import type { ArtworkInfo, PlaybackState } from "../shared/types"
+import { pickAccent } from "../theme"
+import { publishNowPlaying } from "./nowPlaying"
+
+let artworkInFlight: string | null = null
+
+export async function refreshArtwork(
+  url: string,
+  current: PlaybackState | null,
+  publish: boolean = true,
+): Promise<void> {
+  if (!url) return
+  const cached = readArtwork()
+  if (cached != null && cached.url === url && artworkExists()) return
+  if (artworkInFlight === url) return
+  artworkInFlight = url
+  try {
+    const image = await UIImage.fromURL(url)
+    if (image == null) return
+    const thumb = image.preparingThumbnail({ width: 600, height: 600 }) ?? image
+    const data = thumb.toJPEGData(0.85)
+    if (data == null) return
+    await FileManager.writeAsData(artworkPath(), data)
+
+    // Pre-blurred backdrop for the medium / large widgets. It has to be generated at a
+    // decent size: `Image` ignores `scaleToFill` when upscaling a tiny bitmap, so a 120px
+    // blur renders as a small square in the middle of the card instead of filling it.
+    const small = image.preparingThumbnail({ width: 600, height: 600 }) ?? thumb
+    const blurred = small.blurred(48) ?? small
+    const blurData = blurred.toJPEGData(0.7)
+    if (blurData != null) await FileManager.writeAsData(artworkBlurPath(), blurData)
+    const color = pickAccent(
+      image.dominantColors(6).map((entry) => ({ hex: entry.color.hex, fraction: entry.fraction })),
+    )
+    const info: ArtworkInfo = { url, filePath: artworkPath(), color, at: Date.now() }
+    writeArtwork(info)
+    // New cover → new colors: repaint the widget and refresh the system panel's artwork.
+    Widget.reloadAll()
+    // On the native route the AVPlayer engine owns the Now Playing panel; publishing here
+    // would overwrite it with a page-shaped entry. The native side re-reads artworkPath()
+    // on its next state emit (~500ms), so the new cover still reaches the panel.
+    if (publish && current != null) publishNowPlaying(current)
+  } catch (error) {
+    console.log("Folia: artwork cache failed", String(error))
+  } finally {
+    if (artworkInFlight === url) artworkInFlight = null
+  }
+}

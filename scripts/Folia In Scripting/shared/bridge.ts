@@ -1,0 +1,389 @@
+/**
+ * JavaScript injected into the page at `documentStart`.
+ *
+ * Three independent pieces, kept as strings because the page runs in WKWebView:
+ * - BRIDGE_FULLSCREEN: viewport-fit and safe-area CSS variables
+ * - BRIDGE_TRANSPORT: native-callable play/pause/skip/seek helpers
+ * - BRIDGE_MEDIA: media-element sampling posted back through `foliaState`
+ */
+export const BRIDGE_FULLSCREEN = String.raw`
+  // 全屏：让页面铺满整块屏幕，包括刘海与底部 Home 指示条所在的区域。
+  // WKWebView 只有在 viewport 带 viewport-fit=cover 时才不会把布局视口缩到安全区内。
+  function applyViewportFit() {
+    try {
+      var meta = document.querySelector('meta[name="viewport"]');
+      if (!meta) {
+        meta = document.createElement("meta");
+        meta.setAttribute("name", "viewport");
+        (document.head || document.documentElement).appendChild(meta);
+      }
+      var content = meta.getAttribute("content") || "width=device-width, initial-scale=1.0";
+      if (content.indexOf("viewport-fit") === -1) {
+        meta.setAttribute("content", content + ", viewport-fit=cover");
+      }
+    } catch (e) {}
+  }
+
+  function applyFullBleed() {
+    try {
+      var style = document.getElementById("folia-full-bleed");
+      if (!style) {
+        style = document.createElement("style");
+        style.id = "folia-full-bleed";
+        style.textContent =
+          ":root{--folia-safe-top:env(safe-area-inset-top,0px);" +
+          "--folia-safe-bottom:env(safe-area-inset-bottom,0px);" +
+          "--folia-safe-left:env(safe-area-inset-left,0px);" +
+          "--folia-safe-right:env(safe-area-inset-right,0px);}";
+        (document.head || document.documentElement).appendChild(style);
+      }
+    } catch (e) {}
+  }
+
+  applyViewportFit();
+  applyFullBleed();
+  document.addEventListener("DOMContentLoaded", function () {
+    applyViewportFit();
+    applyFullBleed();
+  });
+`;
+
+export const BRIDGE_MEDIA = String.raw`
+  var lastKey = "";
+  var lastPost = 0;
+
+  try {
+    var originalPlay = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      window.__foliaMedia = this;
+      return originalPlay.apply(this, arguments);
+    };
+  } catch (e) {}
+
+  document.addEventListener("play", function (event) {
+    var el = event && event.target;
+    if (el && el.tagName && (el.tagName === "AUDIO" || el.tagName === "VIDEO")) {
+      window.__foliaMedia = el;
+    }
+  }, true);
+
+  function hasSource(el) {
+    if (!el) return false;
+    return !!(el.currentSrc || el.src || el.querySelector("source"));
+  }
+
+  function pickMedia() {
+    var tracked = window.__foliaMedia;
+    if (tracked && hasSource(tracked)) return tracked;
+    var list = document.querySelectorAll("audio,video");
+    var best = null;
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i];
+      if (!hasSource(el)) continue;
+      if (!best) best = el;
+      if (!el.paused && !el.ended) return el;
+    }
+    return best;
+  }
+
+  function readMetadata() {
+    var meta = null;
+    try {
+      meta = navigator.mediaSession && navigator.mediaSession.metadata;
+    } catch (e) {}
+    var title = meta && meta.title ? String(meta.title) : "";
+    var artist = meta && meta.artist ? String(meta.artist) : "";
+    var album = meta && meta.album ? String(meta.album) : "";
+    var artwork = "";
+    try {
+      var list = meta && meta.artwork;
+      if (list && list.length) artwork = list[list.length - 1].src || "";
+    } catch (e) {}
+    if (!title && typeof document.title === "string") {
+      title = document.title.replace(/^[\u25b6\u23f8]\s*/, "");
+    }
+    return { title: title, artist: artist, album: album, artwork: artwork };
+  }
+
+  function forcePlaybackAudioSession() {
+    try {
+      var nav = navigator;
+      if (nav.audioSession && nav.audioSession.type !== 'playback') {
+        nav.audioSession.type = 'playback';
+      }
+    } catch (e) {}
+  }
+
+  function sample() {
+    // Native-audio route: AVPlayer is the only engine and Scripting's MediaPlayer owns
+    // the lock-screen / Dynamic Island panel. A live WKWebView playback audio session
+    // plus mediaSession.playbackState makes iOS hand that panel to WebKit instead, so
+    // the native nowPlayingInfo write is silently ignored. Stay completely out of the way.
+    if (window.__foliaNativeMode === true) return;
+    // WebKit picks music vs video from the page's audio session type. Folia sets it
+    // once during analyser setup; keep asserting it in case the page resets it.
+    forcePlaybackAudioSession();
+    var el = pickMedia();
+    if (!el) return;
+    var meta = readMetadata();
+    if (!meta.title && !meta.artist) return;
+
+    var playing = !el.paused && !el.ended;
+    // WebKit decides which system buttons exist from the media session's own state. Without
+    // this the page's nexttrack / previoustrack handlers are registered but never surfaced.
+    try {
+      if (navigator.mediaSession) {
+        navigator.mediaSession.playbackState = playing ? "playing" : "paused";
+      }
+    } catch (e) {}
+    var payload = {
+      title: meta.title,
+      artist: meta.artist,
+      album: meta.album,
+      artwork: meta.artwork,
+      playing: playing,
+      position: Number(el.currentTime) || 0,
+      duration: isFinite(el.duration) ? Number(el.duration) : 0,
+      // The page registers nexttrack / previoustrack itself; we no longer intercept
+      // setActionHandler, so just report that the widget may offer the skip buttons.
+      canNext: true,
+      canPrev: true,
+      at: Date.now()
+    };
+
+    // Include the queue capability in the key: when the page (un)registers its handlers
+    // the widget has to add or drop the skip buttons even if the track did not change.
+    var key =
+      payload.title + "|" + payload.artist + "|" + (playing ? "1" : "0") +
+      (payload.canNext ? "|n" : "") + (payload.canPrev ? "|p" : "");
+    var now = Date.now();
+    if (key === lastKey && now - lastPost < 5000) return;
+    lastKey = key;
+    lastPost = now;
+
+    try {
+      window.webkit.messageHandlers.foliaState.postMessage(payload);
+    } catch (e) {}
+  }
+
+  setInterval(sample, 1000);
+
+  var events = ["play", "pause", "ended", "loadedmetadata", "durationchange", "seeked", "playing"];
+  for (var i = 0; i < events.length; i++) {
+    document.addEventListener(events[i], sample, true);
+  }
+
+  setTimeout(sample, 400);
+`;
+
+/**
+ * Skip previous / next. The page owns the queue, so the only honest way to move it is to
+ * emulate the media key and let WebKit invoke the page's own media-session handler.
+ */
+export const BRIDGE_TRANSPORT = String.raw`
+  // NOTE: navigator.mediaSession.setActionHandler is deliberately NOT wrapped.
+  // WebKit only turns the page's own handlers into system lock-screen command targets
+  // when they are registered directly; shadowing the method breaks that mapping.
+
+  function clickControl(pattern) {
+    // Icon-only controls often hide the label on a child <title>/<span>, and players do use
+    // plain clickable divs. Match those too instead of only <button>/<a>.
+    var nodes = document.querySelectorAll("button,[role='button'],a,[onclick],div[tabindex],span[tabindex]");
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      var label = (
+        el.getAttribute("aria-label") ||
+        el.getAttribute("title") ||
+        el.getAttribute("alt") ||
+        el.innerText ||
+        el.textContent ||
+        ""
+      ).trim();
+      if (!label && el.querySelector) {
+        var child = el.querySelector("title,[aria-label],[title]");
+        if (child != null) {
+          label = (child.textContent || child.getAttribute("aria-label") || child.getAttribute("title") || "").trim();
+        }
+      }
+      if (!label) continue;
+      if (pattern.test(label)) {
+        try {
+          el.click();
+          return true;
+        } catch (e) {}
+      }
+    }
+    return false;
+  }
+
+  /** Called from native: play or pause the active media element. */
+  window.__foliaSetPlaying = function (playing) {
+    var el = pickMedia();
+    if (!el) return "none";
+    try {
+      if (playing) {
+        var started = el.play();
+        // Never await: playback may need to leave the page before it settles.
+        if (started && typeof started.catch === "function") started.catch(function () {});
+        return "playing";
+      }
+      el.pause();
+      return "paused";
+    } catch (e) {
+      return "error";
+    }
+  };
+
+  window.__foliaToggle = function () {
+    var el = pickMedia();
+    if (!el) return "none";
+    return window.__foliaSetPlaying(el.paused);
+  };
+
+  /** Called from native: seek to an absolute position (lock-screen scrubber). */
+  window.__foliaSeek = function (seconds) {
+    var el = pickMedia();
+    if (!el) return "none";
+    var duration = isFinite(el.duration) ? Number(el.duration) : 0;
+    var target = Number(seconds);
+    if (!isFinite(target)) return "invalid";
+    if (target < 0) target = 0;
+    if (duration > 0 && target > duration) target = duration;
+    try {
+      el.currentTime = target;
+      return "seeked";
+    } catch (e) {
+      return "error";
+    }
+  };
+
+  /** Called from native: click the page's labelled skip control. */
+  window.__foliaSkip = function (direction) {
+    var isNext = direction !== "prev";
+    // Never synthesise a media key here — untrusted events reach WebKit's native
+    // command path and can crash the app. DOM clicks stay inside the page.
+    var nextPattern = /下一|下首|next|skip[\s_-]*forward|forward|快进/i;
+    var prevPattern = /上一|上首|prev|previous|skip[\s_-]*back|backward|快退/i;
+    return clickControl(isNext ? nextPattern : prevPattern) ? "click" : "none";
+  };
+`;
+
+/**
+ * iOS / WKWebView maps Media Session track handlers to lock-screen prev/next buttons ONLY
+ * when the handlers are registered after playback actually begins. Folia registers its four
+ * handlers at React mount (page load), which is too early — so iOS falls back to the
+ * video-style ±10s seek buttons.
+ *
+ * Fix: on the first genuine `playing` event, register the handlers again with the real
+ * (unwrapped) setActionHandler. This deliberately does NOT wrap or shadow the method —
+ * shadowing it is what previously broke WebKit's command-target mapping (grey buttons).
+ * Handler bodies reuse the DOM-click / play helpers, so skipping stays inside the page and
+ * never reaches WebKit's native media-key path (which used to crash the app).
+ */
+export const BRIDGE_SESSION = String.raw`
+  (function () {
+    if (window.__foliaSessionScriptInstalled) return;
+    window.__foliaSessionScriptInstalled = true;
+    window.__foliaSessionArmed = 'pending';
+
+    function armTrackCommands() {
+      // On the native-audio route Scripting's MediaPlayer.commandHandler owns the
+      // lock-screen buttons. Registering WebKit's media-session handlers here makes iOS
+      // treat WKWebView as the now-playing owner and steals the panel from the native engine.
+      if (window.__foliaNativeMode === true) {
+        window.__foliaSessionArmed = 'skipped-native-route';
+        return true;
+      }
+      if (window.__foliaSessionArmed === 'armed') return true;
+      var ms = navigator.mediaSession;
+      if (!ms || typeof ms.setActionHandler !== 'function') return false;
+      try {
+        ms.setActionHandler('play', function () {
+          return window.__foliaSetPlaying ? window.__foliaSetPlaying(true) : undefined;
+        });
+        ms.setActionHandler('pause', function () {
+          return window.__foliaSetPlaying ? window.__foliaSetPlaying(false) : undefined;
+        });
+        ms.setActionHandler('previoustrack', function () {
+          return window.__foliaSkip ? window.__foliaSkip('prev') : undefined;
+        });
+        ms.setActionHandler('nexttrack', function () {
+          return window.__foliaSkip ? window.__foliaSkip('next') : undefined;
+        });
+        window.__foliaSessionArmed = 'armed';
+        return true;
+      } catch (e) {
+        window.__foliaSessionArmed = 'error:' + String(e && e.message ? e.message : e);
+        return false;
+      }
+    }
+
+    // First genuine playback is the moment iOS is listening for track handlers.
+    document.addEventListener('playing', function () { armTrackCommands(); }, true);
+
+    // The element may already be playing when the bridge installs (reload with restored
+    // playback); catch that case without looping forever.
+    var tries = 0;
+    var poll = setInterval(function () {
+      var el = window.__foliaMedia;
+      if (el && !el.paused && !el.ended) armTrackCommands();
+      if (++tries >= 30) clearInterval(poll);
+    }, 1000);
+  })();
+`;
+
+/**
+ * Native playback route (opt-in). The page posts commands through `foliaNative`; native pushes
+ * state back by calling `window.__foliaNativeState(payload)`. A listener list lets the Folia
+ * bundle subscribe without relying on global function replacement.
+ */
+export const BRIDGE_NATIVE = String.raw`
+  // The host bakes the native-route flag into the page URL (?__foliaNative=1). Reading it
+  // here at documentStart - before the app bundle runs - removes the race where React's
+  // audio bridge mounted while the flag was still false (loadFinish flips it later), which
+  // left the native engine activated but never handed the current track: no Now Playing,
+  // no progress clock, no visualizer. A same-document evaluateJavaScript assignment made
+  // with applyNativeMode() is honoured too, so runtime toggles stay immediate.
+  window.__foliaNativeMode =
+    /(?:^|[?&])__foliaNative=1(?:&|$)/.test((location && location.search) || '') ||
+    window.__foliaNativeMode === true;
+  window.__foliaNativeStateListeners = [];
+  window.__foliaNativeState = function (payload) {
+    var list = window.__foliaNativeStateListeners || [];
+    for (var i = 0; i < list.length; i++) {
+      try { list[i](payload); } catch (e) {}
+    }
+  };
+  window.__foliaNativeOnState = function (listener) {
+    if (typeof listener !== 'function') return function () {};
+    var list = window.__foliaNativeStateListeners || (window.__foliaNativeStateListeners = []);
+    list.push(listener);
+    return function () {
+      var at = list.indexOf(listener);
+      if (at >= 0) list.splice(at, 1);
+    };
+  };
+  window.__foliaNativeCommand = function (command) {
+    try {
+      window.webkit.messageHandlers.foliaNative.postMessage(command);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  };
+`;
+
+/** The complete documentStart script: full-screen prelude + transport + media sampler + session. */
+export function bridgeScript(): string {
+  return (
+    "(function () {\n" +
+    "  if (window.__foliaNativeBridge) return;\n" +
+    "  window.__foliaNativeBridge = true;\n" +
+    BRIDGE_FULLSCREEN +
+    BRIDGE_TRANSPORT +
+    BRIDGE_MEDIA +
+    BRIDGE_SESSION +
+    BRIDGE_NATIVE +
+    "})();\n"
+  )
+}

@@ -4,6 +4,84 @@ declare const vpnResourceRefBrand: unique symbol
 
 declare global {
 
+  type AgentProviderMiddlewareJSON = null | string | number | boolean
+    | readonly AgentProviderMiddlewareJSON[]
+    | { readonly [key: string]: AgentProviderMiddlewareJSON }
+
+  interface AgentProviderMiddlewareRequest {
+    readonly url: string
+    readonly method: string
+    readonly headers: Readonly<Record<string, string>>
+    readonly body?: AgentProviderMiddlewareJSON
+  }
+
+  interface AgentProviderMiddlewarePatch {
+    headers?: { set?: Readonly<Record<string, string>>; remove?: readonly string[] }
+    path?: string
+    query?: readonly { name: string; value?: string | null }[]
+    body?: AgentProviderMiddlewareJSON
+  }
+
+  interface AgentProviderMiddlewareResponse {
+    readonly status: number
+    readonly ok: boolean
+    readonly headers: { get(name: string): string | null }
+    readonly body: {
+      getReader(): {
+        read(): Promise<{ done: boolean; value?: Uint8Array }>
+        cancel(): Promise<void>
+        releaseLock(): void
+      }
+    } | null
+    arrayBuffer(): Promise<ArrayBuffer>
+    json(): Promise<unknown>
+    text(): Promise<string>
+  }
+
+  interface AgentProviderMiddlewareForwardedResponse {
+    readonly status: number
+    readonly __providerMiddlewareResponse: unique symbol
+  }
+
+  type AgentProviderMiddlewarePurpose = "chat" | "subagent" | "assistant" | "title" | "compaction"
+    | "vision" | "image" | "modelDiscovery" | "usage" | (string & {})
+
+  interface AgentProviderMiddlewareContext {
+    readonly providerId: string
+    readonly protocol: string
+    readonly modelId?: string
+    readonly purpose: AgentProviderMiddlewarePurpose
+    readonly operation: string
+    readonly requestId: string
+    readonly conversationId?: string
+    readonly signal: {
+      readonly aborted: boolean
+      readonly reason: unknown
+      throwIfAborted(): void
+    }
+    /** Calls a script service bound to this middleware and waits for its JSON reply before sending the request. */
+    callService<T extends ScriptSession.Value = ScriptSession.Value>(
+      alias: string, message: ScriptSession.Value, options?: { timeout?: number },
+    ): Promise<T>
+    fetchProvider(patch?: AgentProviderMiddlewarePatch): Promise<AgentProviderMiddlewareForwardedResponse>
+    fetch(url: string, options?: {
+      method?: string
+      headers?: Record<string, string> | [string, string][]
+      body?: string
+      credential?: string
+    }): Promise<AgentProviderMiddlewareResponse>
+  }
+
+  type AgentProviderMiddlewareResult =
+    | { kind: "pass" }
+    | ({ kind: "rewrite" } & AgentProviderMiddlewarePatch)
+    | { kind: "respond"; response: AgentProviderMiddlewareResponse | AgentProviderMiddlewareForwardedResponse }
+
+  type AgentProviderMiddleware = (
+    request: AgentProviderMiddlewareRequest,
+    context: AgentProviderMiddlewareContext,
+  ) => AgentProviderMiddlewareResult | Promise<AgentProviderMiddlewareResult>
+
   type VideoPlaybackState = 'idle' | 'loading' | 'ready' | 'playing' | 'paused' | 'buffering' | 'seeking' | 'ended' | 'failed' | 'disposed'
   interface VideoPlaybackQueueItem {
     id: string

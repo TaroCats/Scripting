@@ -1,0 +1,142 @@
+/** Settings sheet: URL, runtime toggles, upstream link and manual transport controls. */
+import {
+  Button,
+  Form,
+  HStack,
+  Image,
+  NavigationStack,
+  Section,
+  Text,
+  Toggle,
+  VStack,
+} from "scripting"
+import { formatTime } from "../shared/storage"
+import type { DeviceHingeContext, PlaybackState, Settings, TransportAction } from "../shared/types"
+
+export type SettingsViewProps = {
+  settings: Settings
+  now: PlaybackState | null
+  confirmClose: boolean
+  hingeStatus: DeviceHingeContext["status"]
+  onSettings: (next: Settings) => void
+  onConfirmClose: (value: boolean) => void
+  onClose: () => void
+  onDone: () => void
+  onReload: () => void
+  onTransport: (action: TransportAction) => void
+  onClearDisplay: () => void
+  onBackgroundAudio: (enabled: boolean) => void
+  onWakeLock: (enabled: boolean) => void
+  onNativePlayback: (enabled: boolean) => void
+}
+
+export function SettingsView(props: SettingsViewProps) {
+  const s = props.settings
+  return (
+    <NavigationStack background="#09090b">
+      <Form
+        navigationBarTitleDisplayMode="inline"
+        toolbar={{
+          topBarLeading: <Button title="关闭" action={() => props.onConfirmClose(true)} />,
+          principal: (
+            <Text font="headline" fontWeight="semibold">
+              设置
+            </Text>
+          ),
+          topBarTrailing: <Button title="完成" action={props.onDone} />,
+        }}
+        confirmationDialog={{
+          title: "关闭 Folia？",
+          message: <Text font="footnote">正在播放的内容会停止，锁屏/灵动岛的播放信息也会消失。</Text>,
+          isPresented: props.confirmClose,
+          onChanged: props.onConfirmClose,
+          actions: (
+            <VStack>
+              <Button title="关闭应用" role="destructive" action={props.onClose} />
+              <Button title="取消" role="cancel" action={() => props.onConfirmClose(false)} />
+            </VStack>
+          ),
+        }}
+      >
+        <Section
+          header={<Text font="footnote" foregroundStyle="secondaryLabel">网页</Text>}
+          footer={
+            <Text font="footnote" foregroundStyle="secondaryLabel">
+              播放器已从脚本内置的网页文件启动，不依赖在线站点。音乐搜索、歌单与 AI 配色仍需联网。
+            </Text>
+          }
+        >
+          <Button title="重新加载页面" action={props.onReload} />
+        </Section>
+
+        <Section
+          header={<Text font="footnote" foregroundStyle="secondaryLabel">运行</Text>}
+          footer={
+            <Text font="footnote" foregroundStyle="secondaryLabel">
+              后台保活会占用系统的后台音频资源，关掉后切到后台可能被系统挂起。
+            </Text>
+          }
+        >
+          <Toggle
+            title="后台保活"
+            value={s.backgroundAudio}
+            onChanged={(value) => {
+              props.onSettings({ ...s, backgroundAudio: value })
+              props.onBackgroundAudio(value)
+            }}
+          />
+          <Toggle
+            title="播放时保持屏幕常亮"
+            value={s.keepAwake}
+            onChanged={(value) => {
+              props.onSettings({ ...s, keepAwake: value })
+              props.onWakeLock(value && (props.now?.playing ?? false))
+            }}
+          />
+        </Section>
+
+        <Section
+          header={<Text font="footnote" foregroundStyle="secondaryLabel">实验</Text>}
+          footer={
+            <Text font="footnote" foregroundStyle="secondaryLabel">
+              开启后由 Scripting 原生播放器发声，后台播放与锁屏控制更稳定；此时网页内的 EQ、自动混音、分轨调音与实时频谱会停用。切换后需要重新加载页面。
+            </Text>
+          }
+        >
+          <Toggle
+            title="原生播放（实验）"
+            value={s.nativePlayback}
+            onChanged={(value) => {
+              props.onSettings({ ...s, nativePlayback: value })
+              props.onNativePlayback(value)
+              props.onReload()
+            }}
+          />
+        </Section>
+
+        <Section title="界面">
+          <Toggle
+            title="全屏铺满（含刘海）"
+            value={s.edgeToEdge}
+            onChanged={(value) => props.onSettings({ ...s, edgeToEdge: value })}
+          />
+          {props.hingeStatus === "partiallyOpen" ? (
+            <HStack spacing={6}>
+              <Image systemName="ipad.landscape" foregroundStyle="secondaryLabel" font="caption" />
+              <Text font="footnote" foregroundStyle="secondaryLabel">
+                铰链半开：左右分屏布局
+              </Text>
+            </HStack>
+          ) : null}
+        </Section>
+
+        <Section header={<Text font="footnote" foregroundStyle="secondaryLabel">上游</Text>}>
+          <Button
+            title="打开 Folia 上游 Release"
+            action={() => Safari.openURL("https://github.com/chthollyphile/folia-major/releases/latest")}
+          />
+        </Section>
+      </Form>
+    </NavigationStack>
+  )
+}
