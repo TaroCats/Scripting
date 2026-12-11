@@ -36,6 +36,9 @@ type LoadCommand = {
   artwork?: string
   position?: number
   headers?: Record<string, string>
+  /** Playback intent. Defaults to true: an explicit tap / skip / auto-advance must sound. The page
+   *  sends false when it is only restoring a remembered song at boot with no user action. */
+  autoplay?: boolean
 }
 
 type LocalStartCommand = {
@@ -47,6 +50,8 @@ type LocalStartCommand = {
   album?: string
   artwork?: string
   position?: number
+  /** Same playback intent as `load`; see the note there. */
+  autoplay?: boolean
 }
 
 type LocalChunkCommand = { cmd: "loadLocalChunk"; id: string; base64: string }
@@ -79,6 +84,7 @@ let meta: Meta = { title: "", artist: "", album: "", id: "", artwork: "" }
 let pendingPosition = 0
 let localChunks: string[] | null = null
 let localMeta: Meta | null = null
+let localAutoplay = true
 let loggedNowPlayingTitle = ""
 /** Last app-owned queue push, replayed when the page (re)mounts and asks for it. */
 let lastAppQueuePush: Record<string, unknown> | null = null
@@ -352,7 +358,7 @@ function stopPolling(): void {
   pollTimer = null
 }
 
-function loadSource(src: string, nextMeta: Meta, position: number, headers?: Record<string, string>): void {
+function loadSource(src: string, nextMeta: Meta, position: number, headers?: Record<string, string>, autoplay = true): void {
   const active = ensurePlayer()
   meta = nextMeta
   pendingPosition = Number.isFinite(position) && position > 0 ? position : 0
@@ -365,7 +371,11 @@ function loadSource(src: string, nextMeta: Meta, position: number, headers?: Rec
       return
     }
     emit("loaded")
-    safePlayerAction("auto-play", () => active.play())
+    // Only start sounding when this load carries an explicit playing intent. A silent restore
+    // (the page rehydrating its remembered song at boot) loads the source so cover, duration,
+    // lyrics and the progress bar all render, but leaves AVPlayer paused until the user presses
+    // play. Default true keeps every explicit tap / skip / auto-advance sounding unchanged.
+    if (autoplay) safePlayerAction("auto-play", () => active.play())
   })
 }
 
@@ -384,7 +394,7 @@ function finishLocalLoad(id: string): void {
     const safeName = nextMeta.id.replace(/[^a-zA-Z0-9._-]/g, "_")
     const filePath = FileManager.temporaryDirectory + "/folia-native-" + safeName
     FileManager.writeAsDataSync(filePath, data)
-    loadSource(filePath, nextMeta, pendingPosition)
+    loadSource(filePath, nextMeta, pendingPosition, undefined, localAutoplay)
   } catch (error) {
     emit("error", { message: "写入本地音频失败：" + String(error), trackId: id })
   }
@@ -414,7 +424,7 @@ function probeWebViewMedia(): void {
     "catch(e){}" +
     "window.__foliaNativeCommand&&window.__foliaNativeCommand({cmd:'__mediaProbe',data:out})" +
     "}catch(e){window.__foliaNativeCommand&&window.__foliaNativeCommand({cmd:'__mediaProbe',data:{error:String(e)}})}}" +
-    "})()"
+    ")()"
   void controller.evaluateJavaScript(script)
     .catch((e: any) => console.log("Folia native player: WEBVIEW MEDIA push failed " + String(e)))
 }
@@ -509,11 +519,12 @@ export function handleNativeCommand(raw: any): void {
         artist: command.artist ?? "",
         album: command.album ?? "",
         artwork: command.artwork ?? "",
-      }, Number(command.position) || 0, command.headers)
+      }, Number(command.position) || 0, command.headers, command.autoplay !== false)
       break
     }
     case "loadLocalStart": {
       localChunks = []
+      localAutoplay = command.autoplay !== false
       localMeta = {
         id: typeof command.id === "string" ? command.id : "track",
         title: command.title ?? "",
