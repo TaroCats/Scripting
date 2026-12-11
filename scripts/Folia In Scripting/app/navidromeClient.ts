@@ -138,6 +138,33 @@ export function getStreamUrl(config: NavidromeConfig, songId: string): string {
   return buildUrl(config, "stream", { id: songId })
 }
 
+/**
+ * Subsonic documents `duration` as seconds, but servers (and older Navidrome builds) have been
+ * seen returning it as a numeric string or even "m:ss". `Number.isFinite` alone rejects every
+ * string, which made every row fall back to 0 - the "all songs show the same time" bug.
+ */
+function parseDurationSeconds(value: unknown): number {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0
+  }
+  if (typeof value === "string") {
+    const text = value.trim()
+    if (!text) return 0
+    if (text.indexOf(":") >= 0) {
+      const parts = text.split(":").map(part => Number(part.trim()))
+      if (parts.length > 0 && parts.every(part => Number.isFinite(part))) {
+        let seconds = 0
+        for (const part of parts) seconds = seconds * 60 + part
+        return Math.max(0, Math.round(seconds))
+      }
+      return 0
+    }
+    const numeric = Number(text)
+    return Number.isFinite(numeric) ? Math.max(0, Math.round(numeric)) : 0
+  }
+  return 0
+}
+
 function toTrack(config: NavidromeConfig, song: SubsonicSong): NativeNavidromeTrack | null {
   const id = typeof song.id === "string" ? song.id : ""
   if (!id) return null
@@ -148,7 +175,7 @@ function toTrack(config: NavidromeConfig, song: SubsonicSong): NativeNavidromeTr
     artist: song.artist || "",
     album: song.album || "",
     artwork: coverArtId ? buildUrl(config, "getCoverArt", { id: coverArtId, size: 600 }) : "",
-    duration: Number.isFinite(song.duration) ? Math.max(0, Math.round(Number(song.duration))) : 0,
+    duration: parseDurationSeconds(song.duration),
     streamUrl: getStreamUrl(config, id),
     coverArtId,
     albumId: typeof song.albumId === "string" ? song.albumId : "",

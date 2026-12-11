@@ -118,7 +118,11 @@ export async function loadNavidromeLibrary(
   }
   const list = await fetchSongList(cfg)
   tracks = list
-  currentIndex = list.length > 0 ? 0 : -1
+  // Build the list only. Do NOT select track 0 at boot: applied on the page, a selected
+  // currentIndex sets currentSong -> audioSrc -> native `load` -> auto-play, which made the
+  // script start sounding on first launch with no user action. Leave nothing selected until
+  // the user taps a row / skip / play; those paths call playAt() and set the index themselves.
+  currentIndex = -1
   setNativeQueueController(controller)
   pushQueue()
   console.log("Folia navidrome queue: loaded " + tracks.length + " songs into the native queue")
