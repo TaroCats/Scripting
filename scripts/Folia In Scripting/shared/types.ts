@@ -48,6 +48,10 @@ export type Settings = {
   navidromeUrl: string;
   navidromeUsername: string;
   navidromePassword: string;
+  /** Mirror of the web "cache songs" setting, driven by the native cache sheet. */
+  mediaCacheEnabled: boolean;
+  /** Mirror of the web cache ceiling in GB (0 = unlimited). */
+  mediaCacheLimitGb: number;
 };
 
 /**
@@ -98,4 +102,27 @@ export type QueueSnapshot = {
   /** id of the song Folia is currently on; highlighted in the native list. */
   currentId: string;
   at: number;
+};
+
+/**
+ * The cache categories Folia keeps on disk. Mirrored from the web build so the native settings
+ * sheet can show and clear the very same buckets the web cache manager used to expose.
+ */
+export type CacheCategory =
+  | "playlist"
+  | "lyrics"
+  | "cover"
+  | "media"
+  | "analysis"
+  | "volumeBalance";
+
+/** Byte sizes per cache category, plus the number of cached audio files. */
+export type CacheUsage = {
+  playlist: number;
+  lyrics: number;
+  cover: number;
+  media: number;
+  analysis: number;
+  volumeBalance: number;
+  mediaCount: number;
 };

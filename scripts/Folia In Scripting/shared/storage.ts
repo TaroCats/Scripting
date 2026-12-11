@@ -5,6 +5,7 @@
  */
 import {
   type ArtworkInfo,
+  type CacheUsage,
   type PendingCommand,
   type PlaybackState,
   type QueueSnapshot,
@@ -122,6 +123,8 @@ export const DEFAULT_SETTINGS: Settings = {
   navidromeUrl: "",
   navidromeUsername: "",
   navidromePassword: "",
+  mediaCacheEnabled: true,
+  mediaCacheLimitGb: 0,
 }
 
 export function loadSettings(): Settings {
@@ -145,6 +148,12 @@ export function loadSettings(): Settings {
       typeof raw.navidromeUsername === "string" ? raw.navidromeUsername : DEFAULT_SETTINGS.navidromeUsername,
     navidromePassword:
       typeof raw.navidromePassword === "string" ? raw.navidromePassword : DEFAULT_SETTINGS.navidromePassword,
+    mediaCacheEnabled:
+      typeof raw.mediaCacheEnabled === "boolean" ? raw.mediaCacheEnabled : DEFAULT_SETTINGS.mediaCacheEnabled,
+    mediaCacheLimitGb:
+      typeof raw.mediaCacheLimitGb === "number" && Number.isFinite(raw.mediaCacheLimitGb) && raw.mediaCacheLimitGb >= 0
+        ? raw.mediaCacheLimitGb
+        : DEFAULT_SETTINGS.mediaCacheLimitGb,
   }
 }
 
@@ -162,6 +171,50 @@ export function writePlayback(state: PlaybackState | null): void {
     return
   }
   Storage.set(KEY_PLAYBACK, state, { shared: true })
+}
+
+const KEY_CACHE_USAGE = "folia.cacheUsage"
+
+export const EMPTY_CACHE_USAGE: CacheUsage = {
+  playlist: 0,
+  lyrics: 0,
+  cover: 0,
+  media: 0,
+  analysis: 0,
+  volumeBalance: 0,
+  mediaCount: 0,
+}
+
+/** Last cache-usage snapshot pushed by the page, read by the native cache settings sheet. */
+export function readCacheUsage(): CacheUsage {
+  const raw = Storage.get<Partial<CacheUsage>>(KEY_CACHE_USAGE)
+  if (!raw || typeof raw !== "object") return { ...EMPTY_CACHE_USAGE }
+  const num = (value: unknown): number =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0
+  return {
+    playlist: num(raw.playlist),
+    lyrics: num(raw.lyrics),
+    cover: num(raw.cover),
+    media: num(raw.media),
+    analysis: num(raw.analysis),
+    volumeBalance: num(raw.volumeBalance),
+    mediaCount: num(raw.mediaCount),
+  }
+}
+
+/** Store a cache-usage snapshot pushed by the page. */
+export function writeCacheUsage(raw: any): CacheUsage {
+  const usage: CacheUsage = {
+    playlist: Number.isFinite(raw?.playlist) ? Number(raw.playlist) : 0,
+    lyrics: Number.isFinite(raw?.lyrics) ? Number(raw.lyrics) : 0,
+    cover: Number.isFinite(raw?.cover) ? Number(raw.cover) : 0,
+    media: Number.isFinite(raw?.media) ? Number(raw.media) : 0,
+    analysis: Number.isFinite(raw?.analysis) ? Number(raw.analysis) : 0,
+    volumeBalance: Number.isFinite(raw?.volumeBalance) ? Number(raw.volumeBalance) : 0,
+    mediaCount: Number.isFinite(raw?.mediaCount) ? Number(raw.mediaCount) : 0,
+  }
+  Storage.set(KEY_CACHE_USAGE, usage)
+  return usage
 }
 
 const KEY_QUEUE = "folia.queue"

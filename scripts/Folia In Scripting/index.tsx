@@ -66,7 +66,7 @@ async function main() {
     element: <RootView />,
     swipeBackBehavior: "minimize",
     modalPresentationStyle: "fullScreen",
-    // Edge swipe hides the UI instead of killing the script, so audio keeps playing.
+    // Edge 1swipe hides the UI instead of killing the script, so audio keeps playing.
   })
 
   if (playerRuntime.shutdown != null) await playerRuntime.shutdown()

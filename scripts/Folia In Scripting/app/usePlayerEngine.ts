@@ -4,7 +4,7 @@
  * UI-only state (text field, sheets, confirmation) stays in PlayerView. Everything that
  * survives a re-render or talks to a native host lives here.
  */
-import { useRef, useState, Widget } from "scripting"
+import { useEffect, useRef, useState, Widget } from "scripting"
 import {
   clearPendingCommands,
   KEY_SESSION,
@@ -13,14 +13,16 @@ import {
   readPlayback,
   readQueue,
   writeArtwork,
+  writeCacheUsage,
   writePlayback,
   writeQueue,
 } from "../shared/storage"
-import type { PlaybackState, QueueSnapshot, Settings, TransportAction } from "../shared/types"
+import type { CacheCategory, CacheUsage, PlaybackState, QueueSnapshot, Settings, TransportAction } from "../shared/types"
 import { acquireBackgroundAudio, ensureBackgroundAudio, releaseBackgroundAudio } from "./audioSession"
 import { refreshArtwork } from "./artwork"
+import { cacheUsage as readAppCacheUsage } from "./cacheStore"
 import { startLocalServer, type LocalServer } from "./localServer"
-import { configureNativePlayer, disposeNativePlayer, handleNativeCommand, playQueueIndex, setNativeMixWithOthers, setQueueSink, transportNativeQueue } from "./nativePlayer"
+import { configureNativePlayer, disposeNativePlayer, handleNativeCommand, playQueueIndex, sendCacheCommand, setCacheUsageSink, setMediaCacheEnabled, setNativeMixWithOthers, setQueueSink, transportNativeQueue } from "./nativePlayer"
 import { deactivateNavidromeQueue, loadNavidromeLibrary } from "./navidromeQueue"
 import { clearRemoteCommands, publishNowPlaying } from "./nowPlaying"
 import { playerRuntime } from "./playerRuntime"
@@ -66,6 +68,7 @@ function withNavidromeParam(base: string, settings: Settings): string {
 export function usePlayerEngine(settings: Settings) {
   const [loading, setLoading] = useState(true)
   const [queue, setQueue] = useState<QueueSnapshot | null>(() => readQueue())
+  const [cacheUsage, setCacheUsage] = useState<CacheUsage>(() => readAppCacheUsage())
   const [bootStage, setBootStage] = useState<BootStage>("server")
   const [error, setError] = useState<string | null>(null)
   const [now, setNow] = useState<PlaybackState | null>(readPlayback)
@@ -296,6 +299,26 @@ export function usePlayerEngine(settings: Settings) {
     setNativeMixWithOthers(value)
   }
 
+  // --- Cache management (web build owns the bytes; native UI drives the same service) --------
+  /** Read the app-owned cache store directly: counts are true even if the page cache bridge is down. */
+  const refreshCacheUsage = () => {
+    const usage = readAppCacheUsage()
+    writeCacheUsage(usage)
+    setCacheUsage(usage)
+  }
+  /** Native end-of-track cache writes must follow the same switch as the page's cache service. */
+  useEffect(() => {
+    setMediaCacheEnabled(settings.mediaCacheEnabled)
+  }, [settings.mediaCacheEnabled])
+  /** Clear one cache category, then the page reports the new usage. */
+  const clearCacheCategory = (category: CacheCategory) => sendCacheCommand("clear", { category })
+  /** Clear every cache bucket (keeps song comments, matching the old web "clear all"). */
+  const clearAllCaches = () => sendCacheCommand("clearAll")
+  /** Toggle the web media-cache setting (arrives via a fresh usage push). */
+  const setMediaCache = (enabled: boolean) => sendCacheCommand("mediaCache", { enabled })
+  /** Set the web media-cache ceiling in GB (0 = no limit). */
+  const setCacheLimitGb = (gb: number) => sendCacheCommand("cacheLimit", { gb })
+
   /** Play a mirrored queue row: hand the index to the page, which resolves the real source. */
   const playQueue = (index: number) => {
     if (closed.current) return
@@ -358,6 +381,8 @@ export function usePlayerEngine(settings: Settings) {
     configureNativePlayer(controller, handleState)
     // Queue UI sink: page-pushed queue snapshots update the native list in real time.
     setQueueSink((snapshot) => setQueue(snapshot))
+    // Cache UI sink: page-pushed cache usage updates the native cache settings sheet.
+    setCacheUsageSink((usage) => setCacheUsage(usage))
     // CRITICAL: arm the native engine BEFORE the page loads. handleNativeCommand drops
     // every command while `enabled` is false; if the page posts its "load" on mount
     // before loadFinish activates the engine, the song is silently lost — which was the
@@ -442,6 +467,7 @@ export function usePlayerEngine(settings: Settings) {
     }
     Device.setWakeLockEnabled(false)
     setQueueSink(null)
+    setCacheUsageSink(null)
     deactivateNavidromeQueue()
     disposeNativePlayer()
     await releaseBackgroundAudio()
@@ -505,7 +531,13 @@ export function usePlayerEngine(settings: Settings) {
     error,
     now,
     queue,
+    cacheUsage,
     playQueue,
+    refreshCacheUsage,
+    clearCacheCategory,
+    clearAllCaches,
+    setMediaCache,
+    setCacheLimitGb,
     isBooted: () => booted.current,
     boot,
     open,

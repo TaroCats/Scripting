@@ -48,6 +48,12 @@ export function PlayerView(props: {
       onBackgroundAudio={(enabled) => engine.setBackgroundAudio(enabled)}
       onWakeLock={engine.setWakeLock}
       onMixWithOthers={(enabled) => engine.setMixWithOthers(enabled)}
+      cacheUsage={engine.cacheUsage}
+      onRefreshCache={engine.refreshCacheUsage}
+      onClearCache={engine.clearCacheCategory}
+      onClearAllCaches={engine.clearAllCaches}
+      onMediaCache={engine.setMediaCache}
+      onCacheLimit={engine.setCacheLimitGb}
     />
   )
 

@@ -8,10 +8,10 @@
 
 ## ⚠️ 改代码前先确认目录（血泪教训 2026-12-11）
 
-工作区里有两个 Folia 脚本目录，**只有 `scripts/Folia Native Scripting/` 是当前真机跑的**（live sync 目标 = Scripting App 容器 `.build/Folia Native Scripting/`，manifest 的 hash 对应它的源码）。
-- `scripts/Folia In Scripting/` 是旧 web-shell 目录，不在 live sync 链路上。改它 = 白改，真机不生效。
-- **铁律**：动手前先用 `diff`/`shasum` 确认「manifest 里的 hash == 哪个源码目录的 sha256」，以那个目录为准；不要凭会话历史里的旧目录名猜。
-- manifest 位置：`~/Library/Group Containers/group.com.scripting.ios/Documents/.build/Folia Native Scripting/.build-manifest.json`；hash = 源码 SHA-256；新增文件必须编译 .js 进 `.build/` 并登记 hash，否则真机 `Module not found`。编译参数见 `2026-12-10.md`。
+**当前状态（2026-12-11 15:20 复核）**：磁盘上只剩 `scripts/Folia In Scripting/` 一个 Folia 脚本目录，它就是真机在跑的目录；`Folia Native Scripting/` 已不存在。容器 `~/Library/Group Containers/group.com.scripting.ios/Documents/.build/` 下也只剩 `Folia Web/`，没有 `Folia Native Scripting/`，也没有 manifest 文件。此前"`Folia Native Scripting` 才是真机目录、In 是旧目录"的记录已过期，别再按它找目录。
+
+- **铁律不变**：动手前先 `ls` 两个候选目录 + 对比容器 `.build-manifest.json` 的 hash 与源码 sha256，以实际存在且 manifest 命中的那个为准，不要凭会话历史里的旧目录名猜。
+- 若 manifest / `.build/` 不存在（当前就是），说明源码直跑，改完无需手动编译同步；若存在，新增 `.ts/.tsx` 必须编译 .js 进 `.build/` 并登记 hash（hash = 源码 SHA-256），否则真机 `Module not found`。编译参数见 `2026-12-10.md`。
 
 ## 项目结构
 
@@ -39,3 +39,7 @@
 - 组件（`Stepper`/`Picker`）**没有** `disabled` 属性。
 - **`NavigationLink` 的 destination 在 push 时被捕获**，父组件 state 变化不会更新已推入页面的 props。任何编辑页必须用本地 `useState` 驱动 UI，否则步进器/选择器看起来"点了没反应"。
 - **live sync 只同步 manifest 里已有的文件**：新增 `.ts/.tsx` 不会自动进入 Scripting App 的 `.build`，运行时报 `Module ... not found`。修复：manifest hash = 源码 sha256；`.build/*.js` 用缓存 TS 5.9.3 按 `--target ES2015 --module commonjs --jsx react --jsxFactory createElement --esModuleInterop --allowSyntheticDefaultImports --skipLibCheck --noEmitOnError false` 编译（与 App 编译器产物逐字节一致，已对照验证），复制 .js 并把源文件登记进 `.build-manifest.json`。根治要 `scripting-cli` 双向同步（本机未安装）。**补充（2026-12-11）**：`web/` 静态资源目录同样受 manifest 控制——live sync 首次只同步了 18/59 文件（缺 index.html/main.js/css/avatar/worker），必须把 web/ 下全部文件按 sha256 登记进 manifest 并全量复制到 `.build/web/`，否则 WKWebView 加载失败。改完 script.json 等已登记文件后也要同步 .build 并刷新其 hash。
+
+## Web 端代码调整原则（App 适配优先，2026-12-11）
+
+可以对 Web 端代码进行必要的较大幅度调整，不必严格保留现有实现。该部分代码只是为单独适配 App 的 UI 而维护，因此应以 App 界面与交互适配效果为核心，同时保证改动后的代码结构清晰、可维护性良好。

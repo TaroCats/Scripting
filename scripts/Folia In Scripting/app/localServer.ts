@@ -15,6 +15,18 @@
  * removes both failure modes.
  */
 import { Path, Script } from "scripting"
+import type { CacheCategory } from "../shared/types"
+import {
+  cacheClear,
+  cacheClearAll,
+  cacheDelete,
+  cacheGet,
+  cacheKeys,
+  cachePut,
+  cacheUsage,
+  ensureCacheStore,
+  setCacheLimitGb,
+} from "./cacheStore"
 
 export type LocalServer = {
   url: string
@@ -131,6 +143,62 @@ export function startLocalServer(): LocalServer {
     }
   })
 
+  // App-owned cache API. The web build reads and writes every cache entry here, so the
+  // app is the single source of truth for cached bytes, usage, clearing and the GB ceiling.
+  const cacheCategories = ["playlist", "lyrics", "cover", "media", "analysis", "volumeBalance"]
+  const readCacheBody = (req: HttpRequest): Record<string, any> => {
+    const body = (req as any).body
+    const text = typeof body === "string" ? body : body?.toRawString?.()
+    if (!text) return {}
+    try {
+      const parsed = JSON.parse(text)
+      return parsed && typeof parsed === "object" ? parsed : {}
+    } catch {
+      return {}
+    }
+  }
+  server.registerAsyncHandler("/api/cache/get", async (req: HttpRequest) => {
+    const key = req.queryParams.find((q) => q.key === "key")?.value ?? ""
+    if (!key) return jsonResponse(400, JSON.stringify({ error: "missing key" }))
+    return jsonResponse(200, JSON.stringify(cacheGet(key)))
+  })
+  server.registerAsyncHandler("/api/cache/usage", async () =>
+    jsonResponse(200, JSON.stringify(cacheUsage())))
+  server.registerAsyncHandler("/api/cache/put", async (req: HttpRequest) => {
+    const body = readCacheBody(req)
+    if (!body.key) return jsonResponse(400, JSON.stringify({ error: "missing key" }))
+    const kind = body.kind === "blob" ? "blob" : "json"
+    cachePut(String(body.key), kind, body.data, body.mime ? String(body.mime) : undefined)
+    return jsonResponse(200, JSON.stringify({ ok: true }))
+  })
+  server.registerAsyncHandler("/api/cache/delete", async (req: HttpRequest) => {
+    const body = readCacheBody(req)
+    const removed = body.key ? cacheDelete(String(body.key)) : false
+    return jsonResponse(200, JSON.stringify({ ok: true, removed }))
+  })
+  server.registerAsyncHandler("/api/cache/keys", async (req: HttpRequest) => {
+    const body = readCacheBody(req)
+    const prefixes = Array.isArray(body.prefixes) ? body.prefixes.map(String) : []
+    return jsonResponse(200, JSON.stringify({ keys: cacheKeys(prefixes) }))
+  })
+  server.registerAsyncHandler("/api/cache/clear", async (req: HttpRequest) => {
+    const category = String(readCacheBody(req).category ?? "")
+    if (!cacheCategories.includes(category)) {
+      return jsonResponse(400, JSON.stringify({ error: "unknown category" }))
+    }
+    const removed = cacheClear(category as CacheCategory)
+    return jsonResponse(200, JSON.stringify({ ok: true, removed, usage: cacheUsage() }))
+  })
+  server.registerAsyncHandler("/api/cache/clearAll", async () => {
+    const removed = cacheClearAll()
+    return jsonResponse(200, JSON.stringify({ ok: true, removed, usage: cacheUsage() }))
+  })
+  server.registerAsyncHandler("/api/cache/limit", async (req: HttpRequest) => {
+    const gb = Number(readCacheBody(req).gb)
+    setCacheLimitGb(Number.isFinite(gb) && gb >= 0 ? gb : 0)
+    return jsonResponse(200, JSON.stringify({ ok: true, usage: cacheUsage() }))
+  })
+
   // AI theme / segmentation need a serverless runtime + provider key. They were
   // never local; return 501 so the frontend falls back to its default theme.
   server.registerAsyncHandler("/api/generate-theme", async () =>
@@ -151,6 +219,9 @@ export function startLocalServer(): LocalServer {
       body: data ?? undefined,
     })
   })
+
+  // Prepare the app-owned cache store before the page can issue any cache request.
+  ensureCacheStore()
 
   // Prefer the fixed port; fall back to an OS-assigned one on conflict.
   let err = server.start({ port: PREFERRED_PORT, forceIPv4: true })

@@ -4,16 +4,103 @@ import {
   Form,
   HStack,
   Image,
+  NavigationLink,
   NavigationStack,
+  Picker,
   Section,
   SecureField,
+  Spacer,
   Text,
   TextField,
   Toggle,
   VStack,
+  useEffect,
 } from "scripting"
+import { cacheEntries, type CacheEntryInfo } from "./cacheStore"
 import { formatTime } from "../shared/storage"
-import type { DeviceHingeContext, PlaybackState, Settings, TransportAction } from "../shared/types"
+import type { CacheCategory, CacheUsage, DeviceHingeContext, PlaybackState, Settings, TransportAction } from "../shared/types"
+
+/** Human-readable byte size for the cache rows. */
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B"
+  const units = ["B", "KB", "MB", "GB"]
+  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1)
+  const value = bytes / Math.pow(1024, i)
+  return (i === 0 ? value : Number(value.toFixed(2))) + " " + units[i]
+}
+
+/** Human-readable local timestamp for a cache entry row. */
+function formatCachedAt(timestamp: number): string {
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return "—"
+  const d = new Date(timestamp)
+  if (Number.isNaN(d.getTime())) return "—"
+  const pad = (n: number) => (n < 10 ? "0" + n : String(n))
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** A shortened cache key for display: keep a readable prefix and a distinguishable tail. */
+function displayCacheKey(key: string): string {
+  const max = 44
+  return key.length <= max ? key : `${key.slice(0, 28)}…${key.slice(-12)}`
+}
+
+type CacheDetailProps = {
+  label: string
+  entries: CacheEntryInfo[]
+  onClear: () => void
+}
+
+/**
+ * Detail list for one cache category. Reached by tapping that category's row, so the row itself
+ * never carries a destructive action (no more mis-taps on the whole list item).
+ */
+function CacheDetailView({ label, entries, onClear }: CacheDetailProps) {
+  const total = entries.reduce((sum, entry) => sum + entry.size, 0)
+  return (
+    <Form navigationBarTitleDisplayMode="inline">
+      <Section
+        header={
+          <Text font="footnote" foregroundStyle="secondaryLabel">
+            {label} · {entries.length} 项 · {formatBytes(total)}
+          </Text>
+        }
+        footer={
+          <Text font="footnote" foregroundStyle="secondaryLabel">
+            每一条是 App 缓存目录中的一个独立条目。清空只作用于「{label}」，不影响其他分类。
+          </Text>
+        }
+      >
+        {entries.length === 0 ? (
+          <Text font="body" foregroundStyle="secondaryLabel">暂无缓存数据</Text>
+        ) : (
+          entries.map((entry) => (
+            <VStack key={entry.key} spacing={3} alignment="leading">
+              <Text font="body">{displayCacheKey(entry.key)}</Text>
+              <Text font="footnote" foregroundStyle="secondaryLabel">
+                {formatBytes(entry.size)} · {entry.kind === "blob" ? "文件" : "数据"} · {formatCachedAt(entry.timestamp)}
+              </Text>
+            </VStack>
+          ))
+        )}
+      </Section>
+      <Section>
+        <Button title={`清空${label}`} role="destructive" action={onClear} />
+      </Section>
+    </Form>
+  )
+}
+
+/** The six cache buckets Folia keeps, in the same order as the old web 缓存详情 sheet. */
+const CACHE_ROWS: { category: CacheCategory; label: string }[] = [
+  { category: "playlist", label: "歌单数据" },
+  { category: "lyrics", label: "歌词" },
+  { category: "cover", label: "封面" },
+  { category: "media", label: "音频文件" },
+  { category: "analysis", label: "分析数据" },
+  { category: "volumeBalance", label: "智能平衡数据" },
+]
+
+const CACHE_LIMITS_GB = [0, 2, 5, 10, 20, 50]
 
 export type SettingsViewProps = {
   settings: Settings
@@ -30,10 +117,29 @@ export type SettingsViewProps = {
   onBackgroundAudio: (enabled: boolean) => void
   onWakeLock: (enabled: boolean) => void
   onMixWithOthers: (enabled: boolean) => void
+  cacheUsage: CacheUsage
+  onRefreshCache: () => void
+  onClearCache: (category: CacheCategory) => void
+  onClearAllCaches: () => void
+  onMediaCache: (enabled: boolean) => void
+  onCacheLimit: (gb: number) => void
 }
 
 export function SettingsView(props: SettingsViewProps) {
   const s = props.settings
+  // Ask the page for a fresh cache snapshot whenever the settings sheet opens. The answer
+  // arrives over the bridge and updates engine.cacheUsage, which flows back through props.
+  useEffect(() => {
+    props.onRefreshCache()
+  }, [])
+  const setMediaCache = (enabled: boolean) => {
+    props.onSettings({ ...s, mediaCacheEnabled: enabled })
+    props.onMediaCache(enabled)
+  }
+  const setCacheLimit = (gb: number) => {
+    props.onSettings({ ...s, mediaCacheLimitGb: gb })
+    props.onCacheLimit(gb)
+  }
   return (
     <NavigationStack background="#09090b">
       <Form
@@ -114,6 +220,58 @@ export function SettingsView(props: SettingsViewProps) {
             }}
           />
         </Section>
+        <Section
+          header={<Text font="footnote" foregroundStyle="secondaryLabel">缓存管理</Text>}
+          footer={
+            <Text font="footnote" foregroundStyle="secondaryLabel">
+              缓存占用与清理由网页端执行，这里直接操控同一份数据。清空不会删除歌曲评论与本地曲库文件。
+            </Text>
+          }
+        >
+          <Toggle
+            title="缓存歌曲"
+            value={s.mediaCacheEnabled}
+            onChanged={(value) => setMediaCache(value)}
+          />
+          <Picker
+            title="缓存上限"
+            value={s.mediaCacheLimitGb}
+            onChanged={(value: number) => setCacheLimit(value)}
+          >
+            {CACHE_LIMITS_GB.map((gb) => (
+              <Text key={gb} tag={gb}>
+                {gb === 0 ? "不限" : `${gb} GB`}
+              </Text>
+            ))}
+          </Picker>
+          {CACHE_ROWS.map(({ category, label }) => (
+            <NavigationLink
+              key={category}
+              destination={
+                <CacheDetailView
+                  label={label}
+                  entries={cacheEntries(category)}
+                  onClear={() => props.onClearCache(category)}
+                />
+              }
+            >
+              <HStack spacing={8}>
+                <Text font="body">{label}</Text>
+                <Spacer />
+                <Text font="footnote" foregroundStyle="secondaryLabel">
+                  {formatBytes(props.cacheUsage[category])}
+                </Text>
+              </HStack>
+            </NavigationLink>
+          ))}
+          <HStack spacing={8}>
+            <Text font="footnote" foregroundStyle="secondaryLabel">
+              已缓存歌曲 {props.cacheUsage.mediaCount}
+            </Text>
+            <Button title="清空全部缓存" role="destructive" action={props.onClearAllCaches} />
+          </HStack>
+        </Section>
+
         <Section
           header={<Text font="footnote" foregroundStyle="secondaryLabel">Navidrome 音乐库</Text>}
           footer={

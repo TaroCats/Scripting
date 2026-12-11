@@ -17,10 +17,11 @@ export const BRIDGE_FULLSCREEN = String.raw`
         meta.setAttribute("name", "viewport");
         (document.head || document.documentElement).appendChild(meta);
       }
-      var content = meta.getAttribute("content") || "width=device-width, initial-scale=1.0";
-      if (content.indexOf("viewport-fit") === -1) {
-        meta.setAttribute("content", content + ", viewport-fit=cover");
-      }
+      // Fixed scale: pinch / double-tap must never enlarge the embedded app UI.
+      meta.setAttribute(
+        "content",
+        "width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+      );
     } catch (e) {}
   }
 
@@ -40,11 +41,41 @@ export const BRIDGE_FULLSCREEN = String.raw`
     } catch (e) {}
   }
 
+  // WebKit-only pinch gestures, double-tap zoom and multi-touch zoom must never resize the
+  // embedded UI. Single-finger pan, taps, form fields and range sliders stay fully functional:
+  // only gestures with 2+ touches are cancelled, and CSS manipulation keeps tap/pan/scroll.
+  function blockZoom(event) {
+    try { if (event.cancelable) event.preventDefault(); } catch (e) {}
+  }
+
+  function installZoomGuard() {
+    var gestures = ["gesturestart", "gesturechange", "gestureend", "dblclick"];
+    for (var i = 0; i < gestures.length; i++) {
+      document.addEventListener(gestures[i], blockZoom, { passive: false });
+    }
+    document.addEventListener("touchstart", function (event) {
+      if (event.touches && event.touches.length > 1) blockZoom(event);
+    }, { passive: false });
+    document.addEventListener("touchmove", function (event) {
+      if (event.touches && event.touches.length > 1) blockZoom(event);
+    }, { passive: false });
+    var guard = document.getElementById("folia-zoom-guard");
+    if (!guard) {
+      guard = document.createElement("style");
+      guard.id = "folia-zoom-guard";
+      // manipulation keeps panning / taps / input but removes double-tap zoom.
+      guard.textContent = "html,body{touch-action:manipulation;}";
+      (document.head || document.documentElement).appendChild(guard);
+    }
+  }
+
   applyViewportFit();
   applyFullBleed();
+  installZoomGuard();
   document.addEventListener("DOMContentLoaded", function () {
     applyViewportFit();
     applyFullBleed();
+    installZoomGuard();
   });
 `;
 
@@ -395,6 +426,39 @@ export const BRIDGE_NATIVE = String.raw`
   } catch (e) {}
 `;
 
+/**
+ * Cache-management bridge (native settings sheet -> page cache service).
+ *
+ * The web build owns the actual cache bytes (IndexedDB + cover assets), so the native cache UI
+ * drives those same service functions instead of keeping a second copy. `evaluateJavaScript`
+ * cannot return values in this Scripting build, so results travel back over the existing
+ * `foliaNative` message channel: native evaluates `window.__foliaCacheBridge.request(op, payload)`,
+ * the Folia bundle's registered `window.__foliaCacheHandler` performs the operation and answers
+ * through `__foliaNativeCommand({ cmd: '__cacheResult', op, ...usage })`.
+ */
+export const BRIDGE_CACHE = String.raw`
+  window.__foliaCacheBridge = {
+    request: function (op, payload) {
+      var handler = window.__foliaCacheHandler;
+      if (typeof handler !== 'function') {
+        try {
+          window.__foliaNativeCommand({ cmd: '__cacheResult', op: op, ok: false, error: 'handler-not-ready' });
+        } catch (e) {}
+        return 'no-handler';
+      }
+      try {
+        handler(op, payload || {});
+        return 'ok';
+      } catch (e) {
+        try {
+          window.__foliaNativeCommand({ cmd: '__cacheResult', op: op, ok: false, error: String(e) });
+        } catch (e2) {}
+        return 'error';
+      }
+    }
+  };
+`;
+
 /** The complete documentStart script: full-screen prelude + transport + media sampler + session. */
 export function bridgeScript(): string {
   return (
@@ -406,6 +470,7 @@ export function bridgeScript(): string {
     BRIDGE_MEDIA +
     BRIDGE_SESSION +
     BRIDGE_NATIVE +
+    BRIDGE_CACHE +
     "})();\n"
   )
 }

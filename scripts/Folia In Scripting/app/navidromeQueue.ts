@@ -10,6 +10,7 @@
 import type { QueueSnapshot, QueueTrack, Settings } from "../shared/types"
 import {
   fetchSongList,
+  fetchTrackById,
   getStreamUrl,
   readNavidromeConfig,
   type NavidromeConfig,
@@ -77,6 +78,7 @@ function playAt(index: number): void {
     album: track.album,
     artwork: track.artwork,
     position: 0,
+    duration: track.duration,
   })
   pushQueue()
 }
@@ -97,6 +99,44 @@ const controller: NativeQueueController = {
   next: () => advance(1, true),
   prev: () => advance(-1, false),
   playIndex: (index) => playAt(index),
+  // The page sends only a song's stable id, never a queue position: its own list may be a
+  // different Navidrome view (album / playlist / search) whose indices do not line up with ours.
+  // Resolve the id against OUR queue and play that exact song. If it is not in the queue yet,
+  // fetch it by id here (the page never resolves streams) and append it before playing.
+  playById: (id) => {
+    const bare = id.indexOf("navidrome:") === 0 ? id.slice("navidrome:".length) : id
+    const at = tracks.findIndex(track => track.id === bare)
+    if (at >= 0) {
+      playAt(at)
+      return
+    }
+    const cfg = config
+    if (cfg == null || !bare) return
+    void (async () => {
+      try {
+        const track = await fetchTrackById(cfg, bare)
+        if (track == null) {
+          console.log("Folia navidrome queue: playById song not found " + bare)
+          return
+        }
+        tracks.push(track)
+        playAt(tracks.length - 1)
+      } catch (error) {
+        console.log("Folia navidrome queue: playById failed " + String(error))
+      }
+    })()
+  },
+  // A load can also arrive from the page or the lock screen. Follow it with the highlighted row
+  // so the queue, the page and the now-playing log all describe the very same song.
+  syncLoaded: (id) => {
+    // A page-originated load carries a namespaced playback key; the queue stores bare ids.
+    const bare = id.indexOf("navidrome:") === 0 ? id.slice("navidrome:".length) : id
+    const at = tracks.findIndex(track => track.id === bare)
+    if (at >= 0 && at !== currentIndex) {
+      currentIndex = at
+      pushQueue()
+    }
+  },
 }
 
 /**

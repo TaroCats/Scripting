@@ -9,11 +9,14 @@
  * - State is pushed back into the page through `window.__foliaNativeState(...)`; the page owns
  *   the queue, lyrics and visual presentation, this module only owns real audio output.
  */
-import { artworkPath, readQueue, writeQueue } from "../shared/storage"
-import type { PlaybackState, QueueSnapshot } from "../shared/types"
+import { cachePut } from "./cacheStore"
+import { artworkPath, readCacheUsage, readQueue, writeCacheUsage, writeQueue } from "../shared/storage"
+import type { CacheUsage, PlaybackState, QueueSnapshot } from "../shared/types"
 
 type SendState = (payload: Record<string, unknown>) => void
 type SendQueue = (snapshot: QueueSnapshot) => void
+/** notified whenever the page reports a fresh cache-usage snapshot */
+type CacheUsageSink = (usage: CacheUsage) => void
 
 /**
  * A native-side queue controller (currently the app-owned Navidrome queue). When set, it is the
@@ -24,6 +27,12 @@ export type NativeQueueController = {
   next: () => void
   prev: () => void
   playIndex: (index: number) => void
+  /** Play a song by its stable source id, resolved inside the app-owned queue. The page only
+   *  knows a song's identity, never the queue's position: its own list can be a different
+   *  Navidrome view (album / playlist / search) whose indices do not line up with the app's. */
+  playById?: (id: string) => void
+  /** Keep the queue's highlighted row on the song the native engine actually loaded. */
+  syncLoaded?: (id: string) => void
 }
 
 type LoadCommand = {
@@ -35,6 +44,8 @@ type LoadCommand = {
   album?: string
   artwork?: string
   position?: number
+  /** Seconds from the queue's metadata, used until AVPlayer resolves the stream's own duration. */
+  duration?: number
   headers?: Record<string, string>
   /** Playback intent. Defaults to true: an explicit tap / skip / auto-advance must sound. The page
    *  sends false when it is only restoring a remembered song at boot with no user action. */
@@ -64,6 +75,10 @@ type SimpleCommand =
   | { cmd: "seek"; position: number }
   | { cmd: "rate"; rate: number }
   | { cmd: "volume"; volume: number }
+  | { cmd: "next" }
+  | { cmd: "prev" }
+  | { cmd: "playIndex"; index: number }
+  | { cmd: "playById"; id: string }
 
 type QueueCommand = { cmd: "queue"; tracks: unknown; currentId?: string; at?: number }
 
@@ -74,6 +89,7 @@ type Meta = { title: string; artist: string; album: string; id: string; artwork:
 let player: AVPlayer | null = null
 let sendState: SendState | null = null
 let sendQueue: SendQueue | null = null
+let cacheUsageSink: CacheUsageSink | null = null
 let queueController: NativeQueueController | null = null
 let pageController: WebViewController | null = null
 let enabled = false
@@ -88,6 +104,12 @@ let localAutoplay = true
 let loggedNowPlayingTitle = ""
 /** Last app-owned queue push, replayed when the page (re)mounts and asks for it. */
 let lastAppQueuePush: Record<string, unknown> | null = null
+/** Source of the currently loaded track. Needed to cache it when AVPlayer reports `ended`. */
+let lastLoadedSrc = ""
+/** Length from the load command; AVPlayer.duration is 0 until a network stream resolves. */
+let metaDuration = 0
+/** Mirrors Settings.mediaCacheEnabled; cache writes follow the user's switch. */
+let mediaCacheEnabled = true
 
 const EMPTY_STATE: PlaybackState = {
   title: "",
@@ -215,7 +237,9 @@ function currentPlaybackState(): PlaybackState {
   // Owns the audio even when AVPlayer momentarily refuses to hand back its properties: the
   // title/meta are set from the load command, so the panel and clock can still be published.
   if (player == null || (!meta.title && !meta.artist)) return EMPTY_STATE
-  const duration = safePlayerNumber(() => player!.duration)
+  // AVPlayer reports 0 until a network stream resolves its metadata. Keep the length the queue
+  // already knows so the page's progress bar is not stuck at 00:00 during that window.
+  const duration = safePlayerNumber(() => player!.duration) || metaDuration
   const rawPosition = safePlayerNumber(() => player!.currentTime)
   const position = duration > 0 ? Math.min(Math.max(rawPosition, 0), duration) : Math.max(rawPosition, 0)
   let playing = false
@@ -239,7 +263,41 @@ function currentPlaybackState(): PlaybackState {
   }
 }
 
+/** Mirror the "缓存歌曲" switch so end-of-track writes honour the user's setting. */
+export function setMediaCacheEnabled(enabled: boolean): void {
+  mediaCacheEnabled = enabled
+}
+
+/**
+ * AVPlayer plays the app-owned Navidrome stream directly, so the web `<audio>` element never
+ * fires `ended` and its cache-on-finish path never runs. Cache the finished track here instead,
+ * under the exact key the web build uses (`audio_<songKey>`), so the bytes land in the app store
+ * the settings sheet reads and a later web read can find them.
+ */
+function cacheCompletedTrack(): void {
+  if (!mediaCacheEnabled) return
+  const src = lastLoadedSrc
+  const id = meta.id
+  if (!id || !/^https?:\/\//i.test(src)) return
+  void (async () => {
+    try {
+      const response = await fetch(src, { timeout: 30, allowInsecureRequest: true })
+      if (!response.ok) throw new Error("HTTP " + response.status)
+      const bytes = await response.bytes()
+      const data = Data.fromUint8Array(bytes)
+      if (data == null) throw new Error("empty audio data")
+      const mime = String((response as any).headers?.get?.("content-type") ?? "audio/mpeg")
+      cachePut("audio_" + id, "blob", data.toBase64String(), mime)
+      console.log("Folia cache: saved audio for " + id)
+    } catch (error) {
+      console.log("Folia cache: audio save failed for " + id + " " + String(error))
+    }
+  })()
+}
+
 function emit(state: "state" | "ready" | "ended" | "error" | "loaded", extra?: Record<string, unknown>): void {
+  // A finished track is the app's only cache-write opportunity: the page never sees `ended`.
+  if (state === "ended") cacheCompletedTrack()
   // Never let one failing subsystem take down the other: publishing Now Playing and pushing
   // state to the page are independent. Each is guarded so a throw in one still lets the other run.
   let playback: PlaybackState
@@ -257,10 +315,16 @@ function emit(state: "state" | "ready" | "ended" | "error" | "loaded", extra?: R
   // When the app owns the queue (Navidrome mode), `ended` advances right here via the controller.
   // Downgrade the event pushed to the page so its own queue handler does not skip a second song.
   const pageEvent = state === "ended" && queueController != null ? "state" : state
+  // The page identifies songs by getPlaybackSongKey (`navidrome:<id>`) while queue.playAt stores
+  // a bare Navidrome id. Push one canonical key so a state tick is never mistaken for a new track.
+  const pageTrackId =
+    queueController != null && meta.id && meta.id.indexOf(":") < 0
+      ? "navidrome:" + meta.id
+      : meta.id
   try {
     post({
       event: pageEvent,
-      trackId: meta.id,
+      trackId: pageTrackId,
       title: playback.title,
       artist: playback.artist,
       album: playback.album,
@@ -358,9 +422,18 @@ function stopPolling(): void {
   pollTimer = null
 }
 
-function loadSource(src: string, nextMeta: Meta, position: number, headers?: Record<string, string>, autoplay = true): void {
+function loadSource(
+  src: string,
+  nextMeta: Meta,
+  position: number,
+  headers?: Record<string, string>,
+  autoplay = true,
+  duration = 0,
+): void {
   const active = ensurePlayer()
   meta = nextMeta
+  metaDuration = Number.isFinite(duration) && duration > 0 ? duration : 0
+  lastLoadedSrc = src
   pendingPosition = Number.isFinite(position) && position > 0 ? position : 0
   void ensureSession().then(() => {
     const ok = headers && Object.keys(headers).length > 0
@@ -370,7 +443,9 @@ function loadSource(src: string, nextMeta: Meta, position: number, headers?: Rec
       emit("error", { message: "无法加载音源" })
       return
     }
-    emit("loaded")
+    // A freshly set source starts at zero (or at `pendingPosition`, applied in onReadyToPlay).
+    // Without this the page would anchor the new song's progress at the previous track's tail.
+    emit("loaded", { position: 0 })
     // Only start sounding when this load carries an explicit playing intent. A silent restore
     // (the page rehydrating its remembered song at boot) loads the source so cover, duration,
     // lyrics and the progress bar all render, but leaves AVPlayer paused until the user presses
@@ -462,10 +537,32 @@ export function handleNativeCommand(raw: any): void {
     return
   }
 
+  // Cache management is owned by the web build (same IndexedDB/asset service functions the old
+  // web settings sheet used). The native sheet sends an op through `window.__foliaCacheBridge`;
+  // the page answers with the resulting usage snapshot over this channel. Always accept it,
+  // independent of `enabled` (cache UI is not tied to the audio engine).
+  if ((raw as any).cmd === "__cacheResult") {
+    const result = raw as any
+    if (result.ok === false) {
+      console.log("Folia cache bridge: " + result.op + " failed " + String(result.error ?? ""))
+    } else {
+      try {
+        const usage = writeCacheUsage(result)
+        cacheUsageSink?.(usage)
+      } catch (error) {
+        console.log("Folia cache bridge: result store failed " + String(error))
+      }
+    }
+    return
+  }
+
   // The page installs its state listener after documentStart; an early appQueue push is lost.
   // Replay the last snapshot on request so the page always starts from the app-owned queue.
   if ((raw as any).cmd === "__appQueueRequest") {
     if (lastAppQueuePush != null) post(lastAppQueuePush)
+    // A page reload restarts the web clock from zero; push a current state snapshot so the
+    // progress bar restores immediately instead of waiting up to one 500 ms poll cycle.
+    emit("state")
     return
   }
 
@@ -513,13 +610,16 @@ export function handleNativeCommand(raw: any): void {
       const id = typeof command.id === "string" ? command.id : ""
       const src = typeof command.src === "string" ? command.src : ""
       if (!src) { emit("error", { message: "音源地址为空" }); return }
+      // Keep the app queue's highlighted row on whatever the native engine really loaded, so the
+      // page and the now-playing log always describe the same song.
+      try { queueController?.syncLoaded?.(id) } catch (error) { console.log("Folia native player: queue sync failed " + String(error)) }
       loadSource(src, {
         id,
         title: command.title ?? "",
         artist: command.artist ?? "",
         album: command.album ?? "",
         artwork: command.artwork ?? "",
-      }, Number(command.position) || 0, command.headers, command.autoplay !== false)
+      }, Number(command.position) || 0, command.headers, command.autoplay !== false, Number(command.duration) || 0)
       break
     }
     case "loadLocalStart": {
@@ -577,6 +677,53 @@ export function handleNativeCommand(raw: any): void {
       if (player != null && Number.isFinite(volume)) {
         const v = Math.min(Math.max(volume, 0), 1)
         safePlayerAction("command volume", () => { if (player != null) player.volume = v })
+      }
+      break
+    }
+    case "next":
+    case "prev": {
+      // Web UI skip button. The app-owned queue is the single source of truth: resolve and load
+      // the neighbour here so the page, the log and AVPlayer all move to the same song.
+      const queue = queueController
+      if (queue != null) {
+        try {
+          if (command.cmd === "next") queue.next()
+          else queue.prev()
+        } catch (error) {
+          console.log("Folia native player: command skip failed " + String(error))
+        }
+      }
+      break
+    }
+    case "playIndex": {
+      // A tap on a non-current row (e.g. a Lattice poster). The page cannot resolve the stream
+      // itself once the app owns the queue; hand the row index to the app controller, which
+      // loads it through playAt() and re-pushes the mirrored queue/current index to the page.
+      const queue = queueController
+      if (queue != null) {
+        try {
+          queue.playIndex(Math.trunc(Number(command.index)) || 0)
+        } catch (error) {
+          console.log("Folia native player: command playIndex failed " + String(error))
+        }
+      } else {
+        console.log("Folia native player: playIndex ignored, no app-owned queue")
+      }
+      break
+    }
+    case "playById": {
+      // A tap from any Navidrome view (album / playlist / search / Lattice poster). The page never
+      // knows the app queue's layout - its own list can be a completely different view - so it sends
+      // only the song's stable media id. The app-owned queue resolves that id to a row and plays it.
+      const queue = queueController
+      if (queue != null && typeof queue.playById === "function") {
+        try {
+          queue.playById(String(command.id ?? ""))
+        } catch (error) {
+          console.log("Folia native player: command playById failed " + String(error))
+        }
+      } else {
+        console.log("Folia native player: playById ignored, no app-owned queue")
       }
       break
     }
@@ -713,6 +860,29 @@ export function configureNativePlayer(
   }
 }
 
+/** Register the sink that refreshes the native cache settings sheet on every page push. */
+export function setCacheUsageSink(sink: CacheUsageSink | null): void {
+  cacheUsageSink = sink
+  if (sink != null) {
+    try { sink(readCacheUsage()) } catch (error) { console.log("Folia cache bridge: initial usage push failed", String(error)) }
+  }
+}
+
+/**
+ * Ask the page's Folia cache service to run an op. Results arrive asynchronously through
+ * `__cacheResult` -> `cacheUsageSink`. Safe before the page exists (no-op).
+ */
+export function sendCacheCommand(op: string, payload: Record<string, unknown> = {}): void {
+  const controller = pageController
+  if (controller == null) return
+  const args = JSON.stringify(payload).replace(/</g, "\\u003c")
+  const script =
+    "window.__foliaCacheBridge&&window.__foliaCacheBridge.request(" +
+    JSON.stringify(op) + "," + args + ")"
+  void controller.evaluateJavaScript(script).catch((error: any) =>
+    console.log("Folia cache bridge: send failed " + String(error)))
+}
+
 /** Register the native queue UI's sink so page pushes update the list in real time. */
 export function setQueueSink(sink: SendQueue | null): void {
   sendQueue = sink
@@ -789,6 +959,24 @@ export function playQueueIndex(index: number): void {
     .catch(() => {})
 }
 
+/**
+ * Play a queue row by stable source id. The page sends an identity (e.g. `navidrome:123` or a
+ * bare `123`), never a position: its own list may be a different Navidrome view whose indices do
+ * not line up with the app queue. The app-owned queue resolves the id and drives AVPlayer itself.
+ */
+export function playQueueById(id: string): void {
+  const queue = queueController
+  if (queue != null && typeof queue.playById === "function") {
+    try {
+      queue.playById(String(id ?? ""))
+      return
+    } catch (error) {
+      console.log("Folia native player: app queue playById failed", String(error))
+    }
+  }
+  console.log("Folia native player: playById ignored, no app-owned queue")
+}
+
 /** Release native audio resources. Called on script shutdown. */
 export function disposeNativePlayer(): void {
   stopPolling()
@@ -802,6 +990,7 @@ export function disposeNativePlayer(): void {
   try { player?.dispose() } catch (error) { console.log("Folia native player: dispose failed", String(error)) }
   player = null
   meta = { title: "", artist: "", album: "", id: "", artwork: "" }
+  metaDuration = 0
   localChunks = null
   localMeta = null
 }

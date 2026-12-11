@@ -184,6 +184,23 @@ function toTrack(config: NavidromeConfig, song: SubsonicSong): NativeNavidromeTr
 }
 
 /**
+ * Resolve a single song by its stable Subsonic id. Used when the page asks to play a song whose
+ * identity it knows (e.g. a row of an album / playlist / search view) but which is not in the
+ * app's current queue. The app fetches and resolves the stream here - the page never builds a
+ * stream URL itself - then appends it to the app-owned queue and plays it.
+ */
+export async function fetchTrackById(
+  config: NavidromeConfig,
+  songId: string,
+): Promise<NativeNavidromeTrack | null> {
+  if (!songId) return null
+  const detail = await fetchJson(config, "getSong", { id: songId })
+  const song = (detail?.song ?? null) as SubsonicSong | null
+  if (song == null) return null
+  return toTrack(config, song)
+}
+
+/**
  * Build the app-owned song list. Sources are tried in order so a server with no starred songs
  * still yields a usable queue: starred → random → recent albums expanded into songs.
  */
