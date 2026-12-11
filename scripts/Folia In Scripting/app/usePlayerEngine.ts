@@ -14,12 +14,14 @@ import {
   readQueue,
   writeArtwork,
   writePlayback,
+  writeQueue,
 } from "../shared/storage"
 import type { PlaybackState, QueueSnapshot, Settings, TransportAction } from "../shared/types"
 import { acquireBackgroundAudio, ensureBackgroundAudio, releaseBackgroundAudio } from "./audioSession"
 import { refreshArtwork } from "./artwork"
 import { startLocalServer, type LocalServer } from "./localServer"
-import { configureNativePlayer, disposeNativePlayer, handleNativeCommand, playQueueIndex, setNativeMixWithOthers, setQueueSink } from "./nativePlayer"
+import { configureNativePlayer, disposeNativePlayer, handleNativeCommand, playQueueIndex, setNativeMixWithOthers, setQueueSink, transportNativeQueue } from "./nativePlayer"
+import { deactivateNavidromeQueue, loadNavidromeLibrary } from "./navidromeQueue"
 import { clearRemoteCommands, publishNowPlaying } from "./nowPlaying"
 import { playerRuntime } from "./playerRuntime"
 import { createController, installControllerHooks, VIEWPORT_RESET_SCRIPT } from "./webview"
@@ -97,6 +99,9 @@ export function usePlayerEngine(settings: Settings) {
    */
   const executeTransport = async (action: TransportAction): Promise<string> => {
     if (closed.current) return "error"
+    // In Navidrome mode the app owns the queue; skip there instead of through the page (whose
+    // current song is empty once the app drives playback). Toggle stays on the native engine.
+    if (action !== "toggle" && transportNativeQueue(action)) return "native"
     const attempt = async (): Promise<string> => {
       try {
         // A backgrounded page can make getState() return null. That is NOT a disposed
@@ -363,6 +368,14 @@ export function usePlayerEngine(settings: Settings) {
       mixWithOthers: settingsRef.current.mixWithOthers,
     })
 
+    // Navidrome mode: the app parses Subsonic and builds the song list itself. It registers as
+    // the native queue controller, so skip / queue tap / end-of-song wrap all route through the
+    // app queue (including last-song → first-song). Falls back to the page queue when disabled.
+    void loadNavidromeLibrary(settingsRef.current, (snapshot) => {
+      writeQueue(snapshot)
+      if (!closed.current) setQueue(snapshot)
+    })
+
     setBootStage("session")
     // Widget buttons talk to this instance through ScriptSession.
     if (typeof ScriptSession !== "undefined") {
@@ -429,6 +442,7 @@ export function usePlayerEngine(settings: Settings) {
     }
     Device.setWakeLockEnabled(false)
     setQueueSink(null)
+    deactivateNavidromeQueue()
     disposeNativePlayer()
     await releaseBackgroundAudio()
     if (sessionRef.current != null) {

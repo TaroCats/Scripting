@@ -6,10 +6,18 @@
 改动代码时**不要**手动改 `version` 字段，也不要为了"标记版本"而编辑它。
 只改功能相关的字段（如 `localizedDescriptions`）；版本交给 CI。
 
+## ⚠️ 改代码前先确认目录（血泪教训 2026-12-11）
+
+工作区里有两个 Folia 脚本目录，**只有 `scripts/Folia Native Scripting/` 是当前真机跑的**（live sync 目标 = Scripting App 容器 `.build/Folia Native Scripting/`，manifest 的 hash 对应它的源码）。
+- `scripts/Folia In Scripting/` 是旧 web-shell 目录，不在 live sync 链路上。改它 = 白改，真机不生效。
+- **铁律**：动手前先用 `diff`/`shasum` 确认「manifest 里的 hash == 哪个源码目录的 sha256」，以那个目录为准；不要凭会话历史里的旧目录名猜。
+- manifest 位置：`~/Library/Group Containers/group.com.scripting.ios/Documents/.build/Folia Native Scripting/.build-manifest.json`；hash = 源码 SHA-256；新增文件必须编译 .js 进 `.build/` 并登记 hash，否则真机 `Module not found`。编译参数见 `2026-12-10.md`。
+
 ## 项目结构
 
 - `scripts/Launch/` — 启动台小组件（React/TSX on Scripting App）。详见 `2026-11-18.md`。
 - `scripts/Folia Web/` — 全屏歌词播放器 shell：内置 `web/`（Folia Vite 构建产物，约 22MB），用 `app/localServer.ts` 起本地 HttpServer 加载，不再依赖在线站点。音源走用户自建 Navidrome（iOS 上 File System Access API / 在线音源都不可用）。构建流程与踩坑见 `2026-12-10.md`。原生播放三问题（Now Playing/可视化/进度）的真机诊断与 flag 时序修复见 `2026-12-10.md` 末节。
+- `scripts/Folia Native Scripting/` — **当前 Folia 工作目录**，双路线播放器（2026-12-11 起）。默认 `renderMode=webview`：WKWebView 加载内置 22MB `web/` 前端做像素级 1:1；`renderMode=canvas`：纯原生 `TimelineCanvas` 歌词墙兜底。两套引擎刻意分名：webview 桥 = `app/nativePlayer.ts`，纯原生 = `app/canvasPlayer.ts`。入口 `index.tsx` 启动时读一次 bootMode，**只初始化对应一套引擎**（否则远控/ScriptSession 冲突），切换模式需重启。路由在 `app/PlayerView.tsx`。详见 `2026-12-11.md`。**关键教训**：纯 Canvas 无着色器/无 getImageData，无法复刻 Folia WebGL 主题；1:1 必须走 WebView——用户明确要 1:1，别再用简化 Canvas 冒充。
 - `dts/` — Scripting 运行时类型声明（`global.d.ts` 提供 FileManager 等全局，`scripting.d.ts` 提供组件）。
 - 类型检查最快方式（无需安装）：用缓存里的 TS 5.9 `bun x` 编译器——
   `/Users/taro/.bun/install/cache/typescript@5.9.3@@@1/bin/tsc --noEmit -p tsconfig.json`。
@@ -30,3 +38,4 @@
 - `Fragment` 是全局，不从 `scripting` 导入。
 - 组件（`Stepper`/`Picker`）**没有** `disabled` 属性。
 - **`NavigationLink` 的 destination 在 push 时被捕获**，父组件 state 变化不会更新已推入页面的 props。任何编辑页必须用本地 `useState` 驱动 UI，否则步进器/选择器看起来"点了没反应"。
+- **live sync 只同步 manifest 里已有的文件**：新增 `.ts/.tsx` 不会自动进入 Scripting App 的 `.build`，运行时报 `Module ... not found`。修复：manifest hash = 源码 sha256；`.build/*.js` 用缓存 TS 5.9.3 按 `--target ES2015 --module commonjs --jsx react --jsxFactory createElement --esModuleInterop --allowSyntheticDefaultImports --skipLibCheck --noEmitOnError false` 编译（与 App 编译器产物逐字节一致，已对照验证），复制 .js 并把源文件登记进 `.build-manifest.json`。根治要 `scripting-cli` 双向同步（本机未安装）。**补充（2026-12-11）**：`web/` 静态资源目录同样受 manifest 控制——live sync 首次只同步了 18/59 文件（缺 index.html/main.js/css/avatar/worker），必须把 web/ 下全部文件按 sha256 登记进 manifest 并全量复制到 `.build/web/`，否则 WKWebView 加载失败。改完 script.json 等已登记文件后也要同步 .build 并刷新其 hash。

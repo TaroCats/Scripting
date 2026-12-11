@@ -15,6 +15,17 @@ import type { PlaybackState, QueueSnapshot } from "../shared/types"
 type SendState = (payload: Record<string, unknown>) => void
 type SendQueue = (snapshot: QueueSnapshot) => void
 
+/**
+ * A native-side queue controller (currently the app-owned Navidrome queue). When set, it is the
+ * authority for skip / play-by-index / end-of-song advance, so those paths never fall back into
+ * the web page and cannot double-advance. Clear it to hand control back to the page queue.
+ */
+export type NativeQueueController = {
+  next: () => void
+  prev: () => void
+  playIndex: (index: number) => void
+}
+
 type LoadCommand = {
   cmd: "load"
   id: string
@@ -58,6 +69,7 @@ type Meta = { title: string; artist: string; album: string; id: string; artwork:
 let player: AVPlayer | null = null
 let sendState: SendState | null = null
 let sendQueue: SendQueue | null = null
+let queueController: NativeQueueController | null = null
 let pageController: WebViewController | null = null
 let enabled = false
 let sessionReady = false
@@ -68,6 +80,8 @@ let pendingPosition = 0
 let localChunks: string[] | null = null
 let localMeta: Meta | null = null
 let loggedNowPlayingTitle = ""
+/** Last app-owned queue push, replayed when the page (re)mounts and asks for it. */
+let lastAppQueuePush: Record<string, unknown> | null = null
 
 const EMPTY_STATE: PlaybackState = {
   title: "",
@@ -234,9 +248,12 @@ function emit(state: "state" | "ready" | "ended" | "error" | "loaded", extra?: R
   } catch (error) {
     console.log("Folia native player: now playing emit failed", String(error))
   }
+  // When the app owns the queue (Navidrome mode), `ended` advances right here via the controller.
+  // Downgrade the event pushed to the page so its own queue handler does not skip a second song.
+  const pageEvent = state === "ended" && queueController != null ? "state" : state
   try {
     post({
-      event: state,
+      event: pageEvent,
       trackId: meta.id,
       title: playback.title,
       artist: playback.artist,
@@ -249,6 +266,15 @@ function emit(state: "state" | "ready" | "ended" | "error" | "loaded", extra?: R
     })
   } catch (error) {
     console.log("Folia native player: state emit failed", String(error))
+  }
+  // Auto-advance belongs to the app-owned queue when present. This is the single source of
+  // truth for end-of-song skip in Navidrome mode (page never sees the raw `ended` event above).
+  if (state === "ended" && queueController != null) {
+    try {
+      queueController.next()
+    } catch (error) {
+      console.log("Folia native player: app queue advance failed", String(error))
+    }
   }
 }
 
@@ -426,9 +452,20 @@ export function handleNativeCommand(raw: any): void {
     return
   }
 
+  // The page installs its state listener after documentStart; an early appQueue push is lost.
+  // Replay the last snapshot on request so the page always starts from the app-owned queue.
+  if ((raw as any).cmd === "__appQueueRequest") {
+    if (lastAppQueuePush != null) post(lastAppQueuePush)
+    return
+  }
+
   // The page mirrors its play queue so the native app can list/drive it. Accept regardless of
   // `enabled`: the queue is page-owned data, and the UI must stay in sync even while paused.
   if (command.cmd === "queue") {
+    // In Navidrome mode the app builds the queue itself. A page-pushed queue (the page mounts
+    // before its appQueue mirror arrives) must not overwrite the native queue sheet or create a
+    // second "current song" source.
+    if (queueController != null) return
     const snapshot = writeQueue({
       tracks: command.tracks,
       currentId: command.currentId,
@@ -585,10 +622,21 @@ export function configureNativePlayer(
       }
       case "nextTrack":
       case "previousTrack": {
-        // Prefer the explicit page-side queue control (real handleNextTrack / handlePrevTrack),
-        // which works on the native route. Fall back to the legacy labelled-button click only if
-        // the page has not registered the new control (older bundles).
         const direction = command === "nextTrack" ? "next" : "prev"
+        // The app-owned queue (Navidrome) is authoritative: no WebView round-trip, and its
+        // `next()` wraps the last song back to the first.
+        const queue = queueController
+        if (queue != null) {
+          try {
+            if (direction === "next") queue.next()
+            else queue.prev()
+            break
+          } catch (error) {
+            console.log("Folia native player: app queue skip failed", String(error))
+          }
+        }
+        // Otherwise prefer the page-side queue control (real handleNextTrack / handlePrevTrack),
+        // falling back to the legacy labelled-button click only for older bundles.
         void controller
           .evaluateJavaScript(
             "(function(){" +
@@ -665,8 +713,61 @@ export function setQueueSink(sink: SendQueue | null): void {
   }
 }
 
-/** Ask the page to play a queue row by index (the page resolves the real audio source). */
+/** Register an app-owned queue controller (Navidrome). Clears it when passed null. */
+export function setNativeQueueController(controller: NativeQueueController | null): void {
+  queueController = controller
+}
+
+export function clearNativeQueueController(): void {
+  queueController = null
+}
+
+/** Skip via the app-owned queue when present. Returns false so callers can fall back to page JS. */
+export function transportNativeQueue(direction: "next" | "prev"): boolean {
+  const queue = queueController
+  if (queue == null) return false
+  try {
+    if (direction === "next") queue.next()
+    else queue.prev()
+    return true
+  } catch (error) {
+    console.log("Folia native player: transport queue failed", String(error))
+    return false
+  }
+}
+
+/**
+ * Push the app-owned queue (Navidrome) to the page so it can render the current song, the
+ * controller and the lyrics from the SAME source the native engine is playing. Without this the
+ * page keeps its own stale `currentSong`/`playQueue` (from its pre-takeover playSong flow) and
+ * the lock-panel controller / lyrics show the wrong or no track. `sendState` forwards non-state
+ * events straight to `window.__foliaNativeState` in the page, where the bridge consumes it.
+ */
+export function pushAppQueueState(snapshot: QueueSnapshot, currentIndex: number): void {
+  lastAppQueuePush = {
+    event: "appQueue",
+    tracks: snapshot.tracks,
+    currentId: snapshot.currentId,
+    currentIndex,
+    at: snapshot.at,
+  }
+  post(lastAppQueuePush)
+}
+
+/**
+ * Play a queue row by index. The app-owned queue (Navidrome) resolves the source itself;
+ * otherwise hand the index to the page, which resolves the real audio source.
+ */
 export function playQueueIndex(index: number): void {
+  const queue = queueController
+  if (queue != null) {
+    try {
+      queue.playIndex(index)
+      return
+    } catch (error) {
+      console.log("Folia native player: app queue playIndex failed", String(error))
+    }
+  }
   const controller = pageController
   if (controller == null) return
   void controller
@@ -682,6 +783,7 @@ export function disposeNativePlayer(): void {
   stopPolling()
   sendState = null
   sendQueue = null
+  queueController = null
   pageController = null
   enabled = false
   try { MediaPlayer.commandHandler = undefined } catch (error) { console.log("Folia native player: clear commands failed", String(error)) }

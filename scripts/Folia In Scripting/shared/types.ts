@@ -84,6 +84,12 @@ export type QueueTrack = {
   artwork: string;
   /** Seconds. */
   duration: number;
+  /** Native Navidrome mode: signed stream URL the app feeds directly to AVPlayer. */
+  streamUrl?: string;
+  /** Native Navidrome mode: cover-art URL (same as `artwork`). */
+  coverArtUrl?: string;
+  /** Native Navidrome mode: Subsonic media id, stable across reloads. */
+  navidromeId?: string;
 };
 
 /** A snapshot of Folia's current play queue, shared so the native UI can list and drive it. */

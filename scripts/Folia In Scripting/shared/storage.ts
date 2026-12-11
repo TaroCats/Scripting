@@ -184,6 +184,10 @@ export function writeQueue(raw: any): QueueSnapshot | null {
       album: typeof t.album === "string" ? t.album : "",
       artwork: typeof t.artwork === "string" ? t.artwork : "",
       duration: Number.isFinite(t.duration) ? Number(t.duration) : 0,
+      // Native Navidrome queue rows carry resolved playback fields; keep them when present.
+      ...(typeof t.streamUrl === "string" ? { streamUrl: t.streamUrl } : {}),
+      ...(typeof t.coverArtUrl === "string" ? { coverArtUrl: t.coverArtUrl } : {}),
+      ...(typeof t.navidromeId === "string" ? { navidromeId: t.navidromeId } : {}),
     }))
   const snapshot: QueueSnapshot = {
     tracks,
