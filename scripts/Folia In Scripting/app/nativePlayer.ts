@@ -181,6 +181,16 @@ let metaDuration = 0
 /** Mirrors Settings.mediaCacheEnabled; cache writes follow the user's switch. */
 let mediaCacheEnabled = true
 
+/**
+ * Decoded cover cache. `publishNativeNowPlaying` runs on every 500 ms state tick; decoding a
+ * 600×600 JPEG each time is the single most expensive thing in the idle loop and a major heat
+ * source. The cover file only changes when a new track (re)writes it, so key the cache on the
+ * file's size + mtime and reuse the decoded UIImage in between.
+ */
+let cachedArtwork: { key: string; image: UIImage } | null = null
+/** Whether the now-playing remote commands were registered for the current panel lifetime. */
+let commandsRegistered = false
+
 const EMPTY_STATE: PlaybackState = {
   title: "",
   artist: "",
@@ -202,20 +212,37 @@ function publishNativeNowPlaying(playback: PlaybackState): void {
     if (noTrack) {
       MediaPlayer.nowPlayingInfo = null
       MediaPlayer.playbackState = 3 as MediaPlayerPlaybackState
+      cachedArtwork = null
+      commandsRegistered = false
       return
     }
-    // Artwork A/B was inconclusive: removing it did NOT restore the panel (READBACK even went
-    // NULL on a playing=false frame). So keep production behaviour — load the cached cover —
-    // and report in `artworkInfo` whether it was actually loaded. This keeps the cover working
-    // while the WebView-ownership probe below determines why the panel never appears.
+    // Decode the cover at most once per file revision. This runs on every 500 ms state tick,
+    // so re-decoding the JPEG each time would burn CPU continuously (a top heat source) for a
+    // bitmap that does not change while the track plays. Key on size + mtime; on a cache hit
+    // reuse the already-decoded UIImage and skip both the disk read and the decode entirely.
     let artwork: UIImage | undefined
     let artworkInfo = "none"
     try {
-      if (FileManager.existsSync(artworkPath())) {
-        const loaded = UIImage.fromFile(artworkPath())
-        if (loaded != null) artwork = loaded
-        artworkInfo = loaded != null ? "yes" : "load-failed"
+      const path = artworkPath()
+      if (FileManager.existsSync(path)) {
+        const stat = FileManager.statSync(path)
+        const key = stat.size + ":" + stat.modificationDate
+        if (cachedArtwork != null && cachedArtwork.key === key) {
+          artwork = cachedArtwork.image
+          artworkInfo = "cached"
+        } else {
+          const loaded = UIImage.fromFile(path)
+          if (loaded != null) {
+            cachedArtwork = { key, image: loaded }
+            artwork = loaded
+            artworkInfo = "yes"
+          } else {
+            cachedArtwork = null
+            artworkInfo = "load-failed"
+          }
+        }
       } else {
+        cachedArtwork = null
         artworkInfo = "file-missing"
       }
     } catch (error) {
@@ -233,7 +260,13 @@ function publishNativeNowPlaying(playback: PlaybackState): void {
       playbackDuration: playback.duration > 0 ? playback.duration : undefined,
     }
     MediaPlayer.playbackState = (playback.playing ? 1 : 2) as MediaPlayerPlaybackState
-    MediaPlayer.setAvailableCommands(["play", "pause", "togglePausePlay", "nextTrack", "previousTrack", "changePlaybackPosition"])
+    // The supported command set never changes — no need to push it to the system every 500 ms.
+    // Set it once on the first published frame; `noTrack` clears the flag so a later track
+    // re-registers commands after the panel was torn down.
+    if (!commandsRegistered) {
+      MediaPlayer.setAvailableCommands(["play", "pause", "togglePausePlay", "nextTrack", "previousTrack", "changePlaybackPosition"])
+      commandsRegistered = true
+    }
     // One-shot per track: prove the panel write actually ran and whether the cover was found.
     if (loggedNowPlayingTitle !== playback.title) {
       loggedNowPlayingTitle = playback.title
@@ -612,10 +645,18 @@ export function nativeTransportReady(): boolean {
   return enabled
 }
 
+/** Poll tick counter: while paused, only emit every 4th tick (~2 s) instead of every 500 ms. */
+let pollTick = 0
+
 function startPolling(): void {
   if (pollTimer != null) return
   pollTimer = setInterval(() => {
     if (!enabled || player == null) return
+    pollTick++
+    // Paused + progress frozen: an emit every 500 ms is pure CPU/WebView IPC waste. Play/pause
+    // transitions themselves emit immediately via onTimeControlStatusChanged, so the UI and the
+    // lock-screen panel still flip at once. A slow tick keeps state mirrors / keep-alive honest.
+    if (!nativeIsPlaying() && pollTick % 4 !== 0) return
     emit("state")
   }, 500)
 }

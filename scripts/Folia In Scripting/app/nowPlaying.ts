@@ -27,15 +27,21 @@ const PANEL_COMMANDS: MediaPlayerRemoteCommand[] = [
   "changePlaybackPosition",
 ]
 
+/** The command set is constant; publish runs every second — register once, not every tick. */
+let panelCommandsReady = false
+
 function applyPanelCommands(): void {
+  if (panelCommandsReady) return
   try {
     MediaPlayer.setAvailableCommands(PANEL_COMMANDS)
+    panelCommandsReady = true
   } catch (error) {
     console.log("Folia: remote commands failed", String(error))
   }
 }
 
 export function configureRemoteCommands(): void {
+  panelCommandsReady = false
   applyPanelCommands()
 }
 
@@ -65,6 +71,8 @@ export function publishNowPlaying(state: PlaybackState | null): void {
     if (state == null || (!state.title && !state.artist)) {
       MediaPlayer.nowPlayingInfo = null
       MediaPlayer.playbackState = STOPPED
+      panelCommandsReady = false
+      artworkImageCache = { url: "", image: null }
       applyPanelCommands()
       return
     }
