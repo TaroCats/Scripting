@@ -119,10 +119,18 @@ export const DEFAULT_SETTINGS: Settings = {
   edgeToEdge: true,
   nativePlayback: true,
   mixWithOthers: false,
+  // Existing installs upgrade to the original Navidrome backend; lemon is strictly opt-in.
+  musicLibraryType: "navidrome",
   navidromeEnabled: false,
   navidromeUrl: "",
+  navidromeTls: false,
   navidromeUsername: "",
   navidromePassword: "",
+  lemonEnabled: false,
+  lemonUrl: "",
+  lemonTls: false,
+  lemonUsername: "",
+  lemonPassword: "",
   mediaCacheEnabled: true,
   mediaCacheLimitGb: 0,
 }
@@ -141,13 +149,32 @@ export function loadSettings(): Settings {
     nativePlayback: true,
     mixWithOthers:
       typeof raw.mixWithOthers === "boolean" ? raw.mixWithOthers : DEFAULT_SETTINGS.mixWithOthers,
+    musicLibraryType:
+      raw.musicLibraryType === "lemon" ? "lemon" : "navidrome",
     navidromeEnabled:
       typeof raw.navidromeEnabled === "boolean" ? raw.navidromeEnabled : DEFAULT_SETTINGS.navidromeEnabled,
     navidromeUrl: typeof raw.navidromeUrl === "string" ? raw.navidromeUrl : DEFAULT_SETTINGS.navidromeUrl,
+    // Older configs embedded the scheme in navidromeUrl. Infer the toggle so those installs keep
+    // working; new configs store a scheme-less host and rely on this flag.
+    navidromeTls:
+      typeof raw.navidromeTls === "boolean"
+        ? raw.navidromeTls
+        : /^https:\/\//i.test(typeof raw.navidromeUrl === "string" ? raw.navidromeUrl : ""),
     navidromeUsername:
       typeof raw.navidromeUsername === "string" ? raw.navidromeUsername : DEFAULT_SETTINGS.navidromeUsername,
     navidromePassword:
       typeof raw.navidromePassword === "string" ? raw.navidromePassword : DEFAULT_SETTINGS.navidromePassword,
+    lemonEnabled:
+      typeof raw.lemonEnabled === "boolean" ? raw.lemonEnabled : DEFAULT_SETTINGS.lemonEnabled,
+    lemonUrl: typeof raw.lemonUrl === "string" ? raw.lemonUrl : DEFAULT_SETTINGS.lemonUrl,
+    lemonTls:
+      typeof raw.lemonTls === "boolean"
+        ? raw.lemonTls
+        : /^https:\/\//i.test(typeof raw.lemonUrl === "string" ? raw.lemonUrl : ""),
+    lemonUsername:
+      typeof raw.lemonUsername === "string" ? raw.lemonUsername : DEFAULT_SETTINGS.lemonUsername,
+    lemonPassword:
+      typeof raw.lemonPassword === "string" ? raw.lemonPassword : DEFAULT_SETTINGS.lemonPassword,
     mediaCacheEnabled:
       typeof raw.mediaCacheEnabled === "boolean" ? raw.mediaCacheEnabled : DEFAULT_SETTINGS.mediaCacheEnabled,
     mediaCacheLimitGb:
@@ -217,6 +244,162 @@ export function writeCacheUsage(raw: any): CacheUsage {
   return usage
 }
 
+/**
+ * Persisted full Navidrome library (app-owned, so it survives restarts and works offline).
+ * Keyed by a fingerprint of the server/account so switching servers cannot leak one library
+ * into another. Kept private (not `{ shared: true }`) — only the app reads the full catalogue.
+ */
+const KEY_NAVIDROME_LIBRARY = "folia.navidromeLibrary"
+// v4: force a fresh full scan so we can confirm which source actually feeds the library.
+// v3 shipped the four-way union (getAlbumList2 + getArtists + getRandomSongs(1000) + getStarred2)
+// and additive-only refresh, but a device that already cached a 100-song v3 snapshot would keep
+// reusing it forever (cache-first load + additive refresh never re-runs the union). Bumping the
+// version discards that snapshot so the next launch performs a clean full scan. The full-scan
+// log now reports each source's contribution (albums / fromAlbums / +random / +starred) so the
+// real catalogue size can be verified rather than guessed.
+export const NAVIDROME_LIBRARY_VERSION = 4
+
+/** Minimal serialised form of one library track. URLs are rebuilt on load, never persisted. */
+export type CachedLibraryTrack = {
+  id: string
+  title: string
+  artist: string
+  album: string
+  artwork: string
+  duration: number
+  coverArtId: string
+  albumId: string
+  artistId: string
+  /** Lemon only: original file path, needed for cover art and the stream fallback URL. */
+  filePath?: string
+  /**
+   * Lemon only: LRC text Lemon extracted at scan time (embedded tag / sidecar .lrc).
+   * Persisted so the Subsonic mirror can serve getLyrics offline without guessing by title.
+   */
+  lyric?: string
+}
+
+export type NavidromeLibraryCache = {
+  version: number
+  /** serverUrl + username; a mismatch invalidates the cache. */
+  fingerprint: string
+  /** Album id -> song count at last sync, used to detect adds/removes without re-fetching. */
+  albums: Record<string, number>
+  tracks: CachedLibraryTrack[]
+  syncedAt: number
+  /** Lemon only: library index revision; a match means no rescan is needed. */
+  revision?: number
+}
+
+/** Validate/normalise an untrusted persisted snapshot. Returns null on any structural problem. */
+export function normalizeNavidromeLibrary(raw: any): NavidromeLibraryCache | null {
+  if (!raw || typeof raw !== "object") return null
+  if (raw.version !== NAVIDROME_LIBRARY_VERSION) return null
+  if (typeof raw.fingerprint !== "string" || typeof raw.syncedAt !== "number") return null
+  if (!raw.albums || typeof raw.albums !== "object" || !Array.isArray(raw.tracks)) return null
+  const albums: Record<string, number> = {}
+  for (const key of Object.keys(raw.albums)) {
+    const value = raw.albums[key]
+    if (Number.isFinite(value) && value >= 0) albums[key] = Math.trunc(value)
+  }
+  const str = (v: unknown): string => (typeof v === "string" ? v : "")
+  const tracks: CachedLibraryTrack[] = []
+  const seen = new Set<string>()
+  for (const t of raw.tracks) {
+    if (!t || typeof t !== "object" || typeof t.id !== "string" || !t.id || seen.has(t.id)) continue
+    seen.add(t.id)
+    tracks.push({
+      id: t.id,
+      title: str(t.title),
+      artist: str(t.artist),
+      album: str(t.album),
+      artwork: str(t.artwork),
+      duration: Number.isFinite(t.duration) && t.duration >= 0 ? Math.trunc(t.duration) : 0,
+      coverArtId: str(t.coverArtId),
+      albumId: str(t.albumId),
+      artistId: str(t.artistId),
+      ...(typeof t.filePath === "string" ? { filePath: t.filePath } : {}),
+      ...(typeof t.lyric === "string" && t.lyric.trim() ? { lyric: t.lyric } : {}),
+    })
+  }
+  return {
+    version: NAVIDROME_LIBRARY_VERSION,
+    fingerprint: raw.fingerprint,
+    albums,
+    tracks,
+    syncedAt: raw.syncedAt,
+    ...(Number.isFinite(raw.revision) ? { revision: Math.trunc(raw.revision) } : {}),
+  }
+}
+
+export function readNavidromeLibrary(): NavidromeLibraryCache | null {
+  return normalizeNavidromeLibrary(Storage.get<any>(KEY_NAVIDROME_LIBRARY))
+}
+
+export function writeNavidromeLibrary(cache: NavidromeLibraryCache): void {
+  Storage.set(KEY_NAVIDROME_LIBRARY, cache)
+}
+
+export function clearNavidromeLibrary(): void {
+  Storage.remove(KEY_NAVIDROME_LIBRARY)
+}
+
+/**
+ * Persisted full Lemon Music library. Separate key from Navidrome so switching the library
+ * type (or the account) can never leak one catalogue into the other. Reuses the same compact
+ * track shape — URLs are rebuilt from the current config + a fresh token on every load.
+ */
+const KEY_LEMON_LIBRARY = "folia.lemonLibrary"
+// v2: id 语义从 tag/scan 的文件路径改为 library 索引的 trackId (UUID)，并新增 filePath /
+// revision 字段。旧 v1 快照必须废弃，否则会用错误的 id 去点播。
+// v3: 新增 lyric 字段（library 索引解析出的 LRC）。旧 v2 快照没有歌词，必须重新扫描一次
+// 才能把柠檬自带的歌词灌进缓存；否则 mirror 的 getLyrics 查不到词，Web 端一直显示空白。
+export const LEMON_LIBRARY_VERSION = 3
+
+export function readLemonLibrary(): NavidromeLibraryCache | null {
+  const raw = Storage.get<any>(KEY_LEMON_LIBRARY)
+  if (!raw || typeof raw !== "object") return null
+  if (raw.version !== LEMON_LIBRARY_VERSION) return null
+  if (typeof raw.fingerprint !== "string" || typeof raw.syncedAt !== "number") return null
+  if (!raw.albums || typeof raw.albums !== "object" || !Array.isArray(raw.tracks)) return null
+  const tracks: CachedLibraryTrack[] = []
+  const seen = new Set<string>()
+  const str = (v: unknown): string => (typeof v === "string" ? v : "")
+  for (const t of raw.tracks) {
+    if (!t || typeof t !== "object" || typeof t.id !== "string" || !t.id || seen.has(t.id)) continue
+    seen.add(t.id)
+    tracks.push({
+      id: t.id,
+      title: str(t.title),
+      artist: str(t.artist),
+      album: str(t.album),
+      artwork: str(t.artwork),
+      duration: Number.isFinite(t.duration) && t.duration >= 0 ? Math.trunc(t.duration) : 0,
+      coverArtId: str(t.coverArtId),
+      albumId: str(t.albumId),
+      artistId: str(t.artistId),
+      ...(typeof t.filePath === "string" ? { filePath: t.filePath } : {}),
+      ...(typeof t.lyric === "string" && t.lyric.trim() ? { lyric: t.lyric } : {}),
+    })
+  }
+  return {
+    version: LEMON_LIBRARY_VERSION,
+    fingerprint: raw.fingerprint,
+    albums: {},
+    tracks,
+    syncedAt: raw.syncedAt,
+    ...(Number.isFinite(raw.revision) ? { revision: Math.trunc(raw.revision) } : {}),
+  }
+}
+
+export function writeLemonLibrary(cache: NavidromeLibraryCache): void {
+  Storage.set(KEY_LEMON_LIBRARY, cache)
+}
+
+export function clearLemonLibrary(): void {
+  Storage.remove(KEY_LEMON_LIBRARY)
+}
+
 const KEY_QUEUE = "folia.queue"
 
 /** Read the queue snapshot mirrored from Folia (shared so UI reads don't need the page). */
@@ -246,6 +429,8 @@ export function writeQueue(raw: any): QueueSnapshot | null {
     tracks,
     currentId: typeof raw.currentId === "string" ? raw.currentId : "",
     at: Number.isFinite(raw.at) ? Number(raw.at) : Date.now(),
+    ...(Number.isFinite(raw.navidromeTotal) && raw.navidromeTotal >= 0 ? { navidromeTotal: Math.trunc(raw.navidromeTotal) } : {}),
+    ...(Number.isFinite(raw.lemonTotal) && raw.lemonTotal >= 0 ? { lemonTotal: Math.trunc(raw.lemonTotal) } : {}),
   }
   Storage.set(KEY_QUEUE, snapshot, { shared: true })
   return snapshot
@@ -295,4 +480,20 @@ export function normalizeUrl(input: string): string | null {
   if (!text) return null
   const candidate = /^[a-z]+:\/\//i.test(text) ? text : "https://" + text
   return /^https?:\/\/[^\s]+$/i.test(candidate) ? candidate : null
+}
+
+/**
+ * Strip any scheme from a server address. The settings field stores only `host:port`; the
+ * scheme is derived from the TLS toggle. Older values that still contain `http://` or `https://`
+ * are normalised here so both forms keep working.
+ */
+export function hostOnly(input: string): string {
+  return (input || "").trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "")
+}
+
+/** Build a full `http(s)://host:port` URL from a scheme-less field plus the TLS toggle. */
+export function withScheme(host: string, tls: boolean): string {
+  const h = hostOnly(host)
+  if (!h) return ""
+  return (tls ? "https://" : "http://") + h
 }

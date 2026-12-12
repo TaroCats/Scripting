@@ -43,11 +43,26 @@ export type Settings = {
    * to play alongside other audio (the system panel will then not be handed to Folia).
    */
   mixWithOthers: boolean;
+  /**
+   * Which music-library backend feeds the native queue. The two backends are independent and
+   * never blended: "navidrome" keeps the original Subsonic path, "lemon" uses the native Lemon
+   * Music API. Only the selected backend is loaded; the other one is deactivated.
+   */
+  musicLibraryType: "navidrome" | "lemon";
   /** Navidrome (Subsonic) connection pushed into the Folia page at load time. */
   navidromeEnabled: boolean;
   navidromeUrl: string;
+  /** true = https://, false = http://. The URL field stores host:port only, no scheme. */
+  navidromeTls: boolean;
   navidromeUsername: string;
   navidromePassword: string;
+  /** Lemon Music (native /api/*) connection, used only when musicLibraryType === "lemon". */
+  lemonEnabled: boolean;
+  lemonUrl: string;
+  /** true = https://, false = http://. The URL field stores host:port only, no scheme. */
+  lemonTls: boolean;
+  lemonUsername: string;
+  lemonPassword: string;
   /** Mirror of the web "cache songs" setting, driven by the native cache sheet. */
   mediaCacheEnabled: boolean;
   /** Mirror of the web cache ceiling in GB (0 = unlimited). */
@@ -102,6 +117,10 @@ export type QueueSnapshot = {
   /** id of the song Folia is currently on; highlighted in the native list. */
   currentId: string;
   at: number;
+  /** Navidrome mode: authoritative song count from getScanStatus.count (server total). */
+  navidromeTotal?: number;
+  /** Lemon mode: song count reported by /api/tag/scan (server total). */
+  lemonTotal?: number;
 };
 
 /**

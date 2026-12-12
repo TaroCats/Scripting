@@ -15,9 +15,11 @@ import {
   Toggle,
   VStack,
   useEffect,
+  useMemo,
+  useState,
 } from "scripting"
-import { cacheEntries, type CacheEntryInfo } from "./cacheStore"
-import { formatTime } from "../shared/storage"
+import { allCacheEntries, type CacheEntryInfo } from "./cacheStore"
+import { formatTime, hostOnly, withScheme } from "../shared/storage"
 import type { CacheCategory, CacheUsage, DeviceHingeContext, PlaybackState, Settings, TransportAction } from "../shared/types"
 
 /** Human-readable byte size for the cache rows. */
@@ -66,7 +68,7 @@ function CacheDetailView({ label, entries, onClear }: CacheDetailProps) {
         }
         footer={
           <Text font="footnote" foregroundStyle="secondaryLabel">
-            每一条是 App 缓存目录中的一个独立条目。清空只作用于「{label}」，不影响其他分类。
+            清空只作用于「{label}」，不影响其他分类。
           </Text>
         }
       >
@@ -112,6 +114,18 @@ export type SettingsViewProps = {
   onClose: () => void
   onDone: () => void
   onReload: () => void
+  /** Test the currently edited library connection; resolves with a result message. */
+  onTestConnection: (settings: Settings) => Promise<{ ok: boolean; message: string }>
+  /** Clear everything the Folia page persists in the WebView (localStorage / Cache / IndexedDB). */
+  onClearWebViewCache: () => void
+  /** Delete stale hashed bundle files left behind by Scripting's auto-update. */
+  onCleanupWebAssets: () => { scanned: number; referenced: number; removed: number; freedBytes: number; removedNames: string[]; error: string | null }
+  /** Copy the whole 1-day diagnostic log to the pasteboard. */
+  onCopyLogs: () => void
+  /** Clear all captured diagnostic log lines. */
+  onClearLogs: () => void
+  /** Number of log lines currently retained. */
+  logCount: number
   onTransport: (action: TransportAction) => void
   onClearDisplay: () => void
   onBackgroundAudio: (enabled: boolean) => void
@@ -123,10 +137,114 @@ export type SettingsViewProps = {
   onClearAllCaches: () => void
   onMediaCache: (enabled: boolean) => void
   onCacheLimit: (gb: number) => void
+  /** Server-reported Navidrome song count (getScanStatus.count), if known. */
+  navidromeTotal: number | null
+  /** Server-reported Lemon song count (/api/tag/scan), if known. */
+  lemonTotal: number | null
+  /** Number of songs synced into the app-owned queue (either backend). */
+  navidromeSynced: number
+}
+
+/** Shared "server total / synced" row text for both library backends. */
+function libraryTotalText(total: number | null, synced: number): string {
+  if (total == null || total <= 0) return `已缓存 ${synced} 首 · 服务器未提供总数`
+  if (total === synced) return `服务器 ${total} 首 · 已全部缓存`
+  return `服务器 ${total} 首 · 已缓存 ${synced} 首`
+}
+
+/** Identity of the currently edited connection. A test result is only valid for this exact config. */
+function connectionSignature(s: Settings): string {
+  return s.musicLibraryType === "lemon"
+    ? `lemon|${s.lemonUrl}|${s.lemonTls}|${s.lemonUsername}|${s.lemonPassword}`
+    : `navidrome|${s.navidromeUrl}|${s.navidromeTls}|${s.navidromeUsername}|${s.navidromePassword}`
+}
+
+type TestState = { signature: string; ok: boolean; message: string }
+
+/**
+ * Fields edited locally in the sheet. Every keystroke goes into this local draft instead of
+ * `props.onSettings`: the latter re-renders the whole player tree and synchronously writes
+ * Storage on each character, which is what made typing feel laggy. The draft is committed to
+ * Storage only when the user runs a connection test (for validation) or taps "保存".
+ */
+type ConnectionDraft = Pick<
+  Settings,
+  | "musicLibraryType"
+  | "navidromeUrl" | "navidromeTls" | "navidromeUsername" | "navidromePassword"
+  | "lemonUrl" | "lemonTls" | "lemonUsername" | "lemonPassword"
+>
+
+function connectionDraft(s: Settings): ConnectionDraft {
+  return {
+    musicLibraryType: s.musicLibraryType,
+    navidromeUrl: s.navidromeUrl,
+    navidromeTls: s.navidromeTls,
+    navidromeUsername: s.navidromeUsername,
+    navidromePassword: s.navidromePassword,
+    lemonUrl: s.lemonUrl,
+    lemonTls: s.lemonTls,
+    lemonUsername: s.lemonUsername,
+    lemonPassword: s.lemonPassword,
+  }
 }
 
 export function SettingsView(props: SettingsViewProps) {
   const s = props.settings
+  // Local, uncommitted connection edits. Initialised from persisted settings on mount; the sheet
+  // is recreated whenever it is opened, so a discarded edit never leaks back in later.
+  const [draft, setDraft] = useState<ConnectionDraft>(() => connectionDraft(s))
+  const edited: Settings = { ...s, ...draft }
+  function setField<K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) {
+    setDraft((prev) => ({ ...prev, [key]: value }))
+  }
+  // Cache detail rows used to call cacheEntries() during every render — six synchronous directory
+  // scans + JSON reads per keystroke. Snapshot them once per cache refresh instead; typing only
+  // changes `draft`, so this memo stays valid and the disk is never touched while typing.
+  const cacheDetailEntries = useMemo(() => allCacheEntries(), [props.cacheUsage])
+
+  // Result of the one-tap web-asset janitor. Kept local to the sheet so the confirmation is
+  // visible right under the button; no global state needs to change for a file cleanup.
+  const [cleanupResult, setCleanupResult] = useState<string | null>(null)
+  const runCleanupWebAssets = () => {
+    const result = props.onCleanupWebAssets()
+    if (result.error != null) {
+      setCleanupResult(result.error)
+    } else if (result.removed === 0) {
+      setCleanupResult(`无需清理，${result.referenced} 个文件都在使用中`)
+    } else {
+      setCleanupResult(`已清理 ${result.removed} 个旧文件，释放 ${formatBytes(result.freedBytes)}`)
+    }
+  }
+
+  // Connection test result is bound to the exact config that was tested. Any edit to the
+  // address/TLS/credentials invalidates it, so "保存" stays disabled until the new config passes.
+  const [testState, setTestState] = useState<TestState | null>(null)
+  const [testing, setTesting] = useState(false)
+  const signature = connectionSignature(edited)
+  const tested = testState != null && testState.ok && testState.signature === signature
+  const failed = testState != null && !testState.ok && testState.signature === signature
+
+  const runTest = async () => {
+    if (testing) return
+    setTesting(true)
+    const candidate: Settings = { ...s, ...draft }
+    const sig = connectionSignature(candidate)
+    try {
+      const result = await props.onTestConnection(candidate)
+      setTestState({ signature: sig, ok: result.ok, message: result.message })
+    } catch (error) {
+      setTestState({ signature: sig, ok: false, message: "测试异常：" + String(error) })
+    } finally {
+      setTesting(false)
+    }
+  }
+  const saveAndReload = () => {
+    if (!tested) return
+    // Commit the whole draft in one pass: saveSettings() writes synchronously, then reload()
+    // reads that fresh value back from Storage (no dependence on render timing).
+    props.onSettings({ ...s, ...draft })
+    props.onReload()
+  }
   // Ask the page for a fresh cache snapshot whenever the settings sheet opens. The answer
   // arrives over the bridge and updates engine.cacheUsage, which flows back through props.
   useEffect(() => {
@@ -155,7 +273,7 @@ export function SettingsView(props: SettingsViewProps) {
         }}
         confirmationDialog={{
           title: "关闭 Folia？",
-          message: <Text font="footnote">正在播放的内容会停止，锁屏/灵动岛的播放信息也会消失。</Text>,
+          message: <Text font="footnote">播放将停止，锁屏播放信息一并移除。</Text>,
           isPresented: props.confirmClose,
           onChanged: props.onConfirmClose,
           actions: (
@@ -170,18 +288,23 @@ export function SettingsView(props: SettingsViewProps) {
           header={<Text font="footnote" foregroundStyle="secondaryLabel">网页</Text>}
           footer={
             <Text font="footnote" foregroundStyle="secondaryLabel">
-              播放器已从脚本内置的网页文件启动，不依赖在线站点。音乐搜索、歌单与 AI 配色仍需联网。
+              播放器由内置网页文件启动，不依赖在线站点。自动更新可能残留旧文件，可在下方清理。
             </Text>
           }
         >
           <Button title="重新加载页面" action={props.onReload} />
+          <Button title="清空网页缓存" role="destructive" action={props.onClearWebViewCache} />
+          <Button title="清除未使用文件" action={runCleanupWebAssets} />
+          {cleanupResult != null ? (
+            <Text font="footnote" foregroundStyle="secondaryLabel">{cleanupResult}</Text>
+          ) : null}
         </Section>
 
         <Section
           header={<Text font="footnote" foregroundStyle="secondaryLabel">运行</Text>}
           footer={
             <Text font="footnote" foregroundStyle="secondaryLabel">
-              后台保活会占用系统的后台音频资源，关掉后切到后台可能被系统挂起。
+              关闭后切到后台可能被系统挂起。
             </Text>
           }
         >
@@ -207,7 +330,7 @@ export function SettingsView(props: SettingsViewProps) {
           header={<Text font="footnote" foregroundStyle="secondaryLabel">音频</Text>}
           footer={
             <Text font="footnote" foregroundStyle="secondaryLabel">
-              播放器始终由 Scripting 原生引擎发声，后台播放与锁屏控制更稳定。网页内的 EQ、自动混音与分轨调音在原生模式下不可用。
+              由原生引擎发声，后台与锁屏控制更稳定；网页内的 EQ、自动混音等调音不可用。
             </Text>
           }
         >
@@ -224,7 +347,7 @@ export function SettingsView(props: SettingsViewProps) {
           header={<Text font="footnote" foregroundStyle="secondaryLabel">缓存管理</Text>}
           footer={
             <Text font="footnote" foregroundStyle="secondaryLabel">
-              缓存占用与清理由网页端执行，这里直接操控同一份数据。清空不会删除歌曲评论与本地曲库文件。
+              清空仅删除缓存，不会删除评论与本地曲库文件。
             </Text>
           }
         >
@@ -250,7 +373,7 @@ export function SettingsView(props: SettingsViewProps) {
               destination={
                 <CacheDetailView
                   label={label}
-                  entries={cacheEntries(category)}
+                  entries={cacheDetailEntries[category]}
                   onClear={() => props.onClearCache(category)}
                 />
               }
@@ -273,45 +396,155 @@ export function SettingsView(props: SettingsViewProps) {
         </Section>
 
         <Section
-          header={<Text font="footnote" foregroundStyle="secondaryLabel">Navidrome 音乐库</Text>}
+          header={<Text font="footnote" foregroundStyle="secondaryLabel">音乐库</Text>}
           footer={
             <Text font="footnote" foregroundStyle="secondaryLabel">
-              填入自建 Navidrome（Subsonic）服务后重新加载页面，Folia 会用这组地址与账号解析并加载音乐库。密码仅保存在本机并随请求下发，不上传第三方。
+              地址只填 host:port，HTTPS 由开关控制；连接测试通过后方可保存。
             </Text>
           }
         >
-          <Toggle
-            title="启用 Navidrome"
-            value={s.navidromeEnabled}
-            onChanged={(value) => props.onSettings({ ...s, navidromeEnabled: value })}
-          />
-          <TextField
-            title="服务器地址"
-            value={s.navidromeUrl}
-            onChanged={(value) => props.onSettings({ ...s, navidromeUrl: value })}
-            prompt="https://music.example.com"
-            keyboardType="URL"
-            autocorrectionDisabled
-          />
-          <TextField
-            title="用户名"
-            value={s.navidromeUsername}
-            onChanged={(value) => props.onSettings({ ...s, navidromeUsername: value })}
-            autocorrectionDisabled
-          />
-          <SecureField
-            title="密码"
-            value={s.navidromePassword}
-            onChanged={(value) => props.onSettings({ ...s, navidromePassword: value })}
-            prompt="Navidrome 密码"
-          />
-          <Button title="保存并重新加载页面" action={props.onReload} />
+          <Picker
+            title="音乐库类型"
+            value={draft.musicLibraryType}
+            onChanged={(value: string) =>
+              setField("musicLibraryType", value === "lemon" ? "lemon" : "navidrome")
+            }
+          >
+            <Text tag="navidrome">Navidrome / Subsonic</Text>
+            <Text tag="lemon">柠檬音乐</Text>
+          </Picker>
         </Section>
+
+        {draft.musicLibraryType === "navidrome" ? (
+          <Section
+            header={<Text font="footnote" foregroundStyle="secondaryLabel">Navidrome 音乐库</Text>}
+            footer={
+              <Text font="footnote" foregroundStyle="secondaryLabel">
+                连接到自建 Navidrome（Subsonic）服务；密码仅存本机。
+              </Text>
+            }
+          >
+            <Toggle
+              title="启用 Navidrome"
+              value={s.navidromeEnabled}
+              onChanged={(value) => props.onSettings({ ...s, navidromeEnabled: value })}
+            />
+            {s.navidromeEnabled ? (
+              <HStack spacing={8}>
+                <Text font="body">曲库总量</Text>
+                <Spacer />
+                <Text font="footnote" foregroundStyle="secondaryLabel">
+                  {libraryTotalText(props.navidromeTotal, props.navidromeSynced)}
+                </Text>
+              </HStack>
+            ) : null}
+            <TextField
+              title="服务器地址"
+              value={hostOnly(draft.navidromeUrl)}
+              onChanged={(value) => setField("navidromeUrl", value)}
+              prompt="music.example.com 或 192.168.1.10:4533"
+              keyboardType="URL"
+              autocorrectionDisabled
+            />
+            <Toggle
+              title="使用 HTTPS (TLS)"
+              value={draft.navidromeTls}
+              onChanged={(value) => setField("navidromeTls", value)}
+            />
+            <TextField
+              title="用户名"
+              value={draft.navidromeUsername}
+              onChanged={(value) => setField("navidromeUsername", value)}
+              autocorrectionDisabled
+            />
+            <SecureField
+              title="密码"
+              value={draft.navidromePassword}
+              onChanged={(value) => setField("navidromePassword", value)}
+              prompt="Navidrome 密码"
+            />
+            {testState != null && testState.signature === signature ? (
+              <Text font="footnote" foregroundStyle={tested ? "green" : "red"}>
+                {testState.message}
+              </Text>
+            ) : null}
+            <HStack spacing={12}>
+              <Button title={testing ? "测试中…" : "连接测试"} action={() => { void runTest() }} />
+              <Button
+                title="保存"
+                action={saveAndReload}
+                disabled={!tested}
+              />
+            </HStack>
+          </Section>
+        ) : (
+          <Section
+          header={<Text font="footnote" foregroundStyle="secondaryLabel">柠檬音乐</Text>}
+          footer={
+            <Text font="footnote" foregroundStyle="secondaryLabel">
+              连接柠檬音乐原生 API（默认端口 7983），曲库读取内置索引；密码仅存本机。
+            </Text>
+          }
+        >
+            <Toggle
+              title="启用柠檬音乐"
+              value={s.lemonEnabled}
+              onChanged={(value) => props.onSettings({ ...s, lemonEnabled: value })}
+            />
+            {s.lemonEnabled ? (
+              <HStack spacing={8}>
+                <Text font="body">曲库总量</Text>
+                <Spacer />
+                <Text font="footnote" foregroundStyle="secondaryLabel">
+                  {libraryTotalText(props.lemonTotal, props.navidromeSynced)}
+                </Text>
+              </HStack>
+            ) : null}
+            <TextField
+              title="服务器地址"
+              value={hostOnly(draft.lemonUrl)}
+              onChanged={(value) => setField("lemonUrl", value)}
+              prompt="192.168.1.10:7983"
+              keyboardType="URL"
+              autocorrectionDisabled
+            />
+            <Toggle
+              title="使用 HTTPS (TLS)"
+              value={draft.lemonTls}
+              onChanged={(value) => setField("lemonTls", value)}
+            />
+            <TextField
+              title="用户名"
+              value={draft.lemonUsername}
+              onChanged={(value) => setField("lemonUsername", value)}
+              autocorrectionDisabled
+            />
+            <SecureField
+              title="密码"
+              value={draft.lemonPassword}
+              onChanged={(value) => setField("lemonPassword", value)}
+              prompt="柠檬音乐密码"
+            />
+            {testState != null && testState.signature === signature ? (
+              <Text font="footnote" foregroundStyle={tested ? "green" : "red"}>
+                {testState.message}
+              </Text>
+            ) : null}
+            <HStack spacing={12}>
+              <Button title={testing ? "测试中…" : "连接测试"} action={() => { void runTest() }} />
+              <Button
+                title="保存"
+                action={saveAndReload}
+                disabled={!tested}
+              />
+            </HStack>
+          </Section>
+        )}
         <Section
           header={<Text font="footnote" foregroundStyle="secondaryLabel">关于锁屏面板</Text>}
           footer={
             <Text font="footnote" foregroundStyle="secondaryLabel">
-              「与其他应用混音」关闭时，Folia 独占音频焦点，锁屏/灵动岛才会显示播放面板。打开它可让 Folia 与其他声音同时播放，但系统会收回播放面板。
+              关闭混音后 Folia 独占音频焦点，锁屏与灵动岛才显示播放面板；开启则允许与其他声音同时播放，但系统会收回面板。
             </Text>
           }
         />
@@ -330,6 +563,22 @@ export function SettingsView(props: SettingsViewProps) {
               </Text>
             </HStack>
           ) : null}
+        </Section>
+
+        <Section
+          header={<Text font="footnote" foregroundStyle="secondaryLabel">日志</Text>}
+          footer={
+            <Text font="footnote" foregroundStyle="secondaryLabel">
+              记录播放与桥接事件，仅保留最近 1 日。
+            </Text>
+          }
+        >
+          <HStack spacing={8}>
+            <Text font="body">日志（{props.logCount} 条）</Text>
+            <Spacer />
+            <Button title="复制" action={props.onCopyLogs} />
+            <Button title="清空" role="destructive" action={props.onClearLogs} />
+          </HStack>
         </Section>
 
         <Section header={<Text font="footnote" foregroundStyle="secondaryLabel">上游</Text>}>

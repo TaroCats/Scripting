@@ -216,6 +216,30 @@ export function cacheEntries(category: CacheCategory): CacheEntryInfo[] {
     .sort((a, b) => b.timestamp - a.timestamp)
 }
 
+/**
+ * All six categories in a single directory pass. Opening the settings sheet previously called
+ * cacheEntries() once per category — six full scans of the cache directories — which stalled
+ * typing whenever the sheet re-rendered. Callers should memoise the result per cache refresh.
+ */
+export function allCacheEntries(): Record<CacheCategory, CacheEntryInfo[]> {
+  const buckets: CacheCategory[] = ["playlist", "lyrics", "cover", "media", "analysis", "volumeBalance"]
+  const grouped = {} as Record<CacheCategory, CacheEntryInfo[]>
+  for (const category of buckets) grouped[category] = []
+  for (const entry of listEntries()) {
+    const category = categoryOfKey(entry.key)
+    if (category == null) continue
+    grouped[category].push({
+      key: entry.key,
+      size: entry.size,
+      timestamp: entry.timestamp,
+      kind: entry.kind,
+      ...(entry.mime ? { mime: entry.mime } : {}),
+    })
+  }
+  for (const category of buckets) grouped[category].sort((a, b) => b.timestamp - a.timestamp)
+  return grouped
+}
+
 export function cacheClear(category: CacheCategory): number {
   let removed = 0
   for (const entry of listEntries()) {

@@ -1,6 +1,7 @@
 /** Player screen: owns UI-only state and wires the settings sheet to the player engine. */
-import { NavigationStack, VStack, useRef, useState } from "scripting"
+import { NavigationStack, VStack, useMemo, useRef, useState } from "scripting"
 import type { DeviceHingeContext, Settings } from "../shared/types"
+import { appLogCount, appLogText, clearAppLog } from "./appLog"
 import { PlayerSurface } from "./PlayerChrome"
 import { QueueView } from "./QueueView"
 import { SettingsView } from "./SettingsView"
@@ -26,6 +27,9 @@ export function PlayerView(props: {
   })
   // Mirror the hinge status into state so chrome offsets react to unfold/fold in real time.
   const [hingeStatus, setHingeStatus] = useState<DeviceHingeContext["status"]>("closed")
+  // Bumping this recomputes logCount after a manual clear (the log buffer lives outside state).
+  const [logRefresh, setLogRefresh] = useState(0)
+  const logCount = useMemo(() => appLogCount(), [logRefresh])
 
   const closeApp = () => {
     setClosing(true)
@@ -43,6 +47,12 @@ export function PlayerView(props: {
       onClose={closeApp}
       onDone={() => setSheet("none")}
       onReload={() => engine.reload()}
+      onTestConnection={(settings) => engine.testConnection(settings)}
+      onClearWebViewCache={() => { void engine.clearWebViewCache() }}
+      onCleanupWebAssets={() => engine.cleanupWebAssets()}
+      onCopyLogs={() => { void Pasteboard.setString(appLogText()) }}
+      onClearLogs={() => { clearAppLog(); setLogRefresh((n) => n + 1) }}
+      logCount={logCount}
       onTransport={(action) => void engine.runTransport(action)}
       onClearDisplay={engine.clearDisplay}
       onBackgroundAudio={(enabled) => engine.setBackgroundAudio(enabled)}
@@ -54,15 +64,27 @@ export function PlayerView(props: {
       onClearAllCaches={engine.clearAllCaches}
       onMediaCache={engine.setMediaCache}
       onCacheLimit={engine.setCacheLimitGb}
+      navidromeTotal={engine.queue?.navidromeTotal ?? null}
+      lemonTotal={engine.queue?.lemonTotal ?? null}
+      navidromeSynced={engine.queue?.tracks.length ?? 0}
     />
   )
 
-  const queueSheet = (
-    <QueueView
-      queue={engine.queue}
-      onPlayIndex={(index) => engine.playQueue(index)}
-      onDone={() => setSheet("none")}
-    />
+  // engine.now ticks every 500 ms; without this memo the whole 1700-row queue List would be
+  // rebuilt on every tick and the panel would stutter / jump while the user scrolls it.
+  // Only a real queue snapshot change should re-create the sheet; the callback goes through a
+  // ref so it always reaches the newest engine closure without invalidating the memo.
+  const playQueueRef = useRef(engine.playQueue)
+  playQueueRef.current = engine.playQueue
+  const queueSheet = useMemo(
+    () => (
+      <QueueView
+        queue={engine.queue}
+        onPlayIndex={(index) => playQueueRef.current(index)}
+        onDone={() => setSheet("none")}
+      />
+    ),
+    [engine.queue],
   )
 
   const sheetContent = sheet === "queue" ? queueSheet : settingsSheet

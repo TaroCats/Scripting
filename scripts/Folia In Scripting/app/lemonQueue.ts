@@ -1,0 +1,278 @@
+/**
+ * App-side Lemon Music play queue.
+ *
+ * This is the "lemon" backend counterpart of navidromeQueue: when the user selects the Lemon
+ * library type, THIS controller becomes the native player's queue authority (skip, queue tap,
+ * end-of-song wrap and play-by-id all route here). Selecting "navidrome" keeps the untouched
+ * Subsonic queue instead. The two modules never call into each other and only one controller is
+ * installed into nativePlayer at a time.
+ *
+ * Identity is the library index `trackId` (UUID), and playback uses a short-lived HMAC ticket
+ * from POST /api/v1/play/url rather than a persisted token URL. The ticket is fetched on demand
+ * so fast skipping cannot be broken by a slow, stale resolve.
+ */
+import type { QueueSnapshot, QueueTrack, Settings } from "../shared/types"
+import {
+  lemonCoverUrl,
+  lemonFallbackStreamUrl,
+  lemonFetchTrackById,
+  lemonPing,
+  lemonPlayUrl,
+  readLemonConfig,
+  type LemonConfig,
+  type LemonTrack,
+} from "./lemonClient"
+import {
+  forgetLemonLibrary,
+  fullLemonScan,
+  loadLemonCached,
+  refreshLemonLibrary,
+  setLemonHydrator,
+} from "./lemonLibrary"
+import {
+  clearNativeQueueController,
+  getPlayMode,
+  handleNativeCommand,
+  nextQueueIndex,
+  prevQueueIndex,
+  pushAppQueueState,
+  setNativeQueueController,
+  type NativeQueueController,
+} from "./nativePlayer"
+
+let tracks: LemonTrack[] = []
+let currentIndex = -1
+let config: LemonConfig | null = null
+let onChange: ((snapshot: QueueSnapshot) => void) | null = null
+/** Authoritative song count from /api/v1/library/scan-status, surfaced to the settings UI. */
+let serverTotal: number | null = null
+/** Monotonic token: a slow ticket resolve for an older song must not overwrite a newer load. */
+let playSeq = 0
+
+/**
+ * Rebuild a cached row into a playable track. Cached rows store the trackId plus filePath (never a
+ * token-bearing URL); the stream fallback and cover are regenerated from the live config/token so
+ * a stale token can never be persisted. The ticket URL is resolved separately in playAt().
+ */
+setLemonHydrator((cached) => ({
+  id: cached.id,
+  title: cached.title,
+  artist: cached.artist,
+  album: cached.album,
+  artwork: config ? lemonCoverUrl(config, cached.filePath ?? "") : cached.artwork,
+  duration: cached.duration,
+  streamUrl: config ? lemonFallbackStreamUrl(config, cached.filePath ?? "") : "",
+  coverArtId: cached.coverArtId,
+  albumId: cached.albumId,
+  artistId: cached.artistId,
+  filePath: cached.filePath ?? "",
+  ...(cached.lyric ? { lyric: cached.lyric } : {}),
+}))
+
+function snapshot(): QueueSnapshot {
+  const list: QueueTrack[] = tracks.map((track) => ({
+    id: track.id,
+    title: track.title,
+    artist: track.artist,
+    album: track.album,
+    artwork: track.artwork,
+    duration: track.duration,
+    streamUrl: track.streamUrl,
+    coverArtUrl: track.artwork,
+    // Reuse the resolved-playback field so the native queue rows need no separate code path in
+    // QueueView / writeQueue. For Lemon this is the index trackId (UUID).
+    navidromeId: track.id,
+  }))
+  const current = currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex] : null
+  return {
+    tracks: list,
+    currentId: current ? current.id : "",
+    at: Date.now(),
+    ...(serverTotal != null ? { lemonTotal: serverTotal } : {}),
+  }
+}
+
+function pushQueue(): void {
+  const next = snapshot()
+  try {
+    onChange?.(next)
+  } catch (error) {
+    console.log("Folia lemon queue: sink failed " + String(error))
+  }
+  // Mirror the app-owned queue + current index into the page so its controller and lyrics render
+  // from the very track the native engine is playing.
+  try {
+    pushAppQueueState(next, currentIndex)
+  } catch (error) {
+    console.log("Folia lemon queue: page sync failed " + String(error))
+  }
+}
+
+/** Resolve the real stream URL (a short-lived ticket) and load it into the native AVPlayer. */
+async function playAt(index: number): Promise<void> {
+  if (index < 0 || index >= tracks.length) return
+  const track = tracks[index]
+  const cfg = config
+  const seq = ++playSeq
+  const src = cfg != null
+    ? await lemonPlayUrl(cfg, track.id, track.filePath)
+    : track.streamUrl
+  // A newer play request (or a deactivation) superseded this one while the ticket resolved.
+  if (seq !== playSeq || config !== cfg) return
+  if (!src) {
+    console.log("Folia lemon queue: no playable URL for " + track.id)
+    return
+  }
+  currentIndex = index
+  handleNativeCommand({
+    cmd: "load",
+    id: track.id,
+    src,
+    title: track.title,
+    artist: track.artist,
+    album: track.album,
+    artwork: track.artwork,
+    position: 0,
+    duration: track.duration,
+  })
+  pushQueue()
+}
+
+/**
+ * Move through the queue. Same app-owned mode rules as the Navidrome queue: sequential wraps,
+ * shuffle picks a different row, and repeat-one replays on `ended` via `replay` instead.
+ */
+function advance(delta: number): void {
+  if (tracks.length === 0) return
+  const mode = getPlayMode()
+  const next = delta > 0
+    ? nextQueueIndex(mode, currentIndex, tracks.length)
+    : prevQueueIndex(mode, currentIndex, tracks.length)
+  void playAt(next)
+}
+
+const controller: NativeQueueController = {
+  next: () => advance(1),
+  prev: () => advance(-1),
+  playIndex: (index) => { void playAt(index) },
+  // 单曲循环: re-resolve a fresh ticket and reload the very same row from zero.
+  replay: () => { if (currentIndex >= 0 && currentIndex < tracks.length) void playAt(currentIndex) },
+  // The page sends a stable trackId, never a queue position: its own list may be a different view
+  // whose indices do not line up with ours. Resolve against OUR queue; if it is not there yet,
+  // look it up in the index and append before playing.
+  playById: (id) => {
+    // The page may send either a bare trackId or the canonical `navidrome:<id>` song key (the
+    // shared Web route uses that prefix for every app-owned queue). Normalise before matching.
+    const bare = id.indexOf("navidrome:") === 0 ? id.slice("navidrome:".length) : id
+    const at = tracks.findIndex((track) => track.id === bare)
+    if (at >= 0) {
+      void playAt(at)
+      return
+    }
+    const cfg = config
+    if (cfg == null || !bare) return
+    void (async () => {
+      const track = await lemonFetchTrackById(cfg, bare)
+      if (config !== cfg || track == null) return
+      tracks.push(track)
+      void playAt(tracks.length - 1)
+    })()
+  },
+  syncLoaded: (id) => {
+    const bare = id.indexOf("navidrome:") === 0 ? id.slice("navidrome:".length) : id
+    const at = tracks.findIndex((track) => track.id === bare)
+    if (at >= 0 && at !== currentIndex) {
+      currentIndex = at
+      pushQueue()
+    }
+  },
+}
+
+/**
+ * Load the app-owned Lemon library and build the queue. Cache-first: a persisted full scan is
+ * applied synchronously so the queue is available offline; an incremental rescan then runs in
+ * the background and swaps in any additions/removals while keeping the current song.
+ */
+export async function loadLemonLibrary(
+  settings: Settings,
+  onQueueChange: (snapshot: QueueSnapshot) => void,
+): Promise<number> {
+  const cfg = readLemonConfig(settings)
+  config = cfg
+  onChange = onQueueChange
+  if (cfg == null) {
+    playSeq += 1
+    tracks = []
+    currentIndex = -1
+    serverTotal = null
+    clearNativeQueueController()
+    return 0
+  }
+
+  // Log in before hydrating the cache: rebuild() regenerates every stream/cover URL from the
+  // token in memory, so a fresh token must exist before any cached row becomes playable.
+  await lemonPing(cfg)
+  // The config may have changed while login was in flight; never install a stale library.
+  if (config !== cfg) return tracks.length
+
+  const cached = loadLemonCached(cfg)
+  if (cached != null) {
+    tracks = cached.tracks
+    currentIndex = -1
+    // The persisted cache does not store the server total; the background refresh fills it.
+    serverTotal = null
+    setNativeQueueController(controller)
+    pushQueue()
+    console.log("Folia lemon queue: restored " + tracks.length + " songs from cache (synced " + cached.cache.syncedAt + ", revision " + String(cached.cache.revision ?? "-") + ")")
+    void refreshInBackground(cfg)
+    return tracks.length
+  }
+
+  // No usable cache: run a full index scan before handing control to the engine.
+  const result = await fullLemonScan(cfg)
+  if (config !== cfg) return tracks.length
+  tracks = result.tracks
+  serverTotal = result.serverTotal
+  currentIndex = -1
+  setNativeQueueController(controller)
+  pushQueue()
+  console.log("Folia lemon queue: full index scan loaded " + tracks.length + " songs into the native queue")
+  return tracks.length
+}
+
+/** Rescan in the background, then reconcile the queue while preserving the current song by id. */
+async function refreshInBackground(cfg: LemonConfig): Promise<void> {
+  try {
+    const result = await refreshLemonLibrary(cfg)
+    if (config !== cfg) return
+    const currentId = currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex].id : ""
+    tracks = result.tracks
+    serverTotal = result.serverTotal
+    currentIndex = currentId ? tracks.findIndex((t) => t.id === currentId) : -1
+    pushQueue()
+    console.log("Folia lemon queue: applied " + result.tracks.length + " songs from background rescan")
+  } catch (error) {
+    // Keep the cached queue on any refresh failure (offline / server error).
+    console.log("Folia lemon queue: background rescan failed, keeping cache " + String(error))
+  }
+}
+
+/** Drop the persisted Lemon library so the next launch performs a fresh full scan. */
+export function resetLemonLibrary(): void {
+  forgetLemonLibrary()
+}
+
+/** Give the queue back to the web page when Lemon is switched off. */
+export function deactivateLemonQueue(): void {
+  playSeq += 1
+  tracks = []
+  currentIndex = -1
+  config = null
+  serverTotal = null
+  onChange = null
+  clearNativeQueueController()
+}
+
+export function isLemonQueueActive(): boolean {
+  return config != null && tracks.length > 0
+}

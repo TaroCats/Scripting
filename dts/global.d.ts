@@ -1,6 +1,5 @@
 import { Color, ColorScheme, Size, VirtualNode, KeyboardType, Edge, Point, KeywordPoint, Visibility, ReadableStream, FunctionComponent, AppIntent, AppIntentProtocol, Cookie, MapCoordinate, MapRegion, MapPointsOfInterestSpec, MapStyleSpec } from "scripting"
 
-declare const vpnResourceRefBrand: unique symbol
 
 declare global {
 
@@ -59,16 +58,15 @@ declare global {
       readonly reason: unknown
       throwIfAborted(): void
     }
-    /** Calls a script service bound to this middleware and waits for its JSON reply before sending the request. */
-    callService<T extends ScriptSession.Value = ScriptSession.Value>(
-      alias: string, message: ScriptSession.Value, options?: { timeout?: number },
+    /** Calls the installed project's ScriptSession.serve handler, including in the middleware's own project. */
+    callScriptSession<T extends ScriptSession.Value = ScriptSession.Value>(
+      scriptName: string, message: ScriptSession.Value, options?: { timeout?: number },
     ): Promise<T>
     fetchProvider(patch?: AgentProviderMiddlewarePatch): Promise<AgentProviderMiddlewareForwardedResponse>
     fetch(url: string, options?: {
       method?: string
       headers?: Record<string, string> | [string, string][]
       body?: string
-      credential?: string
     }): Promise<AgentProviderMiddlewareResponse>
   }
 
@@ -1394,242 +1392,6 @@ declare global {
     resolve(service: BonjourService, options?: {timeout?: number; includePeerToPeer?: boolean}): Promise<BonjourResolvedService>
   }
 
-  /** Global control of Scripting's VPN in the app and supported extensions. No import is required. */
-  interface VPNState {
-    status: "invalid" | "disconnected" | "connecting" | "connected" | "reasserting" | "disconnecting" | "unknown"
-    active: boolean
-    selectedConfigurationId: string | null
-    selectedConfigurationName: string | null
-    providerBundleId: string | null
-    effectiveConfigurationId: string | null
-    operation: "starting" | "stopping" | null
-    problem: string | null
-  }
-  interface VPNLocalDevState {
-    enabled: boolean
-    active: boolean
-    vpnStatus: VPNState["status"]
-    effectiveStatus: "unavailable" | "inactive" | "pending" | "active" | "error"
-    addresses: string[]
-    resolvedAddresses: string[]
-    effectiveAddresses: string[]
-    expectedState: string
-    profileId: string | null
-    problem: string | null
-  }
-  interface VPNLocalDevAPI {
-    getState(): Promise<VPNLocalDevState>
-    setEnabled(enabled: boolean, options?: {expectedState?: string}): Promise<VPNLocalDevState>
-    /** Requires LocalDevVPN permission, a reachable reflected IPv4 address, and a pairing PSK. Uses the system route, including external VPNs; no Scripting VPN start is required. */
-    openRSDTunnel(options: {host: string; port: number; preSharedKey: Data | Uint8Array | ArrayBuffer; identity?: string; mtu?: number; timeout?: number}): Promise<VPNRSDTunnel>
-    /** Acquires an independent handle to the App's ready native tunnel, without pairing secrets. null when none is ready. */
-    attachRSDTunnel(): Promise<VPNRSDTunnel | null>
-    /** Cancels this context's pending open/attach and waits for native cleanup. Does not close an established tunnel. */
-    cancelRSDTunnelOpening(): Promise<void>
-  }
-  interface VPNRSDDiagnostic {
-    code: string
-    stage: string
-    nativeDomain: string
-    nativeCode: number
-    networkErrorCategory?: "tls" | "posix" | "dns" | "other"
-    networkErrorCode?: number
-  }
-  interface VPNRSDState {
-    id: string
-    state: "open" | "failed" | "closed"
-    problem: string | null
-    closedReason: string | null
-    /** First terminal failure, retained even after explicit cleanup. null for an ordinary close. */
-    terminalError: VPNRSDDiagnostic | null
-    clientAddress: string
-    serverAddress: string
-    mtu: number
-    rsdPort: number
-    connectionCount: number
-    bufferedReceiveBytes: number
-    bufferedWriteBytes: number
-  }
-  interface VPNRSDService {
-    readonly name: string
-    readonly port: number
-    readonly usesRemoteXPC: boolean
-    readonly entitlement: string | null
-  }
-  interface VPNRSDTunnel {
-    getState(): Promise<VPNRSDState>
-    /** Opens an independent TCP stream. At most four connections across all handles sharing this native tunnel. */
-    connect(options: ({port: number; serviceName?: never} | {serviceName: string; port?: never}) & {timeout?: number}): Promise<VPNRSDConnection>
-    /** Cached per native tunnel. Explicit refresh replaces the cached directory. Deadline in ms, 1-300000; default 30000. */
-    listServices(options?: {refresh?: boolean; timeout?: number}): Promise<VPNRSDService[]>
-    /** Resolves an exact advertised name; does not connect or run a service-specific handshake. */
-    resolveService(options: {serviceName: string; timeout?: number}): Promise<VPNRSDService>
-    /** Closes this handle's connections to port, including opens already pending when the close is applied. */
-    closeConnections(options: {port: number}): Promise<void>
-    /** Closes this handle and its connections. Other handles remain active; the last release reclaims the native tunnel. */
-    close(): Promise<void>
-  }
-  interface VPNRSDConnection {
-    /** Reads 1â€“16384 bytes per call; null means peer EOF. Only one pending read. */
-    read(maximum?: number): Promise<Uint8Array | null>
-    /** Writes at most 16384 bytes per call. Only one pending write. */
-    write(bytes: Data | Uint8Array | ArrayBuffer): Promise<void>
-    /** Native Data chunk, or null for peer EOF. Shares read's pending slot and 1-16384 byte limit. */
-    readData(maximum?: number): Promise<Data | null>
-    /** Snapshots native Data at admission. Shares write's pending slot and 16384 byte limit. */
-    writeData(bytes: Data): Promise<void>
-    /** Sends TCP FIN while retaining the readable side. */
-    end(): Promise<void>
-    close(): Promise<void>
-  }
-  type VPNModuleRef = { readonly [vpnResourceRefBrand]: "VPNModuleRef" }
-  type VPNScriptRef = { readonly [vpnResourceRefBrand]: "VPNScriptRef" }
-  type VPNConfigurationSaveResult = { status: "saved" | "cancelled" }
-  type VPNResourceSaveResult<T> = { status: "saved"; resource: T } | { status: "cancelled" }
-  type VPNResourceDeleteResult = { status: "deleted" | "cancelled" }
-  interface VPNModuleImportOptions {
-    text: string
-    /** Optional parser format: ini module or plugin. Omit to detect automatically. */
-    format?: "ini" | "plugin" | (string & {})
-    /** Script bodies keyed by the relative paths declared by the module. */
-    scripts?: Readonly<Record<string, string>>
-  }
-  interface VPNScriptImportOptions {
-    name: string
-    source: string
-    trigger?: { type: "generic" } | {
-      type: "request" | "response"
-      urlPattern: string
-      requiresBody?: boolean
-    }
-    argument?: string
-    /** Execution timeout in seconds. Defaults to 5. */
-    timeout?: number
-  }
-  interface VPNConfigurationAPI {
-    importModule(options: VPNModuleImportOptions): Promise<VPNResourceSaveResult<VPNModuleRef>>
-    importScript(options: VPNScriptImportOptions): Promise<VPNResourceSaveResult<VPNScriptRef>>
-    /** Lets the user choose or create a configuration. Adds disabled associations. */
-    attach(resources: readonly (VPNModuleRef | VPNScriptRef)[]): Promise<VPNConfigurationSaveResult>
-    /** Creates an empty, unselected configuration after native confirmation. */
-    create(options?: { suggestedName?: string }): Promise<VPNConfigurationSaveResult>
-    /** Replaces an unassociated module and returns a reference to its new revision. */
-    updateModule(resource: VPNModuleRef, options: VPNModuleImportOptions): Promise<VPNResourceSaveResult<VPNModuleRef>>
-    /** Replaces an unassociated network script and returns a reference to its new revision. */
-    updateScript(resource: VPNScriptRef, options: VPNScriptImportOptions): Promise<VPNResourceSaveResult<VPNScriptRef>>
-    deleteModule(resource: VPNModuleRef): Promise<VPNResourceDeleteResult>
-    deleteScript(resource: VPNScriptRef): Promise<VPNResourceDeleteResult>
-  }
-  type VPNRoutingMode = "direct" | "global" | "rules"
-  interface VPNTrafficRate {
-    uploadBytesPerSecond: number
-    downloadBytesPerSecond: number
-  }
-  interface VPNNamedItem {
-    /** Use the latest ID from the relevant VPN list. */
-    id: string
-    name: string
-  }
-  interface VPNPolicyGroup extends VPNNamedItem {
-    /** Whether the group supports manual member selection. */
-    selectable: boolean
-    members: VPNNamedItem[]
-  }
-  interface VPNPolicyGroupPatch {
-    hidden?: boolean | null
-    category?: string | null
-    iconURL?: string | null
-    noAlert?: boolean | null
-  }
-  type VPNContentStatus = "enabled" | "disabled" | "unattached"
-  /** Content IDs are shared with HTTP for the same VPN device and configuration and item revisions. */
-  interface VPNContentItem extends VPNNamedItem {
-    status: VPNContentStatus
-  }
-  interface VPNScriptItem extends VPNContentItem {
-    /** Whether this script supports setScriptsEnabled. */
-    editable: boolean
-    ownership: "standalone" | "module"
-    /** The current ID from listModules for the owning module. Omitted for standalone scripts. */
-    moduleId?: string
-  }
-  type VPNTrafficPeriod = "session" | "today"
-  interface VPNTrafficTotals {
-    uploadedBytes: number
-    downloadedBytes: number
-    /** True when the recorded total may have gaps. */
-    incomplete: boolean
-  }
-  type VPNProbeStatus = "reachable" | "failed" | "unavailable" | "skipped"
-  type VPNProbeMetric = "warm_http_response_head" | "warm_https_response_head" | "cold_http_response_head_fallback"
-  interface VPNProbeResult extends VPNNamedItem {
-    status: VPNProbeStatus
-    latencyMs: number | null
-    metric: VPNProbeMetric | null
-  }
-  /**
-   * App scripts use the native VPN service, independently of HTTP API configuration.
-   * Widgets/control actions and Share, Keyboard, Notification, and Translation UI extensions use the HTTP API.
-   * Extensions require an http-api declaration in the current configuration and a running VPN.
-   * HTTP is the default; enabling HTTPS verifies the server certificate without falling back to HTTP.
-   * VPN management methods do not request script permission. Keyboard calls require Full Access.
-   * VPN lifecycle, localDevVPN/RSD, and configuration sheets are available only in the app.
-   */
-  interface VPNAPI {
-    getState(): Promise<VPNState>
-    /** Reads the current Scripting VPN upload and download rates, or null if unavailable. */
-    getTrafficRate(): Promise<VPNTrafficRate | null>
-    /** Reads current tunnel-session totals or today's recorded totals. Defaults to "session". */
-    getTrafficTotals(period?: VPNTrafficPeriod): Promise<VPNTrafficTotals | null>
-    /** Reads the saved base routing mode. */
-    getRoutingMode(): Promise<VPNRoutingMode>
-    /** Saves the base routing mode for the current configuration. */
-    setRoutingMode(mode: VPNRoutingMode): Promise<VPNRoutingMode>
-    /** Saves global proxy and its selected node together. Use an ID from listProxyNodes(). */
-    setRoutingMode(mode: "global", options: { nodeId: string }): Promise<VPNRoutingMode>
-    listProxyNodes(): Promise<VPNNamedItem[]>
-    /** Reads the selected or default global proxy node for the current configuration. */
-    getGlobalProxyNode(): Promise<VPNNamedItem | null>
-    /** Tests up to 128 node IDs using the current configuration's manual probe settings. */
-    testProxyNodes(ids: readonly string[]): Promise<VPNProbeResult[]>
-    listPolicyGroups(): Promise<VPNPolicyGroup[]>
-    /** Reads the selected or default direct member of a manual selection group. */
-    getPolicyGroupSelection(groupId: string): Promise<VPNNamedItem | null>
-    /** Tests up to 128 direct members and reports results using their member IDs. */
-    testPolicyGroup(groupId: string): Promise<VPNProbeResult[]>
-    /** Changes the supplied fields. A null value clears the field. */
-    updatePolicyGroup(groupId: string, patch: VPNPolicyGroupPatch): Promise<VPNNamedItem>
-    /** Selects a member of a manual selection group. */
-    setPolicyGroupMember(groupId: string, memberId: string): Promise<VPNNamedItem>
-    listScripts(): Promise<VPNScriptItem[]>
-    /** Sets the saved enabled state of standalone Network scripts as a single batch. */
-    setScriptsEnabled(ids: readonly string[], enabled: boolean): Promise<void>
-    listModules(): Promise<VPNContentItem[]>
-    /** Sets the saved enabled state of modules in the current configuration as a single batch. */
-    setModulesEnabled(ids: readonly string[], enabled: boolean): Promise<void>
-    /** Reads the saved device-wide MITM switch. */
-    getMITMEnabled(): Promise<boolean>
-    /** Enables or disables MITM. Turning it on requires a trusted certificate. */
-    setMITMEnabled(enabled: boolean): Promise<boolean>
-    /** Reads the saved rewrite switch for the current configuration. */
-    getRewriteEnabled(): Promise<boolean>
-    setRewriteEnabled(enabled: boolean): Promise<boolean>
-    /** Reads the device-wide switch for Network traffic scripts. */
-    getScriptingEnabled(): Promise<boolean>
-    setScriptingEnabled(enabled: boolean): Promise<boolean>
-    /** Reads the saved traffic capture switch. */
-    getCaptureEnabled(): Promise<boolean>
-    /** Enables or disables the current capture session. */
-    setCaptureEnabled(enabled: boolean): Promise<boolean>
-    /** App only. Completes when this App's tunnel is connected. Does not imply payload success. */
-    start(): Promise<VPNState>
-    /** App only. Completes when this App's tunnel is disconnected; saved local-device intent remains. */
-    stop(): Promise<VPNState>
-    readonly localDevVPN: VPNLocalDevAPI
-    /** Available in supported foreground App script runs in development builds. */
-    readonly configuration?: VPNConfigurationAPI
-  }
-  const VPN: VPNAPI
 
   type Without<T, U> = {
     [P in Exclude<keyof T, keyof U>]?: never
@@ -8328,6 +8090,18 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
      */
     const isRecognizing: boolean
     /**
+     * The last microphone recognition failure in this script context, or null.
+     * Cleared when a new start is attempted.
+     */
+    const lastError: Readonly<{
+      code: string
+      message: string
+      operation?: string
+      nativeDomain?: string
+      nativeCode?: number
+      osStatus?: number
+    }> | null
+    /**
      * Start a speech audio buffer recognition request. Return a boolean value that indicates whether the operation was successfully.
      */
     function start(options: {
@@ -8352,7 +8126,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
        */
       taskHint?: RecognitionTaskHint
       /**
-       * A boolean that indicates whether use the default settings for `SharedAudioSession`. Defaults to true.
+       * Defaults to true. Pass false when your script supplies an already active recording audio session.
        */
       useDefaultAudioSessionSettings?: boolean
       /**
@@ -8370,7 +8144,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
        */
       preferredInput?: 'auto' | 'builtInMic'
       /**
-       * The function to call when partial or final results are available, or when an error occurs. If the `partialResults` property is true, this function may be called multiple times to deliver the partial and final results.
+       * The function to call when partial or final results are available. Read `lastError` for failures.
        *
        * @param result A `SpeechRecognitionResult` containing the partial or final transcriptions of the audio content.
        */
@@ -13634,8 +13408,15 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   namespace ScriptingAgent {
     /** Lists saved providers and public model information. */
     function listProviders(): Promise<ScriptingAgentProviderInfo[]>
-    /** Opens a confirmation for a custom provider change. Returns null when cancelled. */
+    /** Confirms a custom provider change and its optional ordered middleware list. Returns null when cancelled. */
     function setProvider(request: ScriptingAgentProviderWrite): Promise<ScriptingAgentProviderInfo | null>
+    /** Returns the ordered middleware bindings and eligible scripts for a saved provider connection. */
+    function getProviderMiddleware(providerId: string): Promise<ScriptingAgentProviderMiddlewareState>
+    /** Sets the complete execution order in the app. Pass an empty list to clear it. Returns null when cancelled. */
+    function setProviderMiddleware(
+      providerId: string,
+      options: { revision: string; scriptNames: string[] }
+    ): Promise<ScriptingAgentProviderMiddlewareState | null>
     function listWorkspaces(): Promise<ScriptingAgentWorkspaceInfo[]>
     /** Opens a native form. Returns the saved workspace or null when cancelled. */
     function createWorkspace(options?: ScriptingAgentWorkspaceDraft): Promise<ScriptingAgentWorkspaceInfo | null>
@@ -13683,9 +13464,21 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     models: ScriptingAgentModelConfig[]
     defaultModelId?: string
   }
+  type ScriptingAgentMiddlewareScriptInfo = { scriptName: string; name: string }
+  type ScriptingAgentProviderMiddlewareState = {
+    providerId: string
+    revision: string
+    added: Array<ScriptingAgentMiddlewareScriptInfo & { isAvailable: boolean }>
+    available: ScriptingAgentMiddlewareScriptInfo[]
+  }
   type ScriptingAgentProviderWrite =
-    | { operation: "create"; config: ScriptingAgentProviderConfig }
-    | { operation: "update"; providerId: string; changes: Partial<ScriptingAgentProviderConfig> }
+    | { operation: "create"; config: ScriptingAgentProviderConfig; middleware?: { scriptNames: string[] } }
+    | {
+      operation: "update"
+      providerId: string
+      changes: Partial<ScriptingAgentProviderConfig>
+      middleware?: { revision: string; scriptNames: string[] }
+    }
 
   type ScriptingAgentWorkspaceDraft = { name?: string; icon?: string; color?: string }
   type ScriptingAgentWorkspaceInfo = { id: string; name: string; icon: string; color: string; isDefault: boolean }
@@ -19678,7 +19471,8 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
     const isActive: Promise<boolean>
     /**
      * Requests the selected mode. The default is "audio".
-     * Location requires a running Location subscription with an active listener in this script.
+     * With location permission, the location request can outlast this script's Location listeners.
+     * When no regular location requests are active, keep-alive requests coarse location accuracy.
      * "audioAndLocation" requires both resources. A failed switch preserves the previous request.
      */
     function keepAlive(mode?: Mode): Promise<boolean>
@@ -23211,67 +23005,9 @@ namespace DeviceServices {
     writePlist(value: PlistValue, options?: MessageOptions & { format?: "binary" | "xml" }): Promise<void>
     /** Returns null only for EOF before the next message header. Integers outside the safe number range use bigint. */
     readPlist(options?: MessageOptions): Promise<PlistValue | null>
-    /** iOS App only. RSDCheckin followed by StartService acknowledgment; TLS-required services are rejected. */
-    checkin(options?: MessageOptions & { label?: string }): Promise<void>
-    /** iOS App only. Permanently transfers this connection to AFC mode. */
-    openAFC(options?: MessageOptions): Promise<AFCClient>
-    close(): Promise<void>
-  }
-  interface RSDServiceOptions {
-    port?: number
-    /** Exact advertised name when port is omitted; descriptive metadata when port is provided. */
-    serviceName?: string
-    label?: string
-    /** Total directory/connection/check-in deadline in milliseconds, 1â€“300000; default 30000. */
-    timeout?: number
-    maximumFrameBytes?: number
-  }
-  interface RSDServiceSession {
-    readonly port: number
-    readonly serviceName: string | null
-    readonly connection: Connection
-    close(): Promise<void>
-  }
-  interface RSDSession {
-    /** Creates a fresh independent stream, adopts it and completes plist RSDCheckin. */
-    openService(options: RSDServiceOptions): Promise<RSDServiceSession>
-    /** Closes only this session's children and pending opens; does not close the borrowed tunnel handle. */
-    close(): Promise<void>
-  }
-  /** iOS App only. Borrows a genuine script-owned native tunnel. Pairing remains the script's responsibility; service names resolve natively. */
-  function openRSDSession(tunnel: VPNRSDTunnel): Promise<RSDSession>
-  interface FileProgress { bytesTransferred: number; totalBytes: number }
-  interface FileResult { bytesTransferred: number; seconds: number; sha256: string }
-  interface TransferOptions {
-    /** Absolute native filesystem path. */
-    localPath: string
-    remotePath: string
-    onProgress?: (progress: FileProgress) => void
-  }
-  interface FileTask {
-    result: Promise<FileResult>
-    /** Cancels this transfer and closes its connection. */
-    cancel(): void
-  }
-  interface AFCClient {
-    readDirectory(path: string): Promise<string[]>
-    stat(path: string): Promise<Record<string, string>>
-    makeDirectory(path: string): Promise<void>
-    rename(source: string, destination: string): Promise<void>
-    remove(path: string): Promise<void>
-    /**
-     * Streams a local file to a new remote path owned by your script.
-     * Recognized unencrypted LZFSE ZIP entries are uploaded as STORE entries.
-     * Progress and the result describe the bytes transferred over AFC.
-     */
-    upload(options: TransferOptions): FileTask
-    /** Streams a remote file to a new local path, without replacing an existing local file. */
-    download(options: TransferOptions): FileTask
     close(): Promise<void>
   }
   function connect(options: ConnectionOptions): Promise<Connection>
-  /** iOS App only. Exclusively adopts a genuine native connection owned by this script, with no outstanding IO. */
-  function adopt(source: object, options?: { maximumFrameBytes?: number }): Connection
 }
 }
 

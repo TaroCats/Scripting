@@ -9,7 +9,6 @@
  */
 import type { QueueSnapshot, QueueTrack, Settings } from "../shared/types"
 import {
-  fetchSongList,
   fetchTrackById,
   getStreamUrl,
   readNavidromeConfig,
@@ -17,8 +16,18 @@ import {
   type NativeNavidromeTrack,
 } from "./navidromeClient"
 import {
+  forgetLibrary,
+  fullScanLibrary,
+  loadCachedTracks,
+  refreshLibrary,
+  rememberExtraTrack,
+} from "./navidromeLibrary"
+import {
   clearNativeQueueController,
+  getPlayMode,
   handleNativeCommand,
+  nextQueueIndex,
+  prevQueueIndex,
   pushAppQueueState,
   setNativeQueueController,
   type NativeQueueController,
@@ -28,6 +37,8 @@ let tracks: NativeNavidromeTrack[] = []
 let currentIndex = -1
 let config: NavidromeConfig | null = null
 let onChange: ((snapshot: QueueSnapshot) => void) | null = null
+/** Authoritative Navidrome song count from getScanStatus.count, surfaced to the settings UI. */
+let serverTotal: number | null = null
 
 function snapshot(): QueueSnapshot {
   const list: QueueTrack[] = tracks.map((track) => ({
@@ -43,7 +54,12 @@ function snapshot(): QueueSnapshot {
     navidromeId: track.id,
   }))
   const current = currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex] : null
-  return { tracks: list, currentId: current ? current.id : "", at: Date.now() }
+  return {
+    tracks: list,
+    currentId: current ? current.id : "",
+    at: Date.now(),
+    ...(serverTotal != null ? { navidromeTotal: serverTotal } : {}),
+  }
 }
 
 function pushQueue(): void {
@@ -84,21 +100,25 @@ function playAt(index: number): void {
 }
 
 /**
- * Move through the queue. `wrap` is true for forward/auto-advance so the last song returns to
- * the first (the reported bug); backward wraps to the last song for symmetry.
+ * Move through the queue. The app owns the play mode: sequential wraps forward to the first
+ * and backward to the last; shuffle jumps to any different row. Repeat-one never calls advance
+ * on auto-advance (nativePlayer replays instead), so a manual skip still moves on here.
  */
-function advance(delta: number, wrap: boolean): void {
+function advance(delta: number): void {
   if (tracks.length === 0) return
-  let next = currentIndex + delta
-  if (next >= tracks.length) next = wrap ? 0 : tracks.length - 1
-  if (next < 0) next = tracks.length - 1
+  const mode = getPlayMode()
+  const next = delta > 0
+    ? nextQueueIndex(mode, currentIndex, tracks.length)
+    : prevQueueIndex(mode, currentIndex, tracks.length)
   playAt(next)
 }
 
 const controller: NativeQueueController = {
-  next: () => advance(1, true),
-  prev: () => advance(-1, false),
+  next: () => advance(1),
+  prev: () => advance(-1),
   playIndex: (index) => playAt(index),
+  // 单曲循环: reload the very same row so AVPlayer starts it again from zero.
+  replay: () => { if (currentIndex >= 0 && currentIndex < tracks.length) playAt(currentIndex) },
   // The page sends only a song's stable id, never a queue position: its own list may be a
   // different Navidrome view (album / playlist / search) whose indices do not line up with ours.
   // Resolve the id against OUR queue and play that exact song. If it is not in the queue yet,
@@ -120,6 +140,7 @@ const controller: NativeQueueController = {
           return
         }
         tracks.push(track)
+        rememberExtraTrack(cfg, track)
         playAt(tracks.length - 1)
       } catch (error) {
         console.log("Folia navidrome queue: playById failed " + String(error))
@@ -140,8 +161,10 @@ const controller: NativeQueueController = {
 }
 
 /**
- * Fetch the library from Navidrome, build the queue, and hand control to the native engine.
- * Returns the number of songs loaded (0 when disabled or unreachable).
+ * Load the app-owned library and build the queue. Cache-first: a persisted full scan is applied
+ * synchronously so the queue is available offline and on the very first frame; an incremental
+ * refresh then runs in the background and swaps in any additions/removals while keeping the song
+ * the user is currently on. Returns the number of songs available immediately.
  */
 export async function loadNavidromeLibrary(
   settings: Settings,
@@ -153,20 +176,63 @@ export async function loadNavidromeLibrary(
   if (cfg == null) {
     tracks = []
     currentIndex = -1
+    serverTotal = null
     clearNativeQueueController()
     return 0
   }
-  const list = await fetchSongList(cfg)
-  tracks = list
-  // Build the list only. Do NOT select track 0 at boot: applied on the page, a selected
-  // currentIndex sets currentSong -> audioSrc -> native `load` -> auto-play, which made the
-  // script start sounding on first launch with no user action. Leave nothing selected until
-  // the user taps a row / skip / play; those paths call playAt() and set the index themselves.
+
+  // Build the list only. Do NOT select track 0 at boot: a selected currentIndex makes the page
+  // load+auto-play on first launch. Leave nothing selected until the user taps a row / skip / play.
+  const cached = loadCachedTracks(cfg)
+  if (cached != null) {
+    tracks = cached.tracks
+    currentIndex = -1
+    // The persisted cache does not store the server total; the background refresh below fills it.
+    serverTotal = null
+    setNativeQueueController(controller)
+    pushQueue()
+    console.log("Folia navidrome queue: restored " + tracks.length + " songs from cache (synced " + cached.cache.syncedAt + ")")
+    void refreshInBackground(cfg)
+    return tracks.length
+  }
+
+  // No usable cache: run a full scan before handing control to the engine.
+  const result = await fullScanLibrary(cfg)
+  // The config may have changed while the scan was in flight; never install a stale library.
+  if (config !== cfg) return tracks.length
+  tracks = result.tracks
+  serverTotal = result.serverTotal
   currentIndex = -1
   setNativeQueueController(controller)
   pushQueue()
-  console.log("Folia navidrome queue: loaded " + tracks.length + " songs into the native queue")
+  console.log("Folia navidrome queue: full scan loaded " + tracks.length + " songs into the native queue")
   return tracks.length
+}
+
+/**
+ * Incrementally refresh the persisted library, then reconcile the in-memory queue with it.
+ * The current song is preserved by id (its position may shift as other albums change), so a
+ * background refresh never interrupts what AVPlayer is sounding.
+ */
+async function refreshInBackground(cfg: NavidromeConfig): Promise<void> {
+  try {
+    const result = await refreshLibrary(cfg)
+    if (config !== cfg) return
+    const currentId = currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex].id : ""
+    tracks = result.tracks
+    serverTotal = result.serverTotal
+    currentIndex = currentId ? tracks.findIndex((t) => t.id === currentId) : -1
+    pushQueue()
+    console.log("Folia navidrome queue: applied " + result.tracks.length + " songs from incremental refresh")
+  } catch (error) {
+    // Keep the cached queue on any refresh failure (offline / server error).
+    console.log("Folia navidrome queue: incremental refresh failed, keeping cache " + String(error))
+  }
+}
+
+/** Drop the persisted library so the next launch performs a fresh full scan. */
+export function resetNavidromeLibrary(): void {
+  forgetLibrary()
 }
 
 /** Give the queue back to the web page when Navidrome is switched off. */
@@ -174,6 +240,7 @@ export function deactivateNavidromeQueue(): void {
   tracks = []
   currentIndex = -1
   config = null
+  serverTotal = null
   onChange = null
   clearNativeQueueController()
 }

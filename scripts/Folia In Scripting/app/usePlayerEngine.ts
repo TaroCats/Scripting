@@ -8,24 +8,32 @@ import { useEffect, useRef, useState, Widget } from "scripting"
 import {
   clearPendingCommands,
   KEY_SESSION,
+  loadSettings,
   normalizePlayback,
   readPendingCommands,
   readPlayback,
   readQueue,
+  withScheme,
   writeArtwork,
   writeCacheUsage,
   writePlayback,
   writeQueue,
 } from "../shared/storage"
 import type { CacheCategory, CacheUsage, PlaybackState, QueueSnapshot, Settings, TransportAction } from "../shared/types"
+import { flushAppLog } from "./appLog"
 import { acquireBackgroundAudio, ensureBackgroundAudio, releaseBackgroundAudio } from "./audioSession"
 import { refreshArtwork } from "./artwork"
 import { cacheUsage as readAppCacheUsage } from "./cacheStore"
+import { lemonPing } from "./lemonClient"
 import { startLocalServer, type LocalServer } from "./localServer"
-import { configureNativePlayer, disposeNativePlayer, handleNativeCommand, playQueueIndex, sendCacheCommand, setCacheUsageSink, setMediaCacheEnabled, setNativeMixWithOthers, setQueueSink, transportNativeQueue } from "./nativePlayer"
+import { syncPlaybackLiveActivity, stopPlaybackLiveActivity } from "./liveActivity"
+import { configureNativePlayer, disposeNativePlayer, handleNativeCommand, nativeTransportReady, playQueueIndex, sendCacheCommand, setCacheUsageSink, setMediaCacheEnabled, setNativeMixWithOthers, setQueueSink, transportNativeQueue, transportNativeToggle } from "./nativePlayer"
+import { ping as navidromePing } from "./navidromeClient"
+import { deactivateLemonQueue, loadLemonLibrary } from "./lemonQueue"
 import { deactivateNavidromeQueue, loadNavidromeLibrary } from "./navidromeQueue"
 import { clearRemoteCommands, publishNowPlaying } from "./nowPlaying"
 import { playerRuntime } from "./playerRuntime"
+import { cleanupUnusedWebAssets, type WebAssetsReport } from "./webAssets"
 import { createController, installControllerHooks, VIEWPORT_RESET_SCRIPT } from "./webview"
 
 /** Ordered startup phases surfaced by the boot progress screen. */
@@ -43,26 +51,14 @@ function withNativeFlag(base: string, enabled: boolean): string {
 }
 
 /**
- * Bake the native Navidrome connection into the page URL as a base64 JSON blob. The
- * documentStart bridge decodes it to `window.__foliaNativeNavidrome`, which navidromeService
- * prefers over localStorage. We encode rather than pass raw fields so passwords and URLs
- * with `?`/`&` cannot corrupt the query string. Empty/disabled config injects nothing, so
- * the page falls back to its own saved settings.
+ * Remove any legacy real-protocol config baked into the page URL by older builds. The
+ * documentStart bridge now injects a virtual same-origin mirror config instead (BRIDGE_NATIVE),
+ * so a real Navidrome address/account is never handed to the page. Stripping here also guarantees
+ * a reload never stacks stale `__foliaNavi` parameters. Both music backends are now served by the
+ * app-owned mirror, so this is intentionally source-agnostic.
  */
-function withNavidromeParam(base: string, settings: Settings): string {
-  // Strip a previously injected value so reload never stacks parameters.
-  let url = base.replace(/([?&])__foliaNavi=[^&]*(?:&|$)/g, "$1").replace(/[?&]$/, "")
-  if (!settings.navidromeEnabled || settings.navidromeUrl.trim() === "") return url
-  const config = {
-    serverUrl: settings.navidromeUrl.trim().replace(/\/$/, ""),
-    username: settings.navidromeUsername,
-    passwordHash: settings.navidromePassword,
-  }
-  const json = JSON.stringify(config)
-  const encoded = Data.fromRawString(json)?.toBase64String()
-  if (!encoded) return url
-  const sep = url.includes("?") ? "&" : "?"
-  return url + sep + "__foliaNavi=" + encodeURIComponent(encoded)
+function stripLegacyNavidromeParam(base: string): string {
+  return base.replace(/([?&])__foliaNavi=[^&]*(?:&|$)/g, "$1").replace(/[?&]$/, "")
 }
 
 export function usePlayerEngine(settings: Settings) {
@@ -97,53 +93,30 @@ export function usePlayerEngine(settings: Settings) {
   const controller = controllerRef.current
 
   /**
-   * Play/pause drives the media element directly. Skipping is different: the queue lives in
-   * the page, so it has to trigger the nexttrack / previoustrack flow (BRIDGE_TRANSPORT).
+   * Every transport command — from the widget intent, the settings sheet or a queued pending
+   * command — is executed by the APP's native player, never by driving JS in the page. The web
+   * view is a state mirror + command source only (the project's iron rule): the real AVPlayer,
+   * queue and toggle state all live here. This is why there is no `evaluateJavaScript` fallback
+   * any more: a backgrounded / not-yet-mounted page has no say in what actually plays.
    */
   const executeTransport = async (action: TransportAction): Promise<string> => {
     if (closed.current) return "error"
-    // In Navidrome mode the app owns the queue; skip there instead of through the page (whose
-    // current song is empty once the app drives playback). Toggle stays on the native engine.
-    if (action !== "toggle" && transportNativeQueue(action)) return "native"
-    const attempt = async (): Promise<string> => {
-      try {
-        // A backgrounded page can make getState() return null. That is NOT a disposed
-        // controller — and it is exactly when a widget tap arrives, so still try the JS.
-        const state = await controller.getState().catch(() => null)
-        if (state != null && state.isDisposed) return "error"
-        const script =
-          action === "toggle"
-            ? `return (function () {
-                if (typeof window.__foliaToggle !== 'function') return 'none';
-                return window.__foliaToggle();
-              })()`
-            : `return (function () {
-                if (typeof window.__foliaSkip !== 'function') return 'none';
-                return window.__foliaSkip('${action}');
-              })()`
-        return await controller.evaluateJavaScript<string>(script)
-      } catch (error) {
-        console.log("Folia: transport failed", String(error))
-        return "error"
+    if (!nativeTransportReady()) {
+      console.log("Folia: transport ignored, native player not ready")
+      return "error"
+    }
+    try {
+      if (action === "toggle") {
+        transportNativeToggle()
+        return "native"
       }
+      // next / prev resolve against the app-owned queue so the widget, the log and AVPlayer
+      // all move to the same song. No app queue (e.g. library disabled) is an honest "none".
+      return transportNativeQueue(action) ? "native" : "none"
+    } catch (error) {
+      console.log("Folia: native transport failed", String(error))
+      return "error"
     }
-
-    let result = await attempt()
-    // Widget taps often land while the page is foregrounding or Folia is switching views;
-    // the labelled control can appear a beat later. One short retry avoids a false error.
-    // Safe: a successful click returns "click" immediately, so a retry only happens when
-    // nothing was clicked yet — no risk of a double skip.
-    if (action !== "toggle" && (result === "none" || result === "error" || result === "handler-error")) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 450))
-      result = await attempt()
-    }
-
-    if (action === "toggle") {
-      if (result === "none") setError("网页里还没有可播放的音频")
-    } else if (result === "none" || result === "error" || result === "handler-error") {
-      setError(action === "next" ? "网页没有提供下一曲" : "网页没有提供上一曲")
-    }
-    return result
   }
 
   // Widget taps can arrive in bursts. Serialising them keeps one reloading page from
@@ -208,7 +181,13 @@ export function usePlayerEngine(settings: Settings) {
       m.artworkUrl = state.artwork
       // On the native route, cache the cover for the native Now Playing panel but do not
       // let refreshArtwork republish a page-shaped Now Playing entry over the native one.
-      void refreshArtwork(state.artwork, state, !settingsRef.current.nativePlayback)
+      void refreshArtwork(state.artwork, state, !settingsRef.current.nativePlayback).then(() => {
+        // The cover file is written asynchronously into the app group. A Live Activity started
+        // on the first frame usually snapshots before the file exists, so rebuild it the moment
+        // the write finishes instead of waiting for the next 500 ms state tick — that is what
+        // left the Dynamic Island coverless even though the widget eventually showed the art.
+        syncPlaybackLiveActivity(m.last, settingsRef.current.mixWithOthers)
+      })
     }
     if (state.playing !== m.playing) {
       m.playing = state.playing
@@ -221,6 +200,9 @@ export function usePlayerEngine(settings: Settings) {
       m.widgetAt = nowMs
       Widget.reloadAll()
     }
+    // With mixWithOthers ON the system panel is withdrawn, so keep our own Live Activity
+    // (Dynamic Island + Lock Screen) mirroring the same state the widget renders.
+    syncPlaybackLiveActivity(state, settingsRef.current.mixWithOthers)
     if (changed) setError(null)
   }
 
@@ -248,7 +230,7 @@ export function usePlayerEngine(settings: Settings) {
     // The native-route flag must be in the URL, not only assigned after load: the page's
     // audio bridge reads it on mount and decides then whether to hand audio to AVPlayer.
     url = withNativeFlag(url, settingsRef.current.nativePlayback)
-    url = withNavidromeParam(url, settingsRef.current)
+    url = stripLegacyNavidromeParam(url)
     setLoading(true)
     setError(null)
     try {
@@ -293,10 +275,17 @@ export function usePlayerEngine(settings: Settings) {
     })
   }
 
-  /** Toggle mix-with-others without a page reload: reconfigures the process-wide session. */
+  /** Toggle mix-with-others without a page reload: reconfigures the session and the self-rendered panel. */
   const setMixWithOthers = (value: boolean) => {
     settingsRef.current.mixWithOthers = value
     setNativeMixWithOthers(value)
+    if (!value) {
+      // Mixing off → iOS hands the Now Playing panel back; drop our own Live Activity.
+      stopPlaybackLiveActivity()
+    } else if (meta.current.last != null) {
+      // Mixing on → immediately render our own panel from the latest playback snapshot.
+      syncPlaybackLiveActivity(meta.current.last, true)
+    }
   }
 
   // --- Cache management (web build owns the bytes; native UI drives the same service) --------
@@ -323,6 +312,29 @@ export function usePlayerEngine(settings: Settings) {
   const playQueue = (index: number) => {
     if (closed.current) return
     playQueueIndex(index)
+  }
+
+  /**
+   * Install exactly one app-owned queue: Navidrome OR Lemon, never both. Each loader registers
+   * itself as the native controller; deactivating the other first guarantees a stale controller
+   * cannot survive a library-type switch. A load already in flight aborts itself when its config
+   * no longer matches (both loaders check this), so rapid switching is safe.
+   */
+  const syncMusicLibrary = () => {
+    const s = settingsRef.current
+    const sink = (snapshot: QueueSnapshot) => {
+      writeQueue(snapshot)
+      if (!closed.current) setQueue(snapshot)
+    }
+    if (s.musicLibraryType === "lemon") {
+      deactivateNavidromeQueue()
+      if (s.lemonEnabled) void loadLemonLibrary(s, sink)
+      else deactivateLemonQueue()
+    } else {
+      deactivateLemonQueue()
+      if (s.navidromeEnabled) void loadNavidromeLibrary(s, sink)
+      else deactivateNavidromeQueue()
+    }
   }
 
   const boot = async () => {
@@ -393,13 +405,10 @@ export function usePlayerEngine(settings: Settings) {
       mixWithOthers: settingsRef.current.mixWithOthers,
     })
 
-    // Navidrome mode: the app parses Subsonic and builds the song list itself. It registers as
-    // the native queue controller, so skip / queue tap / end-of-song wrap all route through the
-    // app queue (including last-song → first-song). Falls back to the page queue when disabled.
-    void loadNavidromeLibrary(settingsRef.current, (snapshot) => {
-      writeQueue(snapshot)
-      if (!closed.current) setQueue(snapshot)
-    })
+    // App-owned mode: the selected backend (Navidrome or Lemon) builds the song list itself and
+    // registers as the native queue controller, so skip / queue tap / end-of-song wrap all route
+    // through the app queue. Falls back to the page queue when the selected backend is disabled.
+    syncMusicLibrary()
 
     setBootStage("session")
     // Widget buttons talk to this instance through ScriptSession.
@@ -469,7 +478,9 @@ export function usePlayerEngine(settings: Settings) {
     setQueueSink(null)
     setCacheUsageSink(null)
     deactivateNavidromeQueue()
+    deactivateLemonQueue()
     disposeNativePlayer()
+    stopPlaybackLiveActivity()
     await releaseBackgroundAudio()
     if (sessionRef.current != null) {
       try {
@@ -481,6 +492,7 @@ export function usePlayerEngine(settings: Settings) {
     }
     Storage.remove(KEY_SESSION, { shared: true })
     writePlayback(meta.current.last)
+    flushAppLog()
     publishNowPlaying(null)
     clearRemoteCommands()
     try {
@@ -500,12 +512,105 @@ export function usePlayerEngine(settings: Settings) {
     writePlayback(null)
     writeArtwork(null)
     publishNowPlaying(null)
+    stopPlaybackLiveActivity()
     Widget.reloadAll()
     setNow(null)
   }
 
+  /**
+   * Test the currently configured music-library server. Built from the in-memory settings (which
+   * the settings sheet updates on every keystroke), so a test reflects what the user just typed,
+   * not the last saved config. The selected backend decides which protocol we validate.
+   */
+  const testConnection = async (current: Settings): Promise<{ ok: boolean; message: string }> => {
+    if (current.musicLibraryType === "lemon") {
+      const serverUrl = withScheme(current.lemonUrl, current.lemonTls).replace(/\/+$/, "")
+      const username = (current.lemonUsername || "").trim()
+      const password = current.lemonPassword || ""
+      if (!serverUrl || !username || !password) {
+        return { ok: false, message: "请先填写地址、用户名和密码" }
+      }
+      const ok = await lemonPing({ serverUrl, username, password })
+      return { ok, message: ok ? "柠檬音乐连接成功" : "连接失败，请检查地址/账号/密码或 TLS 设置" }
+    }
+    const serverUrl = withScheme(current.navidromeUrl, current.navidromeTls).replace(/\/+$/, "")
+    const username = (current.navidromeUsername || "").trim()
+    const password = current.navidromePassword || ""
+    if (!serverUrl || !username || !password) {
+      return { ok: false, message: "请先填写地址、用户名和密码" }
+    }
+    const ok = await navidromePing({ serverUrl, username, password })
+    return { ok, message: ok ? "Navidrome 连接成功" : "连接失败，请检查地址/账号/密码或 TLS 设置" }
+  }
+
+  /**
+   * Clear everything the Folia web page persists inside the WebView — localStorage (its settings
+   * cache), sessionStorage, the Cache API and IndexedDB — then reload so the page rebuilds from a
+   * clean slate. The native app-owned catalogue/cache files are NOT touched here; this is only the
+   * web-side cache the settings sheet labels "网页缓存".
+   */
+  const clearWebViewCache = async (): Promise<{ ok: boolean; message: string }> => {
+    // evaluateJavaScript returns the value of a top-level `return`; an async IIFE used as a bare
+    // expression yields a Promise that serialises to null, so return it explicitly. The synchronous
+    // clears (localStorage/sessionStorage) happen immediately; Cache Storage / IndexedDB are
+    // awaited where supported and skipped cleanly where the API is unavailable.
+    const script = `
+      return (async function () {
+        var cleared = [];
+        try { localStorage.clear(); cleared.push('localStorage'); } catch (e) {}
+        try { sessionStorage.clear(); cleared.push('sessionStorage'); } catch (e) {}
+        try {
+          if (window.caches && typeof caches.keys === 'function') {
+            var keys = await caches.keys();
+            await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+            cleared.push('cacheStorage:' + keys.length);
+          }
+        } catch (e) {}
+        try {
+          if (window.indexedDB && typeof indexedDB.databases === 'function') {
+            var dbs = await indexedDB.databases();
+            await Promise.all(dbs.map(function (d) {
+              return new Promise(function (resolve) {
+                if (!d.name) { resolve(); return; }
+                var req = indexedDB.deleteDatabase(d.name);
+                req.onsuccess = req.onerror = req.onblocked = function () { resolve(); };
+              });
+            }));
+            cleared.push('indexedDB:' + dbs.length);
+          }
+        } catch (e) {}
+        return cleared.join(',');
+      })()
+    `
+    try {
+      const result = await controller.evaluateJavaScript<string>(script)
+      console.log("Folia: cleared web cache -> " + String(result))
+      reload()
+      return { ok: true, message: "网页缓存已清空，页面正在重新加载" }
+    } catch (error) {
+      console.log("Folia: clear web cache failed " + String(error))
+      return { ok: false, message: "清空失败：" + String(error) }
+    }
+  }
+
+  /**
+   * Remove stale hashed assets left behind by Scripting's remoteResource auto-update. Builds the
+   * reference closure over the served bundle and deletes only unreferenced hashed files under
+   * web/assets. No page reload is needed — the current DOM already loaded the files it uses.
+   */
+  const cleanupWebAssets = (): WebAssetsReport => cleanupUnusedWebAssets()
+
   const reload = () => {
     if (closed.current) return
+    // The settings sheet commits via saveSettings() synchronously before calling reload(), but
+    // React may not have re-rendered PlayerView yet, so settingsRef.current can still hold the
+    // previous config. Read the freshly persisted value back so a just-saved URL/TLS/account or
+    // library type takes effect on this reload instead of one frame late.
+    settingsRef.current = loadSettings()
+    // Re-run the app-owned library load so a changed account/URL or library type is picked up.
+    // Each loader checks its cache fingerprint and does a full re-scan on mismatch, otherwise a
+    // cache-first restore + background incremental refresh. Never clears the active queue.
+    syncMusicLibrary()
     // Route through open() so the URL is rebuilt with the current native flag. A plain
     // controller.reload() would re-request the stale ?__foliaNative=0 URL after a toggle.
     setBootStage("page")
@@ -542,6 +647,9 @@ export function usePlayerEngine(settings: Settings) {
     boot,
     open,
     reload,
+    testConnection,
+    clearWebViewCache,
+    cleanupWebAssets,
     runTransport,
     resyncPlayback,
     clearDisplay,

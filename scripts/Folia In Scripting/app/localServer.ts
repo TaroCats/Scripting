@@ -16,6 +16,7 @@
  */
 import { Path, Script } from "scripting"
 import type { CacheCategory } from "../shared/types"
+import { handleMirrorEndpoint } from "./libraryMirror"
 import {
   cacheClear,
   cacheClearAll,
@@ -101,7 +102,37 @@ export function startLocalServer(): LocalServer {
   // Static files via middleware: resolve req.path inside web/ and return the
   // file with an explicit MIME type. `/api/*` is left alone for the handlers
   // below; a missing file returns null so the SPA fallback serves index.html.
+  // Subsonic-compatible mirror: the web page is served a virtual config pointing here. Every
+  // Subsonic call resolves against the app's selected backend, so the page never holds a real
+  // Navidrome/Lemon address or account and clearing web storage cannot lose the connection.
+  const MIRROR_PREFIX = "/api/mirror/rest/"
+  const mirrorAuthKeys: Record<string, boolean> = { u: true, t: true, s: true, v: true, c: true, f: true, p: true }
   server.registerMiddleware(async (req: HttpRequest) => {
+    if (req.path.startsWith(MIRROR_PREFIX)) {
+      const endpoint = decodeURIComponent(req.path.slice(MIRROR_PREFIX.length))
+      const params: Record<string, string> = {}
+      for (const q of req.queryParams) {
+        // Discard the page's placeholder auth; the app re-signs with its own credentials.
+        if (!mirrorAuthKeys[q.key]) params[q.key] = q.value
+      }
+      try {
+        const result = await handleMirrorEndpoint(endpoint, params)
+        if (result.kind === "binary") {
+          return HttpResponse.raw(200, "OK", {
+            headers: {
+              "Content-Type": result.contentType,
+              "Access-Control-Allow-Origin": "*",
+              "Cache-Control": "no-store",
+            },
+            body: result.body,
+          })
+        }
+        if (result.kind === "error") return jsonResponse(result.status, result.body)
+        return jsonResponse(200, result.body)
+      } catch (error) {
+        return jsonResponse(500, JSON.stringify({ error: "mirror failed", detail: String(error) }))
+      }
+    }
     if (req.method !== "GET" && req.method !== "HEAD") return null
     if (req.path.startsWith("/api/")) return null
     let rel = decodeURIComponent(req.path)

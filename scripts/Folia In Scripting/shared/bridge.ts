@@ -402,26 +402,22 @@ export const BRIDGE_NATIVE = String.raw`
       return false;
     }
   };
-  // Native Navidrome connection, baked into the URL by the host as base64 JSON. Decoded
-  // here at documentStart so navidromeService can prefer it over localStorage before React
-  // mounts. Invalid/absent values are ignored and the page falls back to its own saved config.
+  // Zero-protocol mirror: the app owns the REAL Navidrome/Lemon config in its own settings. The
+  // page receives only a virtual Subsonic endpoint served by the app itself (same origin) plus a
+  // meaningless account. On the native route every Subsonic call lands on
+  // <origin>/api/mirror/rest/*, which the app resolves against the currently selected backend —
+  // Navidrome relay or Lemon translation. Clearing web storage therefore never loses the
+  // connection, and the page never learns a real server address or credential. Outside the native
+  // route we inject nothing, so a plain browser build keeps using its own localStorage config.
   window.__foliaNativeNavidrome = null;
   try {
-    var navim = /(?:^|[?&])__foliaNavi=([^&]*)/.exec((location && location.search) || '');
-    if (navim && navim[1]) {
-      var b64 = decodeURIComponent(navim[1]);
-      var raw = atob(b64);
-      var bytes = new Uint8Array(raw.length);
-      for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-      var text = new TextDecoder('utf-8').decode(bytes);
-      var cfg = JSON.parse(text);
-      if (cfg && typeof cfg.serverUrl === 'string') {
-        window.__foliaNativeNavidrome = {
-          serverUrl: cfg.serverUrl,
-          username: typeof cfg.username === 'string' ? cfg.username : '',
-          passwordHash: typeof cfg.passwordHash === 'string' ? cfg.passwordHash : ''
-        };
-      }
+    var isNativeRoute = /(?:^|[?&])__foliaNative=1(?:&|$)/.test((location && location.search) || '');
+    if (isNativeRoute) {
+      window.__foliaNativeNavidrome = {
+        serverUrl: location.origin + '/api/mirror',
+        username: '__folia_mirror__',
+        passwordHash: '__folia_mirror__'
+      };
     }
   } catch (e) {}
 `;

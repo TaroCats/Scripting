@@ -3,7 +3,12 @@
  * All player behaviour lives in ./app/*; all persistence in ./shared/*.
  */
 import { Navigation, Script, useState } from "scripting"
+import { installAppLog } from "./app/appLog"
 import { PlayerView } from "./app/PlayerView"
+
+// Start capturing console output before any subsystem logs, so the settings log view sees the
+// full startup sequence (server, bridges, session, page).
+installAppLog()
 import { acquireBackgroundAudio } from "./app/audioSession"
 import { configureRemoteCommands } from "./app/nowPlaying"
 import { playerRuntime } from "./app/playerRuntime"

@@ -11,7 +11,7 @@
  */
 import { cachePut } from "./cacheStore"
 import { artworkPath, readCacheUsage, readQueue, writeCacheUsage, writeQueue } from "../shared/storage"
-import type { CacheUsage, PlaybackState, QueueSnapshot } from "../shared/types"
+import type { CacheUsage, PlaybackState, QueueSnapshot, TransportAction } from "../shared/types"
 
 type SendState = (payload: Record<string, unknown>) => void
 type SendQueue = (snapshot: QueueSnapshot) => void
@@ -27,12 +27,82 @@ export type NativeQueueController = {
   next: () => void
   prev: () => void
   playIndex: (index: number) => void
+  /** Replay the current row from the top. 单曲循环 (repeat-one): on AVPlayer `ended` the engine
+   *  calls this instead of `next()` so the same song sounds again. */
+  replay?: () => void
   /** Play a song by its stable source id, resolved inside the app-owned queue. The page only
    *  knows a song's identity, never the queue's position: its own list can be a different
    *  Navidrome view (album / playlist / search) whose indices do not line up with the app's. */
   playById?: (id: string) => void
   /** Keep the queue's highlighted row on the song the native engine actually loaded. */
   syncLoaded?: (id: string) => void
+}
+
+/* ------------------------------------------------------------------ *
+ * Play mode — app-owned, shared by skip / auto-advance / queue sheet.
+ * The page never decides which song plays next: this is the single source
+ * of truth for 顺序 / 随机 / 单曲循环.
+ * ------------------------------------------------------------------ */
+export type PlayMode = "sequential" | "shuffle" | "repeatOne"
+
+const KEY_PLAY_MODE = "folia.playMode"
+const PLAY_MODES: PlayMode[] = ["sequential", "shuffle", "repeatOne"]
+let cachedPlayMode: PlayMode | null = null
+
+export function getPlayMode(): PlayMode {
+  if (cachedPlayMode != null) return cachedPlayMode
+  let mode: PlayMode = "sequential"
+  try {
+    const raw = Storage.get<string>(KEY_PLAY_MODE)
+    if (raw === "shuffle" || raw === "repeatOne") mode = raw
+  } catch (error) {
+    console.log("Folia play mode: read failed " + String(error))
+  }
+  cachedPlayMode = mode
+  return mode
+}
+
+export function setPlayMode(mode: PlayMode): void {
+  cachedPlayMode = mode
+  try {
+    Storage.set(KEY_PLAY_MODE, mode)
+  } catch (error) {
+    console.log("Folia play mode: save failed " + String(error))
+  }
+}
+
+/** Sequential → shuffle → repeat-one → sequential. */
+export function cyclePlayMode(): PlayMode {
+  const current = getPlayMode()
+  const next = PLAY_MODES[(PLAY_MODES.indexOf(current) + 1) % PLAY_MODES.length]
+  setPlayMode(next)
+  return next
+}
+
+/** Forward row for a manual skip or auto-advance. Sequential wraps to the first row;
+ *  shuffle picks any different row. Repeat-one is handled by `replay` on `ended`, so a
+ *  manual next still moves on while a song is repeating. */
+export function nextQueueIndex(mode: PlayMode, current: number, length: number): number {
+  if (length <= 0) return -1
+  if (mode === "shuffle") {
+    if (length === 1) return 0
+    let next = current
+    while (next === current) next = Math.floor(Math.random() * length)
+    return next
+  }
+  return (current + 1) % length
+}
+
+/** Backward row. Sequential wraps to the last row; shuffle picks any different row. */
+export function prevQueueIndex(mode: PlayMode, current: number, length: number): number {
+  if (length <= 0) return -1
+  if (mode === "shuffle") {
+    if (length === 1) return 0
+    let next = current
+    while (next === current) next = Math.floor(Math.random() * length)
+    return next
+  }
+  return current <= 0 ? length - 1 : current - 1
 }
 
 type LoadCommand = {
@@ -255,7 +325,7 @@ function currentPlaybackState(): PlaybackState {
     title: meta.title,
     artist: meta.artist,
     album: meta.album,
-    artwork: "",
+    artwork: meta.artwork,
     playing,
     position,
     duration,
@@ -268,6 +338,102 @@ export function setMediaCacheEnabled(enabled: boolean): void {
   mediaCacheEnabled = enabled
 }
 
+/** In-flight cache downloads by song id; the queue row's single button aborts through this. */
+const cacheControllers = new Map<string, AbortController>()
+
+/** Cancel an in-progress cache download. Returns true if one was actually running. */
+export function cancelCacheDownload(id: string): boolean {
+  const key = String(id || "")
+  const controller = cacheControllers.get(key)
+  if (!controller) return false
+  cacheControllers.delete(key)
+  controller.abort()
+  console.log("Folia cache: cancelled " + key)
+  return true
+}
+
+/** Whether a download is currently running for this song id. */
+export function isCacheDownloading(id: string): boolean {
+  return cacheControllers.has(String(id || ""))
+}
+
+/**
+ * Download one track's full audio into the app-owned cache under `audio_<id>` — the exact key the
+ * settings sheet reads and the native queue row uses for its "本地" badge. Streams the body so the
+ * queue button can show real progress, and installs an AbortController so the same button can cancel
+ * in place. Shared by the automatic end-of-track write and the manual row button, so both paths
+ * produce one canonical entry (no duplicate copies, no divergent key rules).
+ */
+export function cacheAudioTrack(
+  id: string,
+  src: string,
+  onProgress?: (loaded: number, total: number) => void,
+): Promise<boolean> {
+  const key = String(id || "")
+  const url = String(src || "")
+  if (!key || !/^https?:\/\//i.test(url)) return Promise.resolve(false)
+
+  // A second tap on the same row supersedes the older attempt rather than racing two writes.
+  cancelCacheDownload(key)
+  const controller = new AbortController()
+  cacheControllers.set(key, controller)
+
+  return (async () => {
+    try {
+      const response = await fetch(url, {
+        timeout: 300,
+        allowInsecureRequest: true,
+        signal: controller.signal,
+      })
+      if (!response.ok) throw new Error("HTTP " + response.status)
+      const total =
+        Number(response.expectedContentLength ?? response.headers.get("content-length") ?? 0) || 0
+
+      const reader = response.body.getReader()
+      const chunks: Uint8Array[] = []
+      let loaded = 0
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value && value.length > 0) {
+          chunks.push(value)
+          loaded += value.length
+          onProgress?.(loaded, total)
+        }
+      }
+      if (controller.signal.aborted) return false
+
+      const mime = String(response.headers.get("content-type") ?? "audio/mpeg")
+      // The stream above is already async, but everything after the last await — merging chunks,
+      // base64-encoding the bytes, JSON-serializing them in cachePut and the sync disk write —
+      // would otherwise run on the JS main thread. For a multi-MB track that is a visible stall.
+      // Run the whole encode-and-persist transaction on a background thread; the promise result
+      // switches back automatically. sync FileManager I/O is safe (and preferred) off-main.
+      await Thread.runInBackground(() => {
+        const merged = new Uint8Array(loaded)
+        let offset = 0
+        for (const chunk of chunks) {
+          merged.set(chunk, offset)
+          offset += chunk.length
+        }
+        const data = Data.fromUint8Array(merged)
+        if (data == null) throw new Error("empty audio data")
+        cachePut("audio_" + key, "blob", data.toBase64String(), mime)
+      })
+      console.log("Folia cache: saved audio for " + key + " (" + loaded + " bytes)")
+      return true
+    } catch (error) {
+      const cancelled = controller.signal.aborted || String(error).toLowerCase().includes("abort")
+      console.log(
+        "Folia cache: " + (cancelled ? "cancelled" : "save failed") + " for " + key + " " + String(error),
+      )
+      return false
+    } finally {
+      cacheControllers.delete(key)
+    }
+  })()
+}
+
 /**
  * AVPlayer plays the app-owned Navidrome stream directly, so the web `<audio>` element never
  * fires `ended` and its cache-on-finish path never runs. Cache the finished track here instead,
@@ -276,23 +442,7 @@ export function setMediaCacheEnabled(enabled: boolean): void {
  */
 function cacheCompletedTrack(): void {
   if (!mediaCacheEnabled) return
-  const src = lastLoadedSrc
-  const id = meta.id
-  if (!id || !/^https?:\/\//i.test(src)) return
-  void (async () => {
-    try {
-      const response = await fetch(src, { timeout: 30, allowInsecureRequest: true })
-      if (!response.ok) throw new Error("HTTP " + response.status)
-      const bytes = await response.bytes()
-      const data = Data.fromUint8Array(bytes)
-      if (data == null) throw new Error("empty audio data")
-      const mime = String((response as any).headers?.get?.("content-type") ?? "audio/mpeg")
-      cachePut("audio_" + id, "blob", data.toBase64String(), mime)
-      console.log("Folia cache: saved audio for " + id)
-    } catch (error) {
-      console.log("Folia cache: audio save failed for " + id + " " + String(error))
-    }
-  })()
+  void cacheAudioTrack(meta.id, lastLoadedSrc)
 }
 
 function emit(state: "state" | "ready" | "ended" | "error" | "loaded", extra?: Record<string, unknown>): void {
@@ -305,7 +455,7 @@ function emit(state: "state" | "ready" | "ended" | "error" | "loaded", extra?: R
     playback = currentPlaybackState()
   } catch (error) {
     console.log("Folia native player: state snapshot failed", String(error))
-    playback = { ...EMPTY_STATE, title: meta.title, artist: meta.artist, album: meta.album, at: Date.now() }
+    playback = { ...EMPTY_STATE, title: meta.title, artist: meta.artist, album: meta.album, artwork: meta.artwork, at: Date.now() }
   }
   try {
     publishNativeNowPlaying(playback)
@@ -328,6 +478,7 @@ function emit(state: "state" | "ready" | "ended" | "error" | "loaded", extra?: R
       title: playback.title,
       artist: playback.artist,
       album: playback.album,
+      artwork: playback.artwork,
       playing: playback.playing,
       position: playback.position,
       duration: playback.duration,
@@ -339,9 +490,15 @@ function emit(state: "state" | "ready" | "ended" | "error" | "loaded", extra?: R
   }
   // Auto-advance belongs to the app-owned queue when present. This is the single source of
   // truth for end-of-song skip in Navidrome mode (page never sees the raw `ended` event above).
+  // 单曲循环 replays the current row instead of moving to the next one.
   if (state === "ended" && queueController != null) {
     try {
-      queueController.next()
+      if (getPlayMode() === "repeatOne" && typeof queueController.replay === "function") {
+        console.log("Folia native player: repeat-one, replay current song")
+        queueController.replay()
+      } else {
+        queueController.next()
+      }
     } catch (error) {
       console.log("Folia native player: app queue advance failed", String(error))
     }
@@ -406,6 +563,53 @@ function ensurePlayer(): AVPlayer {
   next.onError = (message: string) => emit("error", { message })
   player = next
   return next
+}
+
+/**
+ * Read whether AVPlayer is currently sounding. The runtime may surface `timeControlStatus` as a
+ * string ("playing") or its numeric value (2); "waiting" (1) is not yet sounding, so it counts as
+ * paused. Shared by the native command handler and the transport API used by widget intents so a
+ * toggle can never disagree with the state snapshot the widget renders.
+ */
+function nativeIsPlaying(): boolean {
+  if (player == null) return false
+  try {
+    const status = player.timeControlStatus as unknown
+    return status === "playing" || status === 2
+  } catch (error) {
+    console.log("Folia native player: is-playing read failed", String(error))
+    return false
+  }
+}
+
+/**
+ * App-native transport primitives. Widget intents reach these through the ScriptSession handler,
+ * so play/pause/skip are executed by the app (the single source of truth) and never by evaluating
+ * JS in the page. Kept independent of pageController so a widget tap works even before the page
+ * has mounted its own transport buttons.
+ */
+export function transportNativePlay(): void {
+  const active = ensurePlayer()
+  void ensureSession()
+  safePlayerAction("native play", () => active.play())
+  emit("state")
+}
+
+export function transportNativePause(): void {
+  safePlayerAction("native pause", () => player?.pause())
+  emit("state")
+}
+
+export function transportNativeToggle(): void {
+  const active = ensurePlayer()
+  const isPlaying = nativeIsPlaying()
+  safePlayerAction("native toggle", () => { if (isPlaying) active.pause(); else active.play() })
+  emit("state")
+}
+
+/** True when the app can actually execute a transport command in this process. */
+export function nativeTransportReady(): boolean {
+  return enabled
 }
 
 function startPolling(): void {
@@ -644,18 +848,12 @@ export function handleNativeCommand(raw: any): void {
       finishLocalLoad(typeof command.id === "string" ? command.id : "")
       break
     }
-    case "play": {
-      const active = ensurePlayer()
-      void ensureSession()
-      safePlayerAction("command play", () => active.play())
-      emit("state")
+    case "play":
+      transportNativePlay()
       break
-    }
-    case "pause": {
-      safePlayerAction("command pause", () => player?.pause())
-      emit("state")
+    case "pause":
+      transportNativePause()
       break
-    }
     case "stop": {
       safePlayerAction("command stop", () => player?.stop())
       emit("state")
@@ -753,31 +951,17 @@ export function configureNativePlayer(
       seekTo(Number(raw))
     }
     switch (command) {
-      case "play": {
-        const active = ensurePlayer()
-        safePlayerAction("remote play", () => active.play())
-        emit("state")
+      case "play":
+        transportNativePlay()
         break
-      }
       case "pause":
-        safePlayerAction("remote pause", () => player?.pause())
-        emit("state")
+        transportNativePause()
         break
-      case "togglePausePlay": {
-        const active = ensurePlayer()
-        // Match currentPlaybackState(): runtime may surface the enum as a string ("playing")
-        // or its numeric value (2). "waiting" (1) is not yet sounding, so treat it as not playing.
-        let isPlaying = false
-        try {
-          const status = active.timeControlStatus as unknown
-          isPlaying = status === "playing" || status === 2
-        } catch (error) {
-          console.log("Folia native player: toggle status read failed", String(error))
-        }
-        safePlayerAction("remote toggle", () => { if (isPlaying) active.pause(); else active.play() })
-        emit("state")
+      case "togglePausePlay":
+        // Same primitive the widget intent calls through the session handler — one toggle
+        // implementation for remote commands and widget taps alike.
+        transportNativeToggle()
         break
-      }
       case "nextTrack":
       case "previousTrack": {
         const direction = command === "nextTrack" ? "next" : "prev"
@@ -836,7 +1020,9 @@ export function configureNativePlayer(
           album: String(payload.album ?? ""),
           // Forward the artwork URL so the engine can cache the cover into artworkPath();
           // publishNativeNowPlaying reads that file to fill the system Now Playing panel.
-          artwork: meta.artwork,
+          // Read it from the state payload so the app's own snapshot is the single source of
+          // truth — if a future emit path forgets artwork, the engine sees the same gap we do.
+          artwork: String(payload.artwork ?? meta.artwork ?? ""),
           playing: payload.playing === true,
           position: Number(payload.position) || 0,
           duration: Number(payload.duration) || 0,
