@@ -26,7 +26,6 @@ import { refreshArtwork } from "./artwork"
 import { cacheUsage as readAppCacheUsage } from "./cacheStore"
 import { lemonPing } from "./lemonClient"
 import { startLocalServer, type LocalServer } from "./localServer"
-import { syncPlaybackLiveActivity, stopPlaybackLiveActivity } from "./liveActivity"
 import { configureNativePlayer, disposeNativePlayer, handleNativeCommand, nativeTransportReady, playQueueIndex, sendCacheCommand, setCacheUsageSink, setMediaCacheEnabled, setNativeMixWithOthers, setQueueSink, transportNativeQueue, transportNativeToggle } from "./nativePlayer"
 import { ping as navidromePing } from "./navidromeClient"
 import { deactivateLemonQueue, loadLemonLibrary } from "./lemonQueue"
@@ -181,13 +180,7 @@ export function usePlayerEngine(settings: Settings) {
       m.artworkUrl = state.artwork
       // On the native route, cache the cover for the native Now Playing panel but do not
       // let refreshArtwork republish a page-shaped Now Playing entry over the native one.
-      void refreshArtwork(state.artwork, state, !settingsRef.current.nativePlayback).then(() => {
-        // The cover file is written asynchronously into the app group. A Live Activity started
-        // on the first frame usually snapshots before the file exists, so rebuild it the moment
-        // the write finishes instead of waiting for the next 500 ms state tick — that is what
-        // left the Dynamic Island coverless even though the widget eventually showed the art.
-        syncPlaybackLiveActivity(m.last, settingsRef.current.mixWithOthers)
-      })
+      void refreshArtwork(state.artwork, state, !settingsRef.current.nativePlayback)
     }
     if (state.playing !== m.playing) {
       m.playing = state.playing
@@ -200,9 +193,6 @@ export function usePlayerEngine(settings: Settings) {
       m.widgetAt = nowMs
       Widget.reloadAll()
     }
-    // With mixWithOthers ON the system panel is withdrawn, so keep our own Live Activity
-    // (Dynamic Island + Lock Screen) mirroring the same state the widget renders.
-    syncPlaybackLiveActivity(state, settingsRef.current.mixWithOthers)
     if (changed) setError(null)
   }
 
@@ -275,17 +265,10 @@ export function usePlayerEngine(settings: Settings) {
     })
   }
 
-  /** Toggle mix-with-others without a page reload: reconfigures the session and the self-rendered panel. */
+  /** Toggle mix-with-others without a page reload: only reconfigures the audio session. */
   const setMixWithOthers = (value: boolean) => {
     settingsRef.current.mixWithOthers = value
     setNativeMixWithOthers(value)
-    if (!value) {
-      // Mixing off → iOS hands the Now Playing panel back; drop our own Live Activity.
-      stopPlaybackLiveActivity()
-    } else if (meta.current.last != null) {
-      // Mixing on → immediately render our own panel from the latest playback snapshot.
-      syncPlaybackLiveActivity(meta.current.last, true)
-    }
   }
 
   // --- Cache management (web build owns the bytes; native UI drives the same service) --------
@@ -480,7 +463,6 @@ export function usePlayerEngine(settings: Settings) {
     deactivateNavidromeQueue()
     deactivateLemonQueue()
     disposeNativePlayer()
-    stopPlaybackLiveActivity()
     await releaseBackgroundAudio()
     if (sessionRef.current != null) {
       try {
@@ -512,7 +494,6 @@ export function usePlayerEngine(settings: Settings) {
     writePlayback(null)
     writeArtwork(null)
     publishNowPlaying(null)
-    stopPlaybackLiveActivity()
     Widget.reloadAll()
     setNow(null)
   }
