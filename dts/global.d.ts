@@ -1490,11 +1490,11 @@ declare global {
     const hasDynamicIsland: boolean
     /** Native pixel dimensions in the display's fixed orientation and the logical and native scale factors. */
     const nativeScreen: NativeScreen | null
-    /** Current main-screen brightness from 0 to 1, or null without a supported foreground window. */
+    /** iOS and iPadOS only. Current main-screen brightness from 0 to 1, or null without a supported foreground window. */
     const brightness: number | null
-    /** Sets main-screen brightness from 0 to 1. Throws for invalid levels and returns false when unavailable. */
+    /** iOS and iPadOS only. Sets main-screen brightness from 0 to 1. Throws for invalid levels and returns false when unavailable. */
     function setBrightness(level: number): boolean
-    /** Observes brightness changes in a supported foreground window. Returns a cancellation function. */
+    /** iOS and iPadOS only. Observes brightness changes in a supported foreground window. Returns a cancellation function. */
     function onBrightnessChanged(listener: (level: number) => void): () => void
     /** Display refresh-rate limit in frames per second, or null on a background thread. */
     const maximumFramesPerSecond: number | null
@@ -1540,9 +1540,9 @@ declare global {
       readonly frame: GeometryRect
       readonly isActive: boolean
     }
-    /** Whether the current scene is being continuously captured. Null when unavailable. */
+    /** iOS and iPadOS only. Whether the current scene is being continuously captured. Null when unavailable. */
     const isScreenCaptured: boolean | null
-    /** Observes distinct capture changes, including null when unavailable. Read isScreenCaptured for the initial value. */
+    /** iOS and iPadOS only. Observes distinct capture changes, including null when unavailable. Read isScreenCaptured for the initial value. */
     function onScreenCaptureChanged(listener: (isCaptured: boolean | null) => void): () => void
 
     /** System default-path information, not a probe of Internet or server reachability. */
@@ -1633,7 +1633,7 @@ declare global {
     const batteryLevel: number
 
     /**
-     * A boolean value that indicates whether the proximity sensor is close to the user.
+     * iOS and iPadOS only. A boolean value that indicates whether the proximity sensor is close to the user.
      */
     const proximityState: boolean
 
@@ -1704,7 +1704,7 @@ declare global {
     const isWakeLockEnabled: Promise<boolean>
 
     /**
-     * The user configured interface orientations. You can reset the `supportedInterfaceOrientations` to this value.
+     * iOS and iPadOS only. The user configured interface orientations. You can reset the `supportedInterfaceOrientations` to this value.
      */
     const userConfiguredInterfaceOrientations: InterfaceOrientation[]
 
@@ -1746,24 +1746,24 @@ declare global {
     function removeBatteryLevelListener(callback?: (level: number) => void): void
 
     /**
-     * Add an orientation change listener. You should call this method first to begin the orientation observation.
+     * iOS and iPadOS only. Add an orientation change listener. You should call this method first to begin the orientation observation.
      * This only works when your device has disabled the orientation lock.
      * @param callback The callback function to be called when the orientation changes.
      */
     function addOrientationListener(callback: (orientation: Orientation) => void): void
     /**
-     * Remove an orientation change listener. If callback is not specified, all orientation change listeners will be removed and the orientation observation will be stopped.
+     * iOS and iPadOS only. Remove an orientation change listener. If callback is not specified, all orientation change listeners will be removed and the orientation observation will be stopped.
      * This only works when your device has disabled the orientation lock.
      * @param callback The callback function to be removed.
      */
     function removeOrientationListener(callback?: (orientation: Orientation) => void): void
     /**
-     * Add a proximity state listener.
+     * iOS and iPadOS only. Add a proximity state listener.
      * @param callback The callback function to be called when the proximity state changes.
      */
     function addProximityStateListener(callback: (state: boolean) => void): void
     /**
-     * Remove a proximity state listener.
+     * iOS and iPadOS only. Remove a proximity state listener.
      * @param callback The callback function to be removed. If callback is not specified, all proximity state listeners will be removed.
      */
     function removeProximityStateListener(callback?: (state: boolean) => void): void
@@ -4523,19 +4523,6 @@ declare global {
      */
     function exists(path: string): Promise<boolean>
     function existsSync(path: string): boolean
-    /**
-     * Add a bookmark for a file or folder. This is useful when you obtain a security-scoped file or folder path, such as a file obtained from the user via the `Photos` or `onDropContent` APIs.
-     * @param path The path of the file or folder
-     * @param name The name of the bookmark, you can specify a name for the bookmark, or it will be generated automatically
-     * @returns The name of the bookmark or `null` if the bookmark is not created.
-     */
-    function addFileBookmark(path: string, name?: string): string | null
-    /**
-     * Remove a bookmark for a file or folder. This is useful when you have access to a security-scoped file or folder, and no longer need to access it.
-     * @param name The name of the bookmark
-     * @returns Returns a boolean value indicates that whether the operation is successful
-     */
-    function removeFileBookmark(name: string): boolean
     /**
      * Get path to a bookmarked file or folder.
      * @param name Name of a bookmark.
@@ -22332,6 +22319,21 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
      * timeout is reached.
      */
     function run(command: string, options?: ShellRunOptions): Promise<ShellExecutionResult>;
+  }
+
+  interface NodeJob {
+    /** Stop the job and wait for its resources to close. */
+    stop(): Promise<void>;
+    /** Wait for the exit result and bounded captured output. */
+    wait(): Promise<ShellExecutionResult>;
+  }
+
+  namespace Node {
+    /**
+     * Start a project-relative JavaScript or TypeScript entry in a background Node job.
+     * The filename extension is optional. Available in scripts run by the Mac app.
+     */
+    function start(entry: string, options?: { execution?: "background"; args?: string[] }): Promise<NodeJob>;
   }
 
   /**

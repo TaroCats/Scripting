@@ -1298,42 +1298,102 @@ declare module "worker_threads" {
 declare module "node:worker_threads" { export * from "worker_threads" }
 
 declare module "tls" {
-  import {Socket,TCPConnectOptions} from "net"
-  interface ConnectionOptions extends TCPConnectOptions {
-    servername?: string
+  import {Socket,SocketOptions,TCPConnectOptions,Server as TCPServer} from "net"
+  import {Duplex} from "stream"
+  interface SecureContextOptions {
     ca?: string | Uint8Array | (string | Uint8Array)[]
     cert?: string | Uint8Array | readonly (string | Uint8Array)[]
     key?: string | Uint8Array
     pfx?: Uint8Array | ArrayBuffer
     passphrase?: string
-    ALPNProtocols?: string[]
     minVersion?: "TLSv1.2" | "TLSv1.3"
     maxVersion?: "TLSv1.2" | "TLSv1.3"
-    rejectUnauthorized?: true
+    /** Colon-delimited TLS 1.2 expressions and supported TLS 1.3 suite names. */
+    ciphers?: string
+    sigalgs?: string
+    ecdhCurve?: string
   }
-  interface CipherNameAndProtocol {name: string; standardName: string; version: string}
-  interface PeerCertificate {raw?: Buffer; fingerprint256?: string}
-  class TLSSocket extends Socket {
+  class SecureContext {
     private constructor()
+    private readonly secureContextBrand: void
+  }
+  type PSKClientCallback = (hint: string | null) => {identity: string; psk: ArrayBufferView} | null
+  type PSKServerCallback = (socket: TLSSocket, identity: string) => ArrayBufferView | null
+  interface ConnectionOptions extends TCPConnectOptions, SecureContextOptions {
+    servername?: string
+    ALPNProtocols?: string[]
+    rejectUnauthorized?: true
+    secureContext?: SecureContext
+    /** Runs after both trust and hostname verification, and can reject the connection. */
+    checkServerIdentity?: (hostname: string, certificate: PeerCertificate) => Error | undefined
+    requestOCSP?: boolean
+    /** Opaque session Buffer issued by this App process for the same peer and TLS settings. */
+    session?: ArrayBufferView
+    pskCallback?: PSKClientCallback
+  }
+  interface StreamConnectionOptions extends Omit<ConnectionOptions, "port"> {
+    socket: Duplex
+    port?: number
+  }
+  interface ServerOptions extends SocketOptions, SecureContextOptions {
+    secureContext?: SecureContext
+    ALPNProtocols?: string[]
+    requestCert?: boolean
+    rejectUnauthorized?: boolean
+    handshakeTimeout?: number
+    honorCipherOrder?: boolean
+    pskCallback?: PSKServerCallback
+    pskIdentityHint?: string
+    ticketKeys?: ArrayBufferView
+    sessionTimeout?: number
+  }
+  type TLSSocketOptions = (Omit<ConnectionOptions, "port"> & {isServer?: false}) | (ServerOptions & {isServer: true})
+  interface CipherNameAndProtocol {name: string; standardName: string; version: string}
+  interface PeerCertificate {raw?: Buffer; fingerprint256?: string; subject?: {CN?: string}; issuerCertificate?: PeerCertificate}
+  class TLSSocket extends Socket {
+    constructor(socket: Duplex, options?: TLSSocketOptions)
     readonly encrypted: true
     readonly authorized: boolean
     readonly authorizationError: string | null | undefined
     readonly alpnProtocol: string | false
     readonly servername: string | false
+    readonly socket: Duplex | null
     getProtocol(): string | null
     getCipher(): CipherNameAndProtocol | null
-    getPeerCertificate(detailed?: false): PeerCertificate
-    on(event: "secureConnect", listener: () => void): this
+    getPeerCertificate(detailed?: boolean): PeerCertificate
+    getSession(): Buffer | undefined
+    getTLSTicket(): Buffer | undefined
+    isSessionReused(): boolean
+    renegotiate(options: {requestCert?: boolean; rejectUnauthorized?: boolean}, callback?: (error: Error | null) => void): boolean | undefined
+    exportKeyingMaterial(length: number, label: string, context?: Buffer): Buffer
+    on(event: "secure" | "secureConnect", listener: () => void): this
+    on(event: "OCSPResponse", listener: (response: Buffer | null) => void): this
+    on(event: "session", listener: (session: Buffer) => void): this
     on(event: string | symbol, listener: (...args: any[]) => void): this
-    once(event: "secureConnect", listener: () => void): this
+    once(event: "secure" | "secureConnect", listener: () => void): this
+    once(event: "OCSPResponse", listener: (response: Buffer | null) => void): this
+    once(event: "session", listener: (session: Buffer) => void): this
     once(event: string | symbol, listener: (...args: any[]) => void): this
   }
-  function connect(options: ConnectionOptions, listener?: () => void): TLSSocket
+  class Server extends TCPServer {
+    constructor(options: ServerOptions, listener?: (socket: TLSSocket) => void)
+    setSecureContext(options: SecureContextOptions): void
+    getTicketKeys(): Buffer | undefined
+    setTicketKeys(keys: ArrayBufferView): void
+    on(event: "secureConnection", listener: (socket: TLSSocket) => void): this
+    on(event: "tlsClientError", listener: (error: Error, socket: TLSSocket | Socket) => void): this
+    on(event: string | symbol, listener: (...args: any[]) => void): this
+  }
+  function createServer(options: ServerOptions, listener?: (socket: TLSSocket) => void): Server
+  function connect(options: ConnectionOptions | StreamConnectionOptions, listener?: () => void): TLSSocket
   function connect(port: number, host: string, options: Omit<ConnectionOptions,"port"|"host">, listener?: () => void): TLSSocket
   function connect(port: number, host: string, listener?: () => void): TLSSocket
   function connect(port: number, options: Omit<ConnectionOptions,"port"|"host">, listener?: () => void): TLSSocket
   function connect(port: number, listener?: () => void): TLSSocket
+  function createSecureContext(options?: SecureContextOptions): SecureContext
   function checkServerIdentity(hostname: string, certificate: PeerCertificate): Error | undefined
+  /** Immutable PEM certificates from the bundled Mozilla CA snapshot. */
+  const rootCertificates: readonly string[]
   const DEFAULT_MIN_VERSION: "TLSv1.2"
   const DEFAULT_MAX_VERSION: "TLSv1.3"
 }

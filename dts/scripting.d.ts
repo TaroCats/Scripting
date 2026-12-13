@@ -5171,19 +5171,17 @@ type DragDropProps = {
      *       let found = false
      *
      *       for (const attachment of attachments) {
-     *          if (attachment.hasItemConformingToType("public.png")) {
+     *          if (attachment.hasItemConforming("public.png")) {
      *            found = true
      *            attachment.loadUIImage().then(image => {
      *              if (image != null) {
      *                images.push(image)
      *              }
      *            })
-     *          } else if (attachment.hasItemConformingToType("public.movie")) {
+     *          } else if (attachment.hasItemConforming("public.movie")) {
      *            found = true
-     *            attachment.loadFilePath().then(filePath => {
+     *            attachment.loadFilePath("public.movie").then(filePath => {
      *              if (filePath != null) {
-     *                // Get access the the Security-Scoped resource
-     *                // FileManager.addFileBookmark(filePath)
      *                videos.push(filePath)
      *              }
      *            })

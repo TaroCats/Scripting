@@ -479,6 +479,32 @@ export function usePlayerEngine(settings: Settings) {
     }
   }
 
+  /**
+   * Give the page one last chance to persist a track heard only briefly. On the native route the
+   * page owns the history localStorage, so this has to run while the WebView is still alive —
+   * before PlayerView unmounts it for the closing placeholder, and before dispose().
+   */
+  const flushRecentPlay = async (): Promise<string> => {
+    try {
+      const result = await controller.evaluateJavaScript<string>(`
+        return (function () {
+          try {
+            if (typeof window.__foliaFlushRecentPlay !== "function") return "missing"
+            window.__foliaFlushRecentPlay()
+            return "ok"
+          } catch (error) {
+            return String(error)
+          }
+        })()
+      `)
+      console.log("Folia: flush recent play -> " + String(result))
+      return String(result)
+    } catch (error) {
+      console.log("Folia: flush recent play failed " + String(error))
+      return "error"
+    }
+  }
+
   const shutdown = async () => {
     closed.current = true
     if (meta.current.panelTimer != null) {
@@ -509,6 +535,7 @@ export function usePlayerEngine(settings: Settings) {
     flushAppLog()
     publishNowPlaying(null)
     clearRemoteCommands()
+    await flushRecentPlay()
     try {
       controller.dispose()
     } catch (error) {
@@ -691,6 +718,7 @@ export function usePlayerEngine(settings: Settings) {
     runTransport,
     resyncPlayback,
     clearDisplay,
+    flushRecentPlay,
     shutdown,
     setError,
     setBackgroundAudio,

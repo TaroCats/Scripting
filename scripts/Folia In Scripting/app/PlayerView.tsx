@@ -31,7 +31,10 @@ export function PlayerView(props: {
   const [logRefresh, setLogRefresh] = useState(0)
   const logCount = useMemo(() => appLogCount(), [logRefresh])
 
-  const closeApp = () => {
+  const closeApp = async () => {
+    // Flush the page's playback history while the WebView is still mounted. The closing
+    // placeholder unmounts it in a moment, after which evaluateJavaScript hits a dead view.
+    await engine.flushRecentPlay()
     setClosing(true)
     setTimeout(() => props.onClose(), 60)
   }
