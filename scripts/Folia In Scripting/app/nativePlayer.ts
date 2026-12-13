@@ -696,6 +696,13 @@ function loadSource(
     // lyrics and the progress bar all render, but leaves AVPlayer paused until the user presses
     // play. Default true keeps every explicit tap / skip / auto-advance sounding unchanged.
     if (autoplay) safePlayerAction("auto-play", () => active.play())
+  }).catch((error) => {
+    // ensureSession() swallows its own errors, but setSource/emit inside the .then() must never
+    // escape as an unhandled rejection — that used to take down the whole script mid-load.
+    // Log only: pushing an "error" event into the page from this catch used to flip the Web UI
+    // into a broken state mid-skip (page vanished after a widget next). The thread fix above is
+    // the real remedy; do not re-introduce a second web push on the failure path.
+    console.log("Folia native player: load failed " + String(error))
   })
 }
 
@@ -978,20 +985,30 @@ export function configureNativePlayer(
   // Lock-screen commands are only registered on the native route. On the Web Audio route
   // WKWebView owns them, and registering a competing target used to flip iOS back to ±10 s.
   MediaPlayer.commandHandler = ((command: string, event?: any) => {
-    if (!enabled) return
-    // Scripting passes the drag target on the event: MediaPlayerChangePlaybackPositionCommandEvent
-    // exposes `positionTime` (seconds). Accept a couple of aliases for version tolerance. Log the
-    // raw event once so a real-device run can confirm the exact shape if a future OS changes it.
-    const seekFromEvent = (): void => {
-      const raw = typeof event === "number"
-        ? event
-        : (event?.positionTime ?? event?.time ?? event?.position)
-      let dumped = "none"
-      try { dumped = JSON.stringify(event) ?? "none" } catch (e) { dumped = String(event) }
-      console.log("Folia native player: remote seek event=" + dumped)
-      seekTo(Number(raw))
-    }
-    switch (command) {
+    // MediaPlayer remote commands (widget next/prev, lock screen, Control Center) are SYSTEM
+    // callbacks. Scripting dispatches some system callbacks off the main queue, and everything
+    // below touches main-thread-only APIs: AVPlayer, MediaPlayer.nowPlayingInfo and WKWebView via
+    // evaluateJavaScript. Running a widget "next" off-main is exactly what produced
+    // `now playing READBACK title=NULL` (the panel write was rejected) AND crashed the web UI.
+    // Hop onto the main thread first so the whole async chain — queue.next() -> playAt() -> fetch
+    // -> loadSource() -> emit() -> evaluateJavaScript() — resumes on the main thread too (async
+    // I/O returns to the thread it was started from). One line per command proves the thread.
+    console.log("Folia native player: remote " + command + " main=" + String(Thread.isMainThread))
+    const handle = (): void => {
+      if (!enabled) return
+      // Scripting passes the drag target on the event: MediaPlayerChangePlaybackPositionCommandEvent
+      // exposes `positionTime` (seconds). Accept a couple of aliases for version tolerance. Log the
+      // raw event once so a real-device run can confirm the exact shape if a future OS changes it.
+      const seekFromEvent = (): void => {
+        const raw = typeof event === "number"
+          ? event
+          : (event?.positionTime ?? event?.time ?? event?.position)
+        let dumped = "none"
+        try { dumped = JSON.stringify(event) ?? "none" } catch (e) { dumped = String(event) }
+        console.log("Folia native player: remote seek event=" + dumped)
+        seekTo(Number(raw))
+      }
+      switch (command) {
       case "play":
         transportNativePlay()
         break
@@ -1047,6 +1064,20 @@ export function configureNativePlayer(
         else console.log("Folia native player: remote command unhandled=" + command)
         break
       }
+    }
+    // End of handle().
+    }
+
+    // System callbacks (widget AudioPlaybackIntent, lock screen, Control Center) are dispatched
+    // by Scripting off the main queue. Everything in handle() touches main-thread-only APIs
+    // (AVPlayer, MediaPlayer.nowPlayingInfo, WKWebView.evaluateJavaScript), so hop onto the main
+    // thread first; async continuations started here (queue.next -> fetch -> load -> emit) resume
+    // on the main thread too. Running a widget "next" off-main is what rejected the panel write
+    // (READBACK title=NULL) and killed the WebContent process (page UI vanished).
+    if (Thread.isMainThread) {
+      handle()
+    } else {
+      Thread.runInMain(handle)
     }
   }) as any
   sendState = (payload) => {

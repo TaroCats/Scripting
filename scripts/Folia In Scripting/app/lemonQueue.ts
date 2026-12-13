@@ -139,6 +139,18 @@ async function playAt(index: number): Promise<void> {
 }
 
 /**
+ * fire-and-forget wrapper for every play path. playAt() resolves a short-lived ticket over the
+ * network before touching AVPlayer; if that fetch or the load rejects, an unhandled promise
+ * rejection is exactly the kind of stray error that tears down the JS runtime mid-command.
+ * Contain it here so next/prev, index taps, repeat-one and playById are all safe.
+ */
+function safePlayAt(index: number): void {
+  void playAt(index).catch((error) => {
+    console.log("Folia lemon queue: play failed " + String(error))
+  })
+}
+
+/**
  * Move through the queue. Same app-owned mode rules as the Navidrome queue: sequential wraps,
  * shuffle picks a different row, and repeat-one replays on `ended` via `replay` instead.
  */
@@ -148,15 +160,15 @@ function advance(delta: number): void {
   const next = delta > 0
     ? nextQueueIndex(mode, currentIndex, tracks.length)
     : prevQueueIndex(mode, currentIndex, tracks.length)
-  void playAt(next)
+  safePlayAt(next)
 }
 
 const controller: NativeQueueController = {
   next: () => advance(1),
   prev: () => advance(-1),
-  playIndex: (index) => { void playAt(index) },
+  playIndex: (index) => { safePlayAt(index) },
   // 单曲循环: re-resolve a fresh ticket and reload the very same row from zero.
-  replay: () => { if (currentIndex >= 0 && currentIndex < tracks.length) void playAt(currentIndex) },
+  replay: () => { if (currentIndex >= 0 && currentIndex < tracks.length) safePlayAt(currentIndex) },
   // The page sends a stable trackId, never a queue position: its own list may be a different view
   // whose indices do not line up with ours. Resolve against OUR queue; if it is not there yet,
   // look it up in the index and append before playing.
@@ -166,7 +178,7 @@ const controller: NativeQueueController = {
     const bare = id.indexOf("navidrome:") === 0 ? id.slice("navidrome:".length) : id
     const at = tracks.findIndex((track) => track.id === bare)
     if (at >= 0) {
-      void playAt(at)
+      safePlayAt(at)
       return
     }
     const cfg = config
@@ -175,8 +187,10 @@ const controller: NativeQueueController = {
       const track = await lemonFetchTrackById(cfg, bare)
       if (config !== cfg || track == null) return
       tracks.push(track)
-      void playAt(tracks.length - 1)
-    })()
+      safePlayAt(tracks.length - 1)
+    })().catch((error) => {
+      console.log("Folia lemon queue: playById lookup failed " + String(error))
+    })
   },
   syncLoaded: (id) => {
     const bare = id.indexOf("navidrome:") === 0 ? id.slice("navidrome:".length) : id

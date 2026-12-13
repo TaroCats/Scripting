@@ -80,6 +80,13 @@ function isTransportAction(value: unknown): value is TransportAction {
 }
 
 /**
+ * A queued widget command is only meaningful for a short window. Replaying a toggle or skip
+ * hours later would fight the user's current playback (e.g. skip two songs on next launch),
+ * so stale commands are dropped instead of silently executed.
+ */
+const MAX_PENDING_AGE_MS = 5 * 60 * 1000
+
+/**
  * Queued widget commands, oldest first. Accepts the legacy single-action shape
  * (`{ action, at }`) so a pending command survives an upgrade.
  */
@@ -88,12 +95,12 @@ export function readPendingCommands(): PendingCommand[] {
   if (raw == null || typeof raw !== "object") return []
   const list: any[] = Array.isArray(raw.actions) ? raw.actions : [raw]
   const commands: PendingCommand[] = []
+  const now = Date.now()
   for (const item of list) {
     if (!isTransportAction(item?.action)) continue
-    commands.push({
-      action: item.action,
-      at: Number.isFinite(item?.at) ? Number(item.at) : Date.now(),
-    })
+    const at = Number.isFinite(item?.at) ? Number(item.at) : now
+    if (now - at > MAX_PENDING_AGE_MS) continue
+    commands.push({ action: item.action, at })
   }
   return commands
 }

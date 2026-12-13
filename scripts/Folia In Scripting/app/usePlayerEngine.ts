@@ -105,6 +105,9 @@ export function usePlayerEngine(settings: Settings) {
       return "error"
     }
     try {
+      // One line per widget transport: if a skip ever kills the script again, the CLI log shows
+      // the exact command and whether it ran on the main thread right before the crash.
+      console.log("Folia: transport " + action + " main=" + String(typeof Thread !== "undefined" && Thread.isMainThread))
       if (action === "toggle") {
         transportNativeToggle()
         return "native"
@@ -125,6 +128,25 @@ export function usePlayerEngine(settings: Settings) {
     const task = transportTail.current.then(() => executeTransport(action))
     transportTail.current = task.catch(() => "error")
     return task
+  }
+
+  /**
+   * AVPlayer creation, MediaPlayer.nowPlayingInfo writes and Widget.reloadAll are
+   * MAIN-THREAD-ONLY on iOS. A ScriptSession handler is a system callback and may be dispatched
+   * on a background queue (Scripting docs: "some system callbacks run off-main"). Running a skip
+   * from that queue created AVPlayer / wrote the lock-screen panel off-main, which killed the
+   * whole script with no JS stack trace — exactly the widget-next crash. Bridge every widget
+   * transport onto the main thread and carry the async result back. Thread is a global runtime
+   * API; access it defensively so an older runtime without it still works (JS is main-thread by
+   * default there).
+   */
+  const runTransportOnMain = (action: TransportAction): Promise<string> => {
+    if (typeof Thread === "undefined" || Thread.isMainThread !== false) return runTransport(action)
+    return new Promise<string>((resolve) => {
+      Thread.runInMain(() => {
+        void runTransport(action).then(resolve, () => resolve("error"))
+      })
+    })
   }
 
   /**
@@ -238,8 +260,10 @@ export function usePlayerEngine(settings: Settings) {
   /** Replay widget commands that arrived while this script was not running. */
   const applyPendingCommands = () => {
     const pending = readPendingCommands()
-    if (pending.length === 0) return
+    // Clear unconditionally, including entries readPendingCommands dropped as stale: a dead
+    // command must not sit in shared storage being re-read on every boot.
     clearPendingCommands()
+    if (pending.length === 0) return
     // Wait for the page to settle; the queue is replayed in order with a small gap so a
     // double skip is not swallowed by the player's own transition guard.
     pending.forEach((command, index) => {
@@ -394,30 +418,37 @@ export function usePlayerEngine(settings: Settings) {
     syncMusicLibrary()
 
     setBootStage("session")
-    // Widget buttons talk to this instance through ScriptSession.
+    // Widget buttons talk to this instance through ScriptSession. A script identity owns a
+    // single register slot (duplicate registration throws SCRIPT_SESSION_BUSY), so guard it:
+    // a failed re-registration must never abort boot and leave the page unloaded.
     if (typeof ScriptSession !== "undefined") {
-      sessionRef.current = ScriptSession.register(async (message: any) => {
-        // Never let an exception escape into ScriptSession: the extension sees a handler
-        // failure and retries, which is how a single bad tap turns into a crash loop.
-        try {
-          if (closed.current) return { ok: false, result: "closed" }
-          const action = message?.action
-          if (action === "toggle" || action === "next" || action === "prev") {
-            const result = await runTransport(action)
-            return { ok: result !== "error" && result !== "none" && result !== "handler-error", result }
+      try {
+        const sessionId = ScriptSession.register(async (message: any) => {
+          // Never let an exception escape into ScriptSession: the extension sees a handler
+          // failure and retries, which is how a single bad tap turns into a crash loop.
+          try {
+            if (closed.current) return { ok: false, result: "closed" }
+            const action = message?.action
+            if (action === "toggle" || action === "next" || action === "prev") {
+              const result = await runTransportOnMain(action)
+              return { ok: result === "native", result }
+            }
+            if (action === "reload") {
+              setBootStage("page")
+              void open()
+              return { ok: true, result: "reload" }
+            }
+            return { ok: false, result: "unknown" }
+          } catch (error) {
+            console.log("Folia: session command failed " + String(error))
+            return { ok: false, result: "error" }
           }
-          if (action === "reload") {
-            setBootStage("page")
-            void open()
-            return { ok: true, result: "reload" }
-          }
-          return { ok: false, result: "unknown" }
-        } catch (error) {
-          console.log("Folia: session command failed", String(error))
-          return { ok: false, result: "error" }
-        }
-      })
-      Storage.set(KEY_SESSION, sessionRef.current, { shared: true })
+        })
+        sessionRef.current = sessionId
+        Storage.set(KEY_SESSION, sessionId, { shared: true })
+      } catch (error) {
+        console.log("Folia: session register failed " + String(error))
+      }
     }
 
     setBootStage("page")

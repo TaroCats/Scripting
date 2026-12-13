@@ -70,8 +70,9 @@ export type Settings = {
 };
 
 /**
- * A transport command. `toggle` flips play/pause, `next` / `prev` move through the
- * page's queue. All three are executed inside the page, never by the native side.
+ * A transport command shared by widget intents, the settings sheet and the pending queue.
+ * All three are executed by the app's native player (AVPlayer + app-owned queue); the page is
+ * only a state mirror. Never drive these by evaluating JS in the WebView.
  */
 export type TransportAction = "toggle" | "next" | "prev";
 
