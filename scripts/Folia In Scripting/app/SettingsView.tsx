@@ -20,7 +20,7 @@ import {
 } from "scripting"
 import { allCacheEntries, type CacheEntryInfo } from "./cacheStore"
 import { formatTime, hostOnly, withScheme } from "../shared/storage"
-import type { CacheCategory, CacheUsage, DeviceHingeContext, PlaybackState, Settings, TransportAction } from "../shared/types"
+import type { CacheCategory, CacheUsage, DeviceHingeContext, PlaybackState, Settings, TransportAction, WebPreferences } from "../shared/types"
 
 /** Human-readable byte size for the cache rows. */
 function formatBytes(bytes: number): string {
@@ -114,6 +114,8 @@ export type SettingsViewProps = {
   onClose: () => void
   onDone: () => void
   onReload: () => void
+  /** Persist a native-owned preference and inject it into the page immediately (then reload). */
+  onWebPreference: (web: WebPreferences) => void
   /** Test the currently edited library connection; resolves with a result message. */
   onTestConnection: (settings: Settings) => Promise<{ ok: boolean; message: string }>
   /** Clear everything the Folia page persists in the WebView (localStorage / Cache / IndexedDB). */
@@ -188,8 +190,28 @@ function connectionDraft(s: Settings): ConnectionDraft {
   }
 }
 
+/** Option tables for the native preference pickers. Values match the Web stores exactly. */
+const VISUALIZER_BACKGROUND_OPTIONS: { value: string; label: string }[] = [
+  { value: "common", label: "通用" },
+  { value: "latent", label: "潜在空间" },
+  { value: "monet", label: "Monet" },
+  { value: "nomand", label: "Nomand" },
+  { value: "sora", label: "Sora" },
+  { value: "url", label: "自定义图片" },
+]
+const LYRIC_QUALITY_OPTIONS: { value: WebPreferences["lyricRenderQuality"]; label: string }[] = [
+  { value: "low", label: "低" },
+  { value: "medium", label: "中" },
+  { value: "high", label: "高（推荐）" },
+  { value: "ultra", label: "极高" },
+]
+
 export function SettingsView(props: SettingsViewProps) {
   const s = props.settings
+  const web = s.web
+  const setWeb = <K extends keyof WebPreferences>(key: K, value: WebPreferences[K]) => {
+    props.onWebPreference({ ...web, [key]: value })
+  }
   // Local, uncommitted connection edits. Initialised from persisted settings on mount; the sheet
   // is recreated whenever it is opened, so a discarded edit never leaks back in later.
   const [draft, setDraft] = useState<ConnectionDraft>(() => connectionDraft(s))
@@ -563,6 +585,144 @@ export function SettingsView(props: SettingsViewProps) {
               </Text>
             </HStack>
           ) : null}
+        </Section>
+
+        <Section
+          header={<Text font="footnote" foregroundStyle="secondaryLabel">主题与外观</Text>}
+          footer={
+            <Text font="footnote" foregroundStyle="secondaryLabel">
+              设置只保存在 App，改值后立即同步到网页并重新载入。
+            </Text>
+          }
+        >
+          <Toggle title="跟随系统主题" value={web.followSystemTheme} onChanged={(v) => setWeb("followSystemTheme", v)} />
+          <Toggle title="使用浅色主题" value={web.lightTheme} onChanged={(v) => setWeb("lightTheme", v)} />
+          <Toggle title="首页动态背景" value={web.homeDynamicBackground} onChanged={(v) => setWeb("homeDynamicBackground", v)} />
+          <Toggle title="封面色作为背景" value={web.coverColorBackground} onChanged={(v) => setWeb("coverColorBackground", v)} />
+          <Toggle title="静态模式" value={web.staticMode} onChanged={(v) => setWeb("staticMode", v)} />
+        </Section>
+
+        <Section header={<Text font="footnote" foregroundStyle="secondaryLabel">可视化</Text>}>
+          <Picker
+            title="可视化透明度"
+            value={web.visualizerOpacity}
+            onChanged={(v: number) => setWeb("visualizerOpacity", v)}
+          >
+            {[0.3, 0.5, 0.7, 0.85, 1].map((v) => (
+              <Text key={v} tag={v}>{Math.round(v * 100)}%</Text>
+            ))}
+          </Picker>
+          <Picker
+            title="帧率上限"
+            value={web.visualizerFrameRate}
+            onChanged={(v: number) => setWeb("visualizerFrameRate", v)}
+          >
+            {[30, 45, 60].map((v) => (
+              <Text key={v} tag={v}>{v} FPS</Text>
+            ))}
+          </Picker>
+          <Picker
+            title="可视化背景"
+            value={web.visualizerBackgroundMode}
+            onChanged={(v: string) => setWeb("visualizerBackgroundMode", v)}
+          >
+            {VISUALIZER_BACKGROUND_OPTIONS.map((o) => (
+              <Text key={o.value} tag={o.value}>{o.label}</Text>
+            ))}
+          </Picker>
+          <Picker
+            title="歌词渲染质量"
+            value={web.lyricRenderQuality}
+            onChanged={(v: string) => setWeb("lyricRenderQuality", v as WebPreferences["lyricRenderQuality"])}
+          >
+            {LYRIC_QUALITY_OPTIONS.map((o) => (
+              <Text key={o.value} tag={o.value}>{o.label}</Text>
+            ))}
+          </Picker>
+        </Section>
+
+        <Section header={<Text font="footnote" foregroundStyle="secondaryLabel">资料库与卡片</Text>}>
+          <Picker
+            title="资料库布局"
+            value={web.latticeWallForm}
+            onChanged={(v: string) => setWeb("latticeWallForm", v === "radio" ? "radio" : "poster")}
+          >
+            <Text tag="poster">海报墙</Text>
+            <Text tag="radio">电台列表</Text>
+          </Picker>
+          <Toggle title="画面暗角" value={web.latticeVignette} onChanged={(v) => setWeb("latticeVignette", v)} />
+          <Toggle title="电台隐藏待播" value={web.latticeRadioHideUpcoming} onChanged={(v) => setWeb("latticeRadioHideUpcoming", v)} />
+          <Picker
+            title="海报色调强度"
+            value={web.latticePosterTintIntensity}
+            onChanged={(v: number) => setWeb("latticePosterTintIntensity", v)}
+          >
+            {[0, 0.25, 0.5, 0.75, 1].map((v) => (
+              <Text key={v} tag={v}>{Math.round(v * 100)}%</Text>
+            ))}
+          </Picker>
+          <Toggle title="封面满铺卡片" value={web.gridFullBleedCover} onChanged={(v) => setWeb("gridFullBleedCover", v)} />
+          <Toggle title="方形卡片" value={web.gridSquareCards} onChanged={(v) => setWeb("gridSquareCards", v)} />
+          <Picker
+            title="最小卡片缩放"
+            value={web.gridMinCardScale}
+            onChanged={(v: number) => setWeb("gridMinCardScale", v)}
+          >
+            {[0.5, 0.6, 0.72, 0.85, 1].map((v) => (
+              <Text key={v} tag={v}>{Math.round(v * 100)}%</Text>
+            ))}
+          </Picker>
+          <Picker
+            title="最小卡片透明度"
+            value={web.gridMinCardOpacity}
+            onChanged={(v: number) => setWeb("gridMinCardOpacity", v)}
+          >
+            {[0.3, 0.45, 0.55, 0.7, 1].map((v) => (
+              <Text key={v} tag={v}>{Math.round(v * 100)}%</Text>
+            ))}
+          </Picker>
+        </Section>
+
+        <Section header={<Text font="footnote" foregroundStyle="secondaryLabel">播放页与歌词</Text>}>
+          <Picker
+            title="底部控制栏偏移"
+            value={web.playerBottomBarOffset}
+            onChanged={(v: number) => setWeb("playerBottomBarOffset", v)}
+          >
+            {[0, 10, 20, 30, 40].map((v) => (
+              <Text key={v} tag={v}>{v} pt</Text>
+            ))}
+          </Picker>
+          <Toggle title="自动隐藏控制栏" value={web.autoHidePlayerChrome} onChanged={(v) => setWeb("autoHidePlayerChrome", v)} />
+          <Picker
+            title="歌词字号"
+            value={web.lyricsFontScale}
+            onChanged={(v: number) => setWeb("lyricsFontScale", v)}
+          >
+            {[0.8, 0.9, 1, 1.1, 1.25, 1.5].map((v) => (
+              <Text key={v} tag={v}>{Math.round(v * 100)}%</Text>
+            ))}
+          </Picker>
+          <Picker
+            title="字幕字号"
+            value={web.subtitleFontScale}
+            onChanged={(v: number) => setWeb("subtitleFontScale", v)}
+          >
+            {[0.8, 0.9, 1, 1.1, 1.25, 1.5].map((v) => (
+              <Text key={v} tag={v}>{Math.round(v * 100)}%</Text>
+            ))}
+          </Picker>
+          <Picker
+            title="歌词时间偏移"
+            value={web.lyricTimelineOffsetMs}
+            onChanged={(v: number) => setWeb("lyricTimelineOffsetMs", v)}
+          >
+            {[-2000, -1000, -500, 0, 500, 1000, 2000].map((v) => (
+              <Text key={v} tag={v}>{v === 0 ? "不调整" : `${v > 0 ? "+" : ""}${v} ms`}</Text>
+            ))}
+          </Picker>
+          <Toggle title="本地歌词优先" value={web.localLyricsPriority} onChanged={(v) => setWeb("localLyricsPriority", v)} />
+          <Toggle title="显示字幕翻译" value={web.showSubtitleTranslation} onChanged={(v) => setWeb("showSubtitleTranslation", v)} />
         </Section>
 
         <Section

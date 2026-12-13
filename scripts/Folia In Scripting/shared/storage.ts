@@ -12,6 +12,7 @@ import {
   type Settings,
   type TransportAction,
 } from "./types"
+import { DEFAULT_WEB_PREFERENCES, normalizeWebPreferences } from "./webPreferences"
 
 /** Playback snapshot is shared so the widget extension can read it. */
 export const KEY_PLAYBACK = "folia.playback"
@@ -140,6 +141,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lemonPassword: "",
   mediaCacheEnabled: true,
   mediaCacheLimitGb: 0,
+  web: { ...DEFAULT_WEB_PREFERENCES },
 }
 
 export function loadSettings(): Settings {
@@ -188,6 +190,7 @@ export function loadSettings(): Settings {
       typeof raw.mediaCacheLimitGb === "number" && Number.isFinite(raw.mediaCacheLimitGb) && raw.mediaCacheLimitGb >= 0
         ? raw.mediaCacheLimitGb
         : DEFAULT_SETTINGS.mediaCacheLimitGb,
+    web: normalizeWebPreferences(raw.web),
   }
 }
 

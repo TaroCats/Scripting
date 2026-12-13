@@ -19,7 +19,8 @@ import {
   writePlayback,
   writeQueue,
 } from "../shared/storage"
-import type { CacheCategory, CacheUsage, PlaybackState, QueueSnapshot, Settings, TransportAction } from "../shared/types"
+import type { CacheCategory, CacheUsage, PlaybackState, QueueSnapshot, Settings, TransportAction, WebPreferences } from "../shared/types"
+import { buildWebPreferencesScript } from "../shared/webPreferences"
 import { flushAppLog } from "./appLog"
 import { acquireBackgroundAudio, ensureBackgroundAudio, releaseBackgroundAudio } from "./audioSession"
 import { refreshArtwork } from "./artwork"
@@ -629,6 +630,30 @@ export function usePlayerEngine(settings: Settings) {
     void open()
   }
 
+  /**
+   * Push the app-owned interface preferences into the page's localStorage. The app is the
+   * source of truth; the Web stores only read these keys when the bundle mounts. A preference
+   * change must be followed by reload() so the new values take effect in the running page.
+   */
+  const applyWebPreferences = async (preferences: WebPreferences): Promise<void> => {
+    if (closed.current) return
+    // Keep the ref in sync so a reload triggered immediately afterwards reads the new values
+    // from Storage (the settings sheet has already persisted them) and never re-applies stale ones.
+    settingsRef.current = { ...settingsRef.current, web: preferences }
+    try {
+      const written = await controller.evaluateJavaScript<number>(buildWebPreferencesScript(preferences))
+      console.log("Folia: web preferences applied -> " + String(written))
+    } catch (error) {
+      console.log("Folia: web preferences failed " + String(error))
+    }
+  }
+
+  /** Native settings sheet entry point: inject immediately, then reload the page. */
+  const setWebPreferenceAndReload = async (preferences: WebPreferences): Promise<void> => {
+    await applyWebPreferences(preferences)
+    reload()
+  }
+
   const setBackgroundAudio = (enabled: boolean) => {
     if (enabled) void acquireBackgroundAudio()
     else void releaseBackgroundAudio()
@@ -659,6 +684,7 @@ export function usePlayerEngine(settings: Settings) {
     boot,
     open,
     reload,
+    setWebPreferenceAndReload,
     testConnection,
     clearWebViewCache,
     cleanupWebAssets,

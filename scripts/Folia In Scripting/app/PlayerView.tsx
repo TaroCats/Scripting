@@ -47,6 +47,10 @@ export function PlayerView(props: {
       onClose={closeApp}
       onDone={() => setSheet("none")}
       onReload={() => engine.reload()}
+      onWebPreference={(web) => {
+        props.onSettings({ ...props.settings, web })
+        void engine.setWebPreferenceAndReload(web)
+      }}
       onTestConnection={(settings) => engine.testConnection(settings)}
       onClearWebViewCache={() => { void engine.clearWebViewCache() }}
       onCleanupWebAssets={() => engine.cleanupWebAssets()}

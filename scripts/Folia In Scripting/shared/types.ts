@@ -2,6 +2,9 @@
  * Plain data contracts shared by the app, widget and intents.
  * No platform APIs here: safe to import from any host extension.
  */
+import type { WebPreferences } from "./webPreferences"
+export type { WebPreferences } from "./webPreferences"
+
 
 export type PlaybackState = {
   title: string;
@@ -67,6 +70,8 @@ export type Settings = {
   mediaCacheEnabled: boolean;
   /** Mirror of the web cache ceiling in GB (0 = unlimited). */
   mediaCacheLimitGb: number;
+  /** Interface preferences mirrored into the page. */
+  web: WebPreferences;
 };
 
 /**
