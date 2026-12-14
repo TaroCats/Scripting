@@ -198,10 +198,11 @@ export function PlayerSurface(props: {
       {props.hasUrl ? (
         // Native music control bar. It floats at the bottom over the WebView, replacing Folia's
         // in-page capsule. Reads/writes the app-owned player directly (see NativeControls).
-        // 28px bottom inset matches the Web capsule's distance from the screen edge.
+        // bottom-8 (32px) matches the Web capsule's shared distance from the screen edge; the
+        // 28px inset belongs to the Lattice dock buttons, not to the player capsule.
         <VStack
           frame={{ maxWidth: "infinity", maxHeight: "infinity", alignment: "bottom" }}
-          padding={{ bottom: 28 }}
+          padding={{ bottom: 32 }}
           allowsHitTesting={true}
         >
           <NativeControls />

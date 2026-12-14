@@ -1,24 +1,26 @@
 /**
  * Native music control bar — the app-side replacement for Folia's Web capsule.
  *
- * Visual reference: folia-major's `FloatingPlayerControls` + `ProgressBar` +
- * `CompactCapsuleViews`. Everything here is a native Scripting view: no WebView,
- * no embedded page. Per the project rule the app is the single source of truth:
+ * Two shapes, one ownership rule (the app is the single source of truth):
  *
- *   - READ  : the AVPlayer snapshot via `subscribeNativePlayback` (title / artist /
- *             position / duration / playing), plus the cached cover file.
+ *   - RESTING  : a 120px block on the screen's bottom-right. A spinning album
+ *                disc wrapped by a ring progress bar (3px gutter, 3px stroke).
+ *                Tap to expand — smallest possible footprint so it never eats
+ *                the screen.
+ *   - EXPANDED : the full transport row (prev / title / next, time + scrubber,
+ *                cover meta, play mode, lyrics, play).
+ *
+ *   - READ  : the AVPlayer snapshot via `subscribeNativePlayback`. The cover is
+ *             painted ONLY when the cached artwork's URL matches `state.artwork`
+ *             — that match is exactly what stops the previous track's cover from
+ *             lingering after a track change.
  *   - WRITE : only app-owned commands — transportNativeToggle / transportNativeQueue /
  *             seekNative / cyclePlayMode. The page is never asked to play or seek.
- *   - Lyrics: the one intentional Web command — `openLyricsPanel()` tells the page
- *             to reveal its lyrics sheet (Web is still just a UI layer).
- *
- * The progress bar is self-drawn (GeometryReader + onTouchGesture) to match the
- * Web bar's thin track / rounded fill / thumb and to support both tap-to-seek and
- * drag-to-scrub. A local interpolation tick keeps the fill moving smoothly between
- * the ~500 ms app snapshots, exactly like the Web's extrapolated clock.
+ *   - Lyrics: the one intentional Web command — `openLyricsPanel()`.
  */
 import {
   Button,
+  Circle,
   GeometryReader,
   HStack,
   Image,
@@ -29,10 +31,10 @@ import {
   useEffect,
   useRef,
   useState,
-} from "scripting"
-import { artworkExists, artworkPath, readArtwork } from "../shared/storage"
-import { FALLBACK_ACCENT } from "../theme"
-import type { PlaybackState } from "../shared/types"
+} from "scripting";
+import { artworkExists, artworkPath, readArtwork } from "../shared/storage";
+import { FALLBACK_ACCENT } from "../theme";
+import type { PlaybackState } from "../shared/types";
 import {
   cyclePlayMode,
   getPlayMode,
@@ -42,7 +44,7 @@ import {
   transportNativeQueue,
   transportNativeToggle,
   type PlayMode,
-} from "./nativePlayer"
+} from "./nativePlayer";
 
 const EMPTY: PlaybackState = {
   title: "",
@@ -53,105 +55,156 @@ const EMPTY: PlaybackState = {
   position: 0,
   duration: 0,
   at: 0,
-}
+};
+
+// --- resting / expanded geometry --------------------------------------------
+// Two explicit shapes, no "whatever fits" sizing:
+//   RESTING  : width 120, height 60
+//   EXPANDED : width infinity, height 120
+// maxWidth / maxHeight are treated as hard constraints equivalent to width /
+// height, so each state gets exactly the value above.
+const RESTING_WIDTH = 120;
+const RESTING_HEIGHT = 60;
+const EXPANDED_HEIGHT = 120;
+// Ring is sized to the 60px resting height (3px top/bottom inset). The 3px
+// stroke sits 3px outside the disc: stroke path diameter 51, disc 45.
+const RING_BOX = 40;
+const ART_SIZE = 40;
+const RING_LINE = 3;
+// One full revolution of the disc, in seconds.
+const DISC_SPIN_SECONDS = 5;
 
 const formatTime = (time: number): string => {
-  if (!Number.isFinite(time) || time < 0) return "00:00"
-  const total = Math.floor(time)
-  const minutes = Math.floor(total / 60)
-  const seconds = total % 60
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
-}
+  if (!Number.isFinite(time) || time < 0) return "00:00";
+  const total = Math.floor(time);
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+};
 
 const playModeSymbol = (mode: PlayMode): string => {
-  if (mode === "shuffle") return "shuffle"
-  if (mode === "repeatOne") return "repeat.1"
-  return "repeat"
-}
+  if (mode === "shuffle") return "shuffle";
+  if (mode === "repeatOne") return "repeat.1";
+  return "repeat";
+};
 
 const playModeLabel = (mode: PlayMode): string => {
-  if (mode === "shuffle") return "随机播放"
-  if (mode === "repeatOne") return "单曲循环"
-  return "顺序播放"
-}
+  if (mode === "shuffle") return "随机播放";
+  if (mode === "repeatOne") return "单曲循环";
+  return "顺序播放";
+};
 
 /** Round glass icon button in the same Folia language as the queue header and floating chrome. */
 function BarIconButton(props: {
-  systemName: string
-  label: string
-  size?: number
-  active?: boolean
-  action: () => void
+  systemName: string;
+  label: string;
+  size?: number;
+  active?: boolean;
+  action: () => void;
 }) {
-  const size = props.size ?? 36
+  const size = props.size ?? 36;
   return (
-    <Button action={props.action} buttonStyle="plain" accessibilityLabel={props.label}>
+    <Button
+      action={props.action}
+      buttonStyle="plain"
+      accessibilityLabel={props.label}
+    >
       <ZStack
         frame={{ width: size, height: size }}
         background={{
-          style: props.active ? "rgba(255,255,255,0.20)" : "rgba(255,255,255,0.10)",
+          style: props.active
+            ? "rgba(255,255,255,0.20)"
+            : "rgba(255,255,255,0.10)",
           shape: "circle",
         }}
       >
         <Image
           systemName={props.systemName}
           foregroundStyle={props.active ? "tintColor" : "white"}
-          font="body"
+          font="footnote"
         />
       </ZStack>
     </Button>
-  )
+  );
 }
 
 /**
- * Self-drawn progress bar. Tap anywhere to seek; drag the thumb to scrub.
- * `draft` is the in-progress seek value (seconds) while the finger is down — the
- * fill follows the finger and only commits to AVPlayer on release.
+ * Self-drawn linear progress bar (expanded row). Tap anywhere to seek; drag to
+ * scrub. `draft` is the in-progress seek value while the finger is down.
  */
 function ProgressTrack(props: {
-  value: number
-  duration: number
-  tint: string
-  compact: boolean
-  onDraft: (seconds: number) => void
-  onCommit: (seconds: number) => void
+  value: number;
+  duration: number;
+  tint: string;
+  compact: boolean;
+  onDraft: (seconds: number | null) => void;
+  onCommit: (seconds: number) => void;
 }) {
-  const duration = props.duration
-  const value = Math.max(0, Math.min(props.value, duration > 0 ? duration : 0))
-  const fraction = duration > 0 ? value / duration : 0
-  const activeTouch = useRef<string | null>(null)
+  const duration = props.duration;
+  const value = Math.max(0, Math.min(props.value, duration > 0 ? duration : 0));
+  const fraction = duration > 0 ? value / duration : 0;
+  const activeTouch = useRef<string | null>(null);
+  // Commit the exact seconds shown on the last draft frame so what the user sees
+  // and what AVPlayer seeks to stay identical.
+  const draftRef = useRef<number | null>(null);
 
   const seekFromX = (x: number, width: number) => {
-    if (width <= 0 || duration <= 0) return
-    const ratio = Math.max(0, Math.min(1, x / width))
-    props.onDraft(ratio * duration)
-  }
+    if (width <= 0 || duration <= 0) return;
+    const ratio = Math.max(0, Math.min(1, x / width));
+    const seconds = ratio * duration;
+    draftRef.current = seconds;
+    props.onDraft(seconds);
+  };
 
   return (
     <GeometryReader>
       {(proxy) => {
-        const width = proxy.size.width
-        const trackH = props.compact ? 3 : 6
-        const thumbSize = props.compact ? 0 : 12
+        const width = proxy.size.width;
+        const trackH = props.compact ? 3 : 6;
+        // The Web bar spends no layout height on its hit area (absolute input).
+        // This self-drawn bar must: keep the expanded one tight so the capsule
+        // height stays close to the Web expanded height.
+        const hitH = props.compact ? 28 : 20;
+        const thumbSize = 12;
+        // Centre the thumb on the fill edge and keep it inside the track. The
+        // offset is a draw-time translation: it never changes the layout width.
+        const thumbX = Math.max(
+          0,
+          Math.min(
+            Math.max(0, width - thumbSize),
+            fraction * width - thumbSize / 2,
+          ),
+        );
         return (
           <ZStack
-            frame={{ maxWidth: "infinity", height: 28 }}
+            frame={{ maxWidth: "infinity", height: hitH }}
             onTouchGesture={{
               onEvent: (event) => {
-                if (duration <= 0) return
+                if (duration <= 0) return;
                 if (event.phase === "began" || event.phase === "moved") {
-                  if (activeTouch.current == null || event.touchId === activeTouch.current) {
-                    activeTouch.current = event.touchId
-                    seekFromX(event.location.x, width)
+                  if (
+                    activeTouch.current == null ||
+                    event.touchId === activeTouch.current
+                  ) {
+                    activeTouch.current = event.touchId;
+                    seekFromX(event.location.x, width);
                   }
                 } else if (event.phase === "ended") {
                   if (event.touchId === activeTouch.current) {
-                    const ratio = Math.max(0, Math.min(1, event.location.x / width))
-                    activeTouch.current = null
-                    props.onCommit(ratio * duration)
+                    const fallback =
+                      Math.max(0, Math.min(1, event.location.x / width)) *
+                      duration;
+                    const seconds = draftRef.current ?? fallback;
+                    draftRef.current = null;
+                    activeTouch.current = null;
+                    props.onCommit(seconds);
                   }
                 } else if (event.phase === "cancelled") {
-                  if (event.touchId === activeTouch.current) activeTouch.current = null
+                  if (event.touchId === activeTouch.current) {
+                    draftRef.current = null;
+                    activeTouch.current = null;
+                    props.onDraft(null);
+                  }
                 }
               },
             }}
@@ -162,130 +215,309 @@ function ProgressTrack(props: {
               background={{ style: "rgba(255,255,255,0.10)", shape: "capsule" }}
             />
             {/* fill — width scales with the fraction; capsule keeps the rounded edge */}
-            <HStack frame={{ maxWidth: "infinity", height: trackH, alignment: "leading" }}>
+            <HStack
+              frame={{
+                maxWidth: "infinity",
+                height: trackH,
+                alignment: "leading",
+              }}
+            >
               <ZStack
                 frame={{ width: Math.max(0, width * fraction), height: trackH }}
                 background={{ style: props.tint, shape: "capsule" } as any}
               />
               <Spacer />
             </HStack>
-            {/* thumb */}
+            {/* thumb — translated to the fill edge; colour matches Web's primaryColor */}
             {!props.compact && (
-              <HStack frame={{ maxWidth: "infinity", height: 28, alignment: "leading" }}>
-                <ZStack frame={{ width: thumbSize, height: 28 }}>
+              <HStack
+                frame={{
+                  maxWidth: "infinity",
+                  height: hitH,
+                  alignment: "leading",
+                }}
+              >
+                <ZStack
+                  frame={{
+                    width: thumbSize,
+                    height: hitH,
+                    alignment: "center",
+                  }}
+                  offset={{ x: thumbX, y: 0 }}
+                >
                   <ZStack
                     frame={{ width: thumbSize, height: thumbSize }}
-                    background={{ style: "white", shape: "circle" }}
+                    background={{ style: props.tint, shape: "circle" } as any}
                   />
                 </ZStack>
                 <Spacer />
               </HStack>
             )}
           </ZStack>
-        )
+        );
       }}
     </GeometryReader>
-  )
+  );
 }
 
 /**
- * The control bar. Mounted as a floating overlay at the bottom of PlayerSurface,
- * mirroring the Web capsule's resting (collapsed) and expanded states.
+ * Ring progress wrapped around the album disc. Starts at 12 o'clock and runs
+ * clockwise. Tap / drag anywhere on the ring to seek — the touch angle maps
+ * straight to a fraction of the track.
+ */
+function RingProgress(props: {
+  value: number;
+  duration: number;
+  tint: string;
+  onDraft: (seconds: number | null) => void;
+  onCommit: (seconds: number) => void;
+}) {
+  const duration = props.duration;
+  const value = Math.max(0, Math.min(props.value, duration > 0 ? duration : 0));
+  const fraction = duration > 0 ? value / duration : 0;
+  const activeTouch = useRef<string | null>(null);
+  const draftRef = useRef<number | null>(null);
+  const half = RING_BOX / 2;
+
+  const ratioFromPoint = (x: number, y: number): number => {
+    const dx = x - half;
+    const dy = y - half;
+    // atan2 -> angle from the +x axis; shift so 12 o'clock reads as 0, then map
+    // clockwise into [0, 1).
+    const angle =
+      (Math.atan2(dy, dx) + Math.PI / 2 + Math.PI * 2) % (Math.PI * 2);
+    return angle / (Math.PI * 2);
+  };
+
+  return (
+    <ZStack
+      frame={{ width: RING_BOX, height: RING_BOX }}
+      onTouchGesture={{
+        onEvent: (event) => {
+          if (duration <= 0) return;
+          if (event.phase === "began" || event.phase === "moved") {
+            if (
+              activeTouch.current == null ||
+              event.touchId === activeTouch.current
+            ) {
+              activeTouch.current = event.touchId;
+              const seconds =
+                ratioFromPoint(event.location.x, event.location.y) * duration;
+              draftRef.current = seconds;
+              props.onDraft(seconds);
+            }
+          } else if (event.phase === "ended") {
+            if (event.touchId === activeTouch.current) {
+              const seconds =
+                draftRef.current ??
+                ratioFromPoint(event.location.x, event.location.y) * duration;
+              draftRef.current = null;
+              activeTouch.current = null;
+              props.onCommit(seconds);
+            }
+          } else if (event.phase === "cancelled") {
+            if (event.touchId === activeTouch.current) {
+              draftRef.current = null;
+              activeTouch.current = null;
+              props.onDraft(null);
+            }
+          }
+        },
+      }}
+    >
+      {/* track ring: 3px, sits 3px outside the disc */}
+      <Circle
+        stroke={{
+          shapeStyle: "rgba(255,255,255,0.14)",
+          strokeStyle: { lineWidth: RING_LINE, lineCap: "round" },
+        }}
+      />
+      {/* progress arc, drawn from 12 o'clock */}
+      <Circle
+        trim={{ from: 0, to: Math.max(0, Math.min(1, fraction)) }}
+        rotationEffect={-90}
+        stroke={
+          {
+            shapeStyle: props.tint,
+            strokeStyle: { lineWidth: RING_LINE, lineCap: "round" },
+          } as any
+        }
+      />
+    </ZStack>
+  );
+}
+
+/**
+ * The control bar. Mounted as a floating overlay at the bottom of PlayerSurface.
+ * Resting is a 120px block on the right; expanding cross-fades/scales into the
+ * full transport row.
  */
 export function NativeControls() {
-  const [state, setState] = useState<PlaybackState>(EMPTY)
-  const [mode, setMode] = useState<PlayMode>(() => getPlayMode())
-  const [expanded, setExpanded] = useState(false)
-  const [draft, setDraft] = useState<number | null>(null)
-  const [accent, setAccent] = useState<string>(() => readArtwork()?.color || FALLBACK_ACCENT)
-  const stateRef = useRef(state)
-  stateRef.current = state
-  const tint = accent.length > 0 ? accent : FALLBACK_ACCENT
+  const [state, setState] = useState<PlaybackState>(EMPTY);
+  const [mode, setMode] = useState<PlayMode>(() => getPlayMode());
+  const [expanded, setExpanded] = useState(false);
+  const [draft, setDraft] = useState<number | null>(null);
+  // After a seek, hold the target until the app writes it back — otherwise the
+  // fill snaps back to the stale interpolated position for ~500 ms.
+  const [pendingSeek, setPendingSeek] = useState<{
+    value: number;
+    at: number;
+  } | null>(null);
+  const [accent, setAccent] = useState<string>(FALLBACK_ACCENT);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const tint = accent.length > 0 ? accent : FALLBACK_ACCENT;
+
+  // Cover identity: only trust the cached artwork when it belongs to the current
+  // track. `readArtwork().url` is the remote URL the cache was built from — if it
+  // does not equal `state.artwork`, the cache still holds the PREVIOUS track.
+  const coverInfo = readArtwork();
+  const coverMatches =
+    coverInfo != null &&
+    state.artwork.length > 0 &&
+    coverInfo.url === state.artwork &&
+    artworkExists();
+  const coverPath = artworkPath();
+  const showCover = coverMatches;
+  // Key the cover by the track's own artwork URL so a track change remounts the
+  // Image even though the file path is unchanged.
+  const coverKey = `cover-${state.artwork}`;
 
   // Subscribe to the app-owned playback snapshot (the single source of truth).
-  useEffect(() => subscribeNativePlayback((next) => setState(next)), [])
+  // Clear a pending seek only once the app's snapshot has actually reached it.
+  useEffect(
+    () =>
+      subscribeNativePlayback((next) => {
+        setState(next);
+        setPendingSeek((p) => {
+          if (p == null) return null;
+          // at must be later than the seek AND position must have arrived near the
+          // target. Absolute difference matters: seekTo() emits immediately, but
+          // AVPlayer.currentTime can still be the OLD value for a frame — and for a
+          // backward scrub that old value is LARGER than the target, so a one-sided
+          // "position >= target" test would wrongly release the pending value.
+          if (next.at >= p.at && Math.abs(next.position - p.value) < 5)
+            return null;
+          return p;
+        });
+      }),
+    [],
+  );
 
-  // Interpolate position between snapshots while playing so the fill moves smoothly,
-  // the same way the Web's extrapolated clock keeps its bar advancing between pushes.
-  const [, setTick] = useState(0)
+  // Interpolate position between snapshots while playing so the fill keeps moving.
+  const [, setTick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => {
-      const s = stateRef.current
-      if (s.playing && s.duration > 0) setTick((n) => n + 1)
-      // A newly cached cover changes the accent; re-read it with the tick so the bar recolours.
-      setAccent((prev) => {
-        const next = readArtwork()?.color || FALLBACK_ACCENT
-        return next === prev ? prev : next
-      })
-    }, 250)
-    return () => clearInterval(timer)
-  }, [])
+      const s = stateRef.current;
+      if (s.playing && s.duration > 0) setTick((n) => n + 1);
+    }, 250);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Accent follows the CURRENT track's cover, never the cached one from before.
+  useEffect(() => {
+    if (coverMatches) setAccent(coverInfo!.color);
+    else setAccent(FALLBACK_ACCENT);
+  }, [state.artwork, coverMatches]);
 
   const displayPosition = (() => {
-    if (draft != null) return draft
-    const s = state
-    if (!s.playing || s.duration <= 0 || s.at <= 0) return s.position
-    const elapsed = (Date.now() - s.at) / 1000
-    return Math.min(s.duration, Math.max(0, s.position + Math.max(0, elapsed)))
-  })()
+    if (draft != null) return draft;
+    if (pendingSeek != null) return pendingSeek.value;
+    const s = state;
+    if (!s.playing || s.duration <= 0 || s.at <= 0) return s.position;
+    const elapsed = (Date.now() - s.at) / 1000;
+    return Math.min(s.duration, Math.max(0, s.position + Math.max(0, elapsed)));
+  })();
+
+  // Every internal control sits under a container tap that toggles the capsule.
+  // Scripting has no stopPropagation for Button / onTouchGesture, so record the
+  // last internal interaction and ignore the container tap that follows it.
+  const lastControlAtRef = useRef(0);
+  const markControl = () => {
+    lastControlAtRef.current = Date.now();
+  };
 
   const commitSeek = (seconds: number) => {
-    setDraft(null)
-    seekNative(seconds)
-  }
+    markControl();
+    setDraft(null);
+    setPendingSeek({ value: seconds, at: Date.now() });
+    seekNative(seconds);
+  };
 
-  const hasTrack = state.title.length > 0 || state.artist.length > 0
-  const coverPath = artworkPath()
-  const showCover = hasTrack && artworkExists()
+  const hasTrack = state.title.length > 0 || state.artist.length > 0;
 
-  const toggleExpanded = () => setExpanded((v) => !v)
+  const toggleExpanded = () => {
+    if (Date.now() - lastControlAtRef.current < 400) return;
+    setExpanded((v) => !v);
+  };
 
-  // ---- Resting (collapsed) capsule: [cover | title · artist / thin bar] [play] ----
+  // Entrance animation for the resting <-> expanded swap: render the incoming
+  // body slightly scaled-down/transparent on its first frame, then settle to the
+  // final look. `animation` on the wrapper turns the frame change into a
+  // smooth transition instead of a hard cut.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    setSettled(false);
+    const timer = setTimeout(() => setSettled(true), 16);
+    return () => clearTimeout(timer);
+  }, [expanded]);
+
+  // ---- Resting: fixed 120x60 block on the right — spinning disc + ring progress ----
   const restingBody = (
-    <HStack spacing={8} frame={{ height: 56, maxWidth: "infinity", alignment: "leading" }} padding={{ leading: 8, trailing: 6 }}>
-      {showCover ? (
-        <Image
-          filePath={coverPath}
-          resizable
-          scaleToFill
-          frame={{ width: 40, height: 40 }}
-          clipShape="circle"
-        />
-      ) : (
-        <ZStack
-          frame={{ width: 40, height: 40 }}
-          background={{ style: "rgba(255,255,255,0.08)", shape: "circle" }}
-        >
-          <Image systemName="music.note" foregroundStyle="white" font="body" />
-        </ZStack>
-      )}
-      <VStack spacing={4} frame={{ maxWidth: "infinity", alignment: "leading" }}>
-        <HStack spacing={6}>
-          <Text
-            font="subheadline"
-            fontWeight="semibold"
-            foregroundStyle="white"
-            lineLimit={1}
-            frame={{ maxWidth: "infinity", alignment: "leading" }}
-          >
-            {state.title || "No Track"}
-          </Text>
-          {state.artist ? (
-            <Text font="caption" foregroundStyle="secondaryLabel" lineLimit={1} opacity={0.6}>
-              {state.artist}
-            </Text>
-          ) : null}
-        </HStack>
-        <ProgressTrack
+    <HStack
+      frame={{
+        width: RESTING_WIDTH,
+        height: RESTING_HEIGHT,
+        alignment: "center",
+      }}
+    >
+      <ZStack frame={{ width: RING_BOX, height: RING_BOX }}>
+        <RingProgress
           value={displayPosition}
           duration={state.duration}
           tint={tint}
-          compact={true}
           onDraft={setDraft}
           onCommit={commitSeek}
         />
-      </VStack>
-      <Button action={transportNativeToggle} buttonStyle="plain" accessibilityLabel={state.playing ? "暂停" : "播放"}>
+        {/* the disc: spins while playing. Keyed by the track's artwork URL so a
+            track change remounts it and the new cover is never served from the
+            previous track's cache. */}
+        {showCover ? (
+          <Image
+            key={coverKey}
+            filePath={coverPath}
+            resizable
+            scaleToFill
+            frame={{ width: ART_SIZE, height: ART_SIZE }}
+            clipShape="circle"
+            clockHandRotationEffect={
+              state.playing ? DISC_SPIN_SECONDS : undefined
+            }
+          />
+        ) : (
+          <ZStack
+            frame={{ width: ART_SIZE, height: ART_SIZE }}
+            background={{ style: "rgba(255,255,255,0.10)", shape: "circle" }}
+            clockHandRotationEffect={
+              state.playing ? DISC_SPIN_SECONDS : undefined
+            }
+          >
+            <Image
+              systemName="music.note"
+              foregroundStyle="white"
+              font="title3"
+            />
+          </ZStack>
+        )}
+      </ZStack>
+      <Button
+        action={() => {
+          markControl();
+          transportNativeToggle();
+        }}
+        buttonStyle="plain"
+        accessibilityLabel={state.playing ? "暂停" : "播放"}
+      >
         <ZStack
           frame={{ width: 40, height: 40 }}
           background={{ style: tint, shape: "circle" } as any}
@@ -299,29 +531,62 @@ export function NativeControls() {
         </ZStack>
       </Button>
     </HStack>
-  )
+  );
 
-  // ---- Expanded capsule: title row / time + bar / meta + slots + play ----
+  // ---- Expanded: width infinity, height 120 — title row / time + bar / meta + slots + play ----
+  // Spacing and insets are tuned so the row sums to exactly EXPANDED_HEIGHT:
+  // 8+4 padding + 2*8 spacing + 24 title + 20 scrubber + 48 bottom = 120.
   const expandedBody = (
-    <VStack spacing={12} padding={{ top: 12, bottom: 8, leading: 10, trailing: 10 }}>
-      {/* title row with prev / next */}
-      <HStack spacing={8} frame={{ maxWidth: "infinity" }}>
-        <BarIconButton systemName="backward.fill" label="上一曲" action={() => { void transportNativeQueue("prev") }} />
+    <VStack
+      spacing={8}
+      padding={{ top: 8, bottom: 4, leading: 4, trailing: 4 }}
+    >
+      <HStack
+        spacing={8}
+        frame={{ maxWidth: "infinity" }}
+        padding={{ leading: 8, trailing: 8 }}
+      >
+        <BarIconButton
+          systemName="backward.fill"
+          label="上一曲"
+          size={24}
+          action={() => {
+            markControl();
+            void transportNativeQueue("prev");
+          }}
+        />
         <Text
-          font="headline"
+          font="subheadline"
           fontWeight="bold"
           foregroundStyle="white"
           lineLimit={1}
-          frame={{ maxWidth: "infinity", alignment: "center" }}
+          frame={{ minWidth: 0, maxWidth: "infinity", alignment: "center" }}
         >
           {state.title || "No Track"}
         </Text>
-        <BarIconButton systemName="forward.fill" label="下一曲" action={() => { void transportNativeQueue("next") }} />
+        <BarIconButton
+          systemName="forward.fill"
+          label="下一曲"
+          size={24}
+          action={() => {
+            markControl();
+            void transportNativeQueue("next");
+          }}
+        />
       </HStack>
 
-      {/* time + progress + duration */}
-      <HStack spacing={8} frame={{ maxWidth: "infinity" }}>
-        <Text font="caption2" monospacedDigit foregroundStyle="secondaryLabel" opacity={0.6} frame={{ width: 40, alignment: "leading" }}>
+      <HStack
+        spacing={12}
+        frame={{ maxWidth: "infinity" }}
+        padding={{ leading: 12, trailing: 12 }}
+      >
+        <Text
+          font="caption2"
+          monospacedDigit
+          foregroundStyle="secondaryLabel"
+          opacity={0.6}
+          frame={{ width: 32, alignment: "leading" }}
+        >
           {formatTime(displayPosition)}
         </Text>
         <ProgressTrack
@@ -332,15 +597,25 @@ export function NativeControls() {
           onDraft={setDraft}
           onCommit={commitSeek}
         />
-        <Text font="caption2" monospacedDigit foregroundStyle="secondaryLabel" opacity={0.6} frame={{ width: 40, alignment: "trailing" }}>
+        <Text
+          font="caption2"
+          monospacedDigit
+          foregroundStyle="secondaryLabel"
+          opacity={0.6}
+          frame={{ width: 32, alignment: "trailing" }}
+        >
           {formatTime(state.duration)}
         </Text>
       </HStack>
 
-      {/* meta + slots + play */}
-      <HStack spacing={8} frame={{ height: 44, maxWidth: "infinity", alignment: "leading" }}>
+      <HStack
+        spacing={8}
+        frame={{ height: 48, maxWidth: "infinity", alignment: "leading" }}
+        padding={{ leading: 4, trailing: 4 }}
+      >
         {showCover ? (
           <Image
+            key={coverKey}
             filePath={coverPath}
             resizable
             scaleToFill
@@ -348,16 +623,42 @@ export function NativeControls() {
             clipShape="circle"
           />
         ) : (
-          <ZStack frame={{ width: 40, height: 40 }} background={{ style: "rgba(255,255,255,0.08)", shape: "circle" }}>
-            <Image systemName="music.note" foregroundStyle="white" font="body" />
+          <ZStack
+            frame={{ width: 40, height: 40 }}
+            background={{ style: "rgba(255,255,255,0.08)", shape: "circle" }}
+          >
+            <Image
+              systemName="music.note"
+              foregroundStyle="white"
+              font="body"
+            />
           </ZStack>
         )}
-        <VStack spacing={2} frame={{ maxWidth: "infinity", alignment: "leading" }}>
-          <Text font="subheadline" fontWeight="medium" foregroundStyle="white" lineLimit={1} frame={{ maxWidth: "infinity", alignment: "leading" }}>
+        <VStack
+          spacing={2}
+          frame={{ minWidth: 0, maxWidth: "infinity", alignment: "leading" }}
+        >
+          <Text
+            font="footnote"
+            fontWeight="medium"
+            foregroundStyle="white"
+            lineLimit={1}
+            frame={{ minWidth: 0, maxWidth: "infinity", alignment: "leading" }}
+          >
             {state.artist || state.album || "—"}
           </Text>
           {state.artist && state.album ? (
-            <Text font="caption2" foregroundStyle="secondaryLabel" opacity={0.6} lineLimit={1} frame={{ maxWidth: "infinity", alignment: "leading" }}>
+            <Text
+              font="caption2"
+              foregroundStyle="secondaryLabel"
+              opacity={0.6}
+              lineLimit={1}
+              frame={{
+                minWidth: 0,
+                maxWidth: "infinity",
+                alignment: "leading",
+              }}
+            >
               {state.album}
             </Text>
           ) : null}
@@ -365,39 +666,109 @@ export function NativeControls() {
         <BarIconButton
           systemName={playModeSymbol(mode)}
           label={playModeLabel(mode)}
+          size={28}
           active={mode !== "sequential"}
-          action={() => setMode(cyclePlayMode())}
+          action={() => {
+            markControl();
+            setMode(cyclePlayMode());
+          }}
         />
-        <BarIconButton systemName="music.note.list" label="歌词" action={openLyricsPanel} />
-        <Button action={transportNativeToggle} buttonStyle="plain" accessibilityLabel={state.playing ? "暂停" : "播放"}>
+        <BarIconButton
+          systemName="music.note.list"
+          label="歌词"
+          size={28}
+          action={() => {
+            markControl();
+            openLyricsPanel();
+          }}
+        />
+        <Button
+          action={() => {
+            markControl();
+            transportNativeToggle();
+          }}
+          buttonStyle="plain"
+          accessibilityLabel={state.playing ? "暂停" : "播放"}
+        >
           <ZStack
-            frame={{ width: 44, height: 44 }}
+            frame={{ width: 40, height: 40 }}
             background={{ style: tint, shape: "circle" } as any}
             shadow={{ color: "rgba(0,0,0,0.3)", radius: 8, y: 2 }}
           >
-            <Image systemName={state.playing ? "pause.fill" : "play.fill"} foregroundStyle="black" font="title3" />
+            <Image
+              systemName={state.playing ? "pause.fill" : "play.fill"}
+              foregroundStyle="black"
+              font="body"
+            />
           </ZStack>
         </Button>
       </HStack>
     </VStack>
-  )
+  );
 
-  if (!hasTrack) return null
+  if (!hasTrack) return null;
+
+  // Web original: `backdrop-blur-xl` over a translucent tint. Native equivalence:
+  // an ultraThinMaterial backdrop layer plus a tint layer on top (the same two-layer
+  // pattern the app's floating chrome buttons use).
+  const capsuleShape = { type: "rect" as const, cornerRadius: 30 };
+  const capsuleTint = "rgba(0,0,0,0.28)";
+  // Per-state size. maxWidth/maxHeight are hard constraints (equivalent to
+  // width/height), not "grow to fit" — each state gets exactly one pair.
+  const bodyFrame = expanded
+    ? ({
+        maxWidth: "infinity",
+        height: EXPANDED_HEIGHT,
+        alignment: "bottomTrailing",
+      } as const)
+    : ({
+        width: RESTING_WIDTH,
+        height: RESTING_HEIGHT,
+        alignment: "bottomTrailing",
+      } as const);
 
   return (
     <VStack
-      frame={{ maxWidth: "infinity", alignment: "center" }}
-      padding={{ leading: 12, trailing: 12 }}
-      onTapGesture={toggleExpanded}
+      frame={{
+        maxWidth: "infinity",
+        maxHeight: "infinity",
+        alignment: "bottomTrailing",
+      }}
+      padding={{ bottom: 0, trailing: 10 }}
     >
       <ZStack
-        frame={{ maxWidth: 520 }}
-        background={{ style: "rgba(0,0,0,0.40)", shape: { type: "rect", cornerRadius: expanded ? 22 : 999 } }}
-        clipShape={{ type: "rect", cornerRadius: expanded ? 22 : 999 }}
+        frame={bodyFrame}
+        clipShape={capsuleShape}
         shadow={{ color: "rgba(0,0,0,0.35)", radius: 20, y: 6 }}
+        onTapGesture={toggleExpanded}
+        background={{ style: "ultraThinMaterial", shape: capsuleShape }}
+        animation={{ animation: Animation.easeOut(0.35), value: expanded }}
       >
-        {expanded ? expandedBody : restingBody}
+        {/* frosted backdrop = backdrop-blur-xl, sized to whichever body is up */}
+        <ZStack
+          frame={bodyFrame}
+          background={{ style: capsuleTint, shape: capsuleShape } as any}
+          clipShape={capsuleShape}
+        >
+          {expanded ? (
+            <ZStack
+              scaleEffect={settled ? 1 : 0.92}
+              opacity={settled ? 1 : 0.6}
+              animation={{ animation: Animation.easeOut(0.32), value: settled }}
+            >
+              {expandedBody}
+            </ZStack>
+          ) : (
+            <ZStack
+              scaleEffect={settled ? 1 : 0.92}
+              opacity={settled ? 1 : 0.6}
+              animation={{ animation: Animation.easeOut(0.32), value: settled }}
+            >
+              {restingBody}
+            </ZStack>
+          )}
+        </ZStack>
       </ZStack>
     </VStack>
-  )
+  );
 }
