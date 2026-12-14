@@ -27,7 +27,7 @@ import { refreshArtwork } from "./artwork"
 import { cacheUsage as readAppCacheUsage } from "./cacheStore"
 import { lemonPing } from "./lemonClient"
 import { startLocalServer, type LocalServer } from "./localServer"
-import { configureNativePlayer, disposeNativePlayer, handleNativeCommand, nativeTransportReady, playQueueIndex, sendCacheCommand, setCacheUsageSink, setMediaCacheEnabled, setNativeMixWithOthers, setQueueSink, transportNativeQueue, transportNativeToggle } from "./nativePlayer"
+import { configureNativePlayer, disposeNativePlayer, handleNativeCommand, nativeTransportReady, playQueueIndex, refreshNativeNowPlaying, sendCacheCommand, setCacheUsageSink, setMediaCacheEnabled, setNativeMixWithOthers, setQueueSink, transportNativeQueue, transportNativeToggle } from "./nativePlayer"
 import { ping as navidromePing } from "./navidromeClient"
 import { deactivateLemonQueue, loadLemonLibrary } from "./lemonQueue"
 import { deactivateNavidromeQueue, loadNavidromeLibrary } from "./navidromeQueue"
@@ -472,11 +472,16 @@ export function usePlayerEngine(settings: Settings) {
     }, 1000)
   }
 
-  /** Re-assert the system entry after WebKit re-registers its own session on resume. */
+  /** Re-assert the system entry after resuming. Routes by audio path. */
   const refreshNowPlaying = async () => {
-    if (!settingsRef.current.nativePlayback && meta.current.last != null) {
-      publishNowPlaying(meta.current.last)
+    if (settingsRef.current.nativePlayback) {
+      // Native route: rebuild the panel from the AVPlayer snapshot; do NOT touch the audio session
+      // (BackgroundKeeper's configure() would knock a sounding AVPlayer back into waiting).
+      refreshNativeNowPlaying()
+      return
     }
+    // Web Audio route: WebKit re-registers its own video-flavoured session on resume, so republish.
+    if (meta.current.last != null) publishNowPlaying(meta.current.last)
   }
 
   /**

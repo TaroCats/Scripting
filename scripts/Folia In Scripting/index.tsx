@@ -58,9 +58,14 @@ async function main() {
   configureRemoteCommands()
 
   Script.onResume(() => {
-    // Widget / URL-scheme re-entry. If the player is live, make sure the audio resource
-    // survived the time we spent in the background, and re-assert the system media entry.
-    if (playerRuntime.shutdown != null) void acquireBackgroundAudio()
+    // Widget / URL-scheme re-entry. Only meaningful once the player engine has booted.
+    if (playerRuntime.shutdown == null) return
+    // On the native AVPlayer route the audio session is owned by nativePlayer.ts (ensureSession +
+    // its interruption listener). BackgroundKeeper's configure()/keepAlive() target the Web Audio
+    // route and would re-set the shared AVAudioSession, knocking a sounding AVPlayer back into
+    // waitingToPlayAtSpecifiedRate. Re-assert the media entry via refreshNowPlaying, which routes
+    // by audio path (native -> AVPlayer snapshot, web -> WebKit session republish).
+    if (!loadSettings().nativePlayback) void acquireBackgroundAudio()
     if (playerRuntime.refreshNowPlaying != null) void playerRuntime.refreshNowPlaying()
   })
 
@@ -71,7 +76,7 @@ async function main() {
     element: <RootView />,
     swipeBackBehavior: "minimize",
     modalPresentationStyle: "fullScreen",
-    // Edge 1swipe hides the UI instead of killing the script, so audio keeps playing.
+    // Edge swipe hides the UI instead of killing the script, so audio keeps playing.
   })
 
   if (playerRuntime.shutdown != null) await playerRuntime.shutdown()

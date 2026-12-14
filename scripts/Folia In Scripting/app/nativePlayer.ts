@@ -645,6 +645,16 @@ export function nativeTransportReady(): boolean {
   return enabled
 }
 
+/**
+ * Re-assert the system Now Playing panel on app resume. Touches neither playback nor the audio
+ * session — the AVPlayer session is self-managed by ensureSession()/the interruption listener.
+ * emit("state") rebuilds the panel from the current AVPlayer snapshot and re-pushes it to the page.
+ */
+export function refreshNativeNowPlaying(): void {
+  if (player == null) return
+  emit("state")
+}
+
 /** Poll tick counter: while paused, only emit every 4th tick (~2 s) instead of every 500 ms. */
 let pollTick = 0
 
