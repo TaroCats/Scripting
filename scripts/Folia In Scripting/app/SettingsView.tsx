@@ -198,6 +198,14 @@ const VISUALIZER_BACKGROUND_OPTIONS: { value: string; label: string }[] = [
   { value: "sora", label: "Sora" },
   { value: "url", label: "自定义图片" },
 ]
+// 歌词样式（播放页歌词的视觉样式）；默认莫奈。值对齐 Web 的 `visualizer_mode`。
+const LYRIC_STYLE_OPTIONS: { value: string; label: string }[] = [
+  { value: "monet", label: "莫奈" },
+  { value: "classic", label: "流光" },
+  { value: "cadenza", label: "心象" },
+  { value: "partita", label: "云阶" },
+  { value: "fume", label: "浮名" },
+]
 const LYRIC_QUALITY_OPTIONS: { value: WebPreferences["lyricRenderQuality"]; label: string }[] = [
   { value: "low", label: "低" },
   { value: "medium", label: "中" },
@@ -578,20 +586,7 @@ export function SettingsView(props: SettingsViewProps) {
           ) : null}
         </Section>
 
-        <Section
-          header={<Text font="footnote" foregroundStyle="secondaryLabel">主题与外观</Text>}
-          footer={
-            <Text font="footnote" foregroundStyle="secondaryLabel">
-              设置只保存在 App，改值后立即同步到网页并重新载入。
-            </Text>
-          }
-        >
-          <Toggle title="跟随系统主题" value={web.followSystemTheme} onChanged={(v) => setWeb("followSystemTheme", v)} />
-          <Toggle title="使用浅色主题" value={web.lightTheme} onChanged={(v) => setWeb("lightTheme", v)} />
-          <Toggle title="首页动态背景" value={web.homeDynamicBackground} onChanged={(v) => setWeb("homeDynamicBackground", v)} />
-          <Toggle title="封面色作为背景" value={web.coverColorBackground} onChanged={(v) => setWeb("coverColorBackground", v)} />
-          <Toggle title="静态模式" value={web.staticMode} onChanged={(v) => setWeb("staticMode", v)} />
-        </Section>
+        {/* 「主题与外观」设置已按用户要求移除。 */}
 
         <Section header={<Text font="footnote" foregroundStyle="secondaryLabel">可视化</Text>}>
           <Picker
@@ -612,15 +607,7 @@ export function SettingsView(props: SettingsViewProps) {
               <Text key={v} tag={v}>{v} FPS</Text>
             ))}
           </Picker>
-          <Picker
-            title="可视化背景"
-            value={web.visualizerBackgroundMode}
-            onChanged={(v: string) => setWeb("visualizerBackgroundMode", v)}
-          >
-            {VISUALIZER_BACKGROUND_OPTIONS.map((o) => (
-              <Text key={o.value} tag={o.value}>{o.label}</Text>
-            ))}
-          </Picker>
+          {/* 「可视化背景」已移入「播放页设置」作为「背景样式」。 */}
           <Picker
             title="歌词渲染质量"
             value={web.lyricRenderQuality}
@@ -632,49 +619,28 @@ export function SettingsView(props: SettingsViewProps) {
           </Picker>
         </Section>
 
-        <Section header={<Text font="footnote" foregroundStyle="secondaryLabel">资料库与卡片</Text>}>
-          <Picker
-            title="资料库布局"
-            value={web.latticeWallForm}
-            onChanged={(v: string) => setWeb("latticeWallForm", v === "radio" ? "radio" : "poster")}
-          >
-            <Text tag="poster">海报墙</Text>
-            <Text tag="radio">电台列表</Text>
-          </Picker>
-          <Toggle title="画面暗角" value={web.latticeVignette} onChanged={(v) => setWeb("latticeVignette", v)} />
-          <Toggle title="电台隐藏待播" value={web.latticeRadioHideUpcoming} onChanged={(v) => setWeb("latticeRadioHideUpcoming", v)} />
-          <Picker
-            title="海报色调强度"
-            value={web.latticePosterTintIntensity}
-            onChanged={(v: number) => setWeb("latticePosterTintIntensity", v)}
-          >
-            {[0, 0.25, 0.5, 0.75, 1].map((v) => (
-              <Text key={v} tag={v}>{Math.round(v * 100)}%</Text>
-            ))}
-          </Picker>
-          <Toggle title="封面满铺卡片" value={web.gridFullBleedCover} onChanged={(v) => setWeb("gridFullBleedCover", v)} />
-          <Toggle title="方形卡片" value={web.gridSquareCards} onChanged={(v) => setWeb("gridSquareCards", v)} />
-          <Picker
-            title="最小卡片缩放"
-            value={web.gridMinCardScale}
-            onChanged={(v: number) => setWeb("gridMinCardScale", v)}
-          >
-            {[0.5, 0.6, 0.72, 0.85, 1].map((v) => (
-              <Text key={v} tag={v}>{Math.round(v * 100)}%</Text>
-            ))}
-          </Picker>
-          <Picker
-            title="最小卡片透明度"
-            value={web.gridMinCardOpacity}
-            onChanged={(v: number) => setWeb("gridMinCardOpacity", v)}
-          >
-            {[0.3, 0.45, 0.55, 0.7, 1].map((v) => (
-              <Text key={v} tag={v}>{Math.round(v * 100)}%</Text>
-            ))}
-          </Picker>
-        </Section>
+        {/* 「资料库与卡片」设置已按用户要求移除。 */}
 
-        <Section header={<Text font="footnote" foregroundStyle="secondaryLabel">播放页与歌词</Text>}>
+        <Section header={<Text font="footnote" foregroundStyle="secondaryLabel">播放页设置</Text>}>
+          <Picker
+            title="歌词样式"
+            value={web.visualizerMode}
+            onChanged={(v: string) => setWeb("visualizerMode", v)}
+          >
+            {LYRIC_STYLE_OPTIONS.map((o) => (
+              <Text key={o.value} tag={o.value}>{o.label}</Text>
+            ))}
+          </Picker>
+          <Picker
+            title="背景样式"
+            value={web.visualizerBackgroundMode}
+            onChanged={(v: string) => setWeb("visualizerBackgroundMode", v)}
+          >
+            {VISUALIZER_BACKGROUND_OPTIONS.map((o) => (
+              <Text key={o.value} tag={o.value}>{o.label}</Text>
+            ))}
+          </Picker>
+          <Toggle title="播放页透明背景" value={web.transparentPlayerBackground} onChanged={(v) => setWeb("transparentPlayerBackground", v)} />
           <Picker
             title="底部控制栏偏移"
             value={web.playerBottomBarOffset}

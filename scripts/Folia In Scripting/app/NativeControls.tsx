@@ -40,6 +40,7 @@ import {
   getPlayMode,
   openLyricsPanel,
   seekNative,
+  subscribeActivity,
   subscribeNativePlayback,
   transportNativeQueue,
   transportNativeToggle,
@@ -433,9 +434,35 @@ export function NativeControls() {
   // Scripting has no stopPropagation for Button / onTouchGesture, so record the
   // last internal interaction and ignore the container tap that follows it.
   const lastControlAtRef = useRef(0);
+  // Expanded auto-collapse: after 5s with no interaction, fall back to the resting 120px
+  // block. Every tap/scrub/press on the bar — and any activity inside the WebView (tap,
+  // scroll, key) — restarts the timer.
+  const autoCollapseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const expandedRef = useRef(expanded);
+  expandedRef.current = expanded;
+  const clearAutoCollapse = () => {
+    if (autoCollapseRef.current) { clearTimeout(autoCollapseRef.current); autoCollapseRef.current = null; }
+  };
+  const armAutoCollapse = () => {
+    clearAutoCollapse();
+    if (!expandedRef.current) return;
+    autoCollapseRef.current = setTimeout(() => setExpanded(false), 5000);
+  };
   const markControl = () => {
     lastControlAtRef.current = Date.now();
+    armAutoCollapse();
   };
+  // Page activity (tap / scroll / key inside the WebView) counts as user interaction too.
+  useEffect(() => subscribeActivity(() => {
+    lastControlAtRef.current = Date.now();
+    armAutoCollapse();
+  }), []);
+  // Arm on expand; disarm on collapse and on unmount.
+  useEffect(() => {
+    if (expanded) armAutoCollapse();
+    else clearAutoCollapse();
+    return clearAutoCollapse;
+  }, [expanded]);
 
   const commitSeek = (seconds: number) => {
     markControl();

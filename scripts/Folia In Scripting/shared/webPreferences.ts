@@ -19,6 +19,8 @@ export type WebPreferences = {
   visualizerOpacity: number;
   visualizerFrameRate: number;
   visualizerBackgroundMode: string;
+  /** Lyric style for the player page (the Web's `visualizer_mode`). Default Monet. */
+  visualizerMode: string;
   /** UI preset; encoded to the Web's `lyric_render_quality` JSON object. */
   lyricRenderQuality: "low" | "medium" | "high" | "ultra";
   latticeWallForm: "poster" | "radio";
@@ -32,6 +34,8 @@ export type WebPreferences = {
   playerBottomBarOffset: number;
   autoHidePlayerChrome: boolean;
   playerCapsuleIsland: boolean;
+  /** Player-page transparent background (the Web's `transparent_player_background`). Default on. */
+  transparentPlayerBackground: boolean;
   lyricsFontScale: number;
   subtitleFontScale: number;
   lyricTimelineOffsetMs: number;
@@ -48,6 +52,7 @@ export const DEFAULT_WEB_PREFERENCES: WebPreferences = {
   visualizerOpacity: 1,
   visualizerFrameRate: 60,
   visualizerBackgroundMode: "latent",
+  visualizerMode: "monet",
   lyricRenderQuality: "high",
   latticeWallForm: "poster",
   latticeVignette: true,
@@ -60,6 +65,7 @@ export const DEFAULT_WEB_PREFERENCES: WebPreferences = {
   playerBottomBarOffset: 0,
   autoHidePlayerChrome: false,
   playerCapsuleIsland: false,
+  transparentPlayerBackground: true,
   lyricsFontScale: 1,
   subtitleFontScale: 1,
   lyricTimelineOffsetMs: 0,
@@ -106,6 +112,7 @@ const lyricQualityDef: WebPreferenceDef = {
 };
 
 const VISUALIZER_BACKGROUND_MODES = ["common", "latent", "monet", "nomand", "sora", "url"];
+const VISUALIZER_MODES = ["monet", "classic", "cadenza", "partita", "fume"];
 const LYRIC_QUALITY_PRESETS = ["low", "medium", "high", "ultra"];
 
 /** Single mapping table; every entry is written on a preference change. */
@@ -118,6 +125,7 @@ export const WEB_PREFERENCE_DEFS: WebPreferenceDef[] = [
   num("visualizerOpacity", "visualizer_opacity"),
   num("visualizerFrameRate", "visualizer_frame_rate"),
   text("visualizerBackgroundMode", "visualizer_background_mode"),
+  text("visualizerMode", "visualizer_mode"),
   lyricQualityDef,
   text("latticeWallForm", "lattice_wall_form"),
   bool("latticeVignette", "lattice_vignette"),
@@ -130,6 +138,7 @@ export const WEB_PREFERENCE_DEFS: WebPreferenceDef[] = [
   num("playerBottomBarOffset", "player_bottom_bar_offset"),
   bool("autoHidePlayerChrome", "auto_hide_player_chrome"),
   bool("playerCapsuleIsland", "player_capsule_island"),
+  bool("transparentPlayerBackground", "transparent_player_background"),
   num("lyricsFontScale", "lyrics_font_scale"),
   num("subtitleFontScale", "subtitle_font_scale"),
   num("lyricTimelineOffsetMs", "global_lyric_timeline_offset_ms"),
@@ -158,6 +167,9 @@ export function normalizeWebPreferences(raw: any): WebPreferences {
   }
   if (VISUALIZER_BACKGROUND_MODES.indexOf(out.visualizerBackgroundMode) < 0) {
     out.visualizerBackgroundMode = DEFAULT_WEB_PREFERENCES.visualizerBackgroundMode;
+  }
+  if (VISUALIZER_MODES.indexOf(out.visualizerMode) < 0) {
+    out.visualizerMode = DEFAULT_WEB_PREFERENCES.visualizerMode;
   }
   if (LYRIC_QUALITY_PRESETS.indexOf(out.lyricRenderQuality) < 0) {
     out.lyricRenderQuality = DEFAULT_WEB_PREFERENCES.lyricRenderQuality;

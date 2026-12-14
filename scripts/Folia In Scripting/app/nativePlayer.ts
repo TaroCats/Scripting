@@ -163,6 +163,8 @@ let sendState: SendState | null = null
 let sendQueue: SendQueue | null = null
 let cacheUsageSink: CacheUsageSink | null = null
 let playbackSink: PlaybackSink | null = null
+/** UI activity ping (tap/scroll/key from the page) — resets the control bar's auto-collapse timer. */
+let activitySink: (() => void) | null = null
 let queueController: NativeQueueController | null = null
 let pageController: WebViewController | null = null
 let enabled = false
@@ -813,6 +815,15 @@ export function handleNativeCommand(raw: any): void {
     console.log("Folia native player: command " + command.cmd + " enabled=" + enabled + " hasPlayer=" + (player != null))
   }
 
+  // UI activity ping from the page (tap / scroll / key inside the WebView): restart the
+  // native control bar's auto-collapse timer. Fire-and-forget; never blocks the bridge.
+  if ((raw as any).cmd === "activity") {
+    if (activitySink != null) {
+      try { activitySink() } catch (error) { console.log("Folia native player: activity sink failed", String(error)) }
+    }
+    return
+  }
+
   // Page-pushed WebView media-state probe. evaluateJavaScript cannot return values in this
   // Scripting build, so the page posts its media-session state back over this channel instead.
   if ((raw as any).cmd === "__mediaProbe") {
@@ -999,6 +1010,11 @@ export function handleNativeCommand(raw: any): void {
         } catch (error) {
           console.log("Folia native player: command playById failed " + String(error))
         }
+        // A user tap on a cover / play button must land on the player page (#player). Web is UI
+        // only and cannot observe app-owned playback, so ask the page to navigate through the same
+        // bridge call the lyrics button uses — `window.__foliaOpenLyrics()` is the call known to
+        // land on #player.
+        enterPlayerPage()
       } else {
         console.log("Folia native player: playById ignored, no app-owned queue")
       }
@@ -1316,6 +1332,18 @@ export function subscribeNativePlayback(sink: PlaybackSink): () => void {
   }
 }
 
+/**
+ * Subscribe to UI activity pings from the page (tap / scroll / key etc.). The page posts
+ * `{ cmd: "activity" }` over the bridge so the native control bar knows the user is still
+ * interacting (even inside the WebView) and can restart its auto-collapse timer.
+ */
+export function subscribeActivity(sink: () => void): () => void {
+  activitySink = sink
+  return () => {
+    if (activitySink === sink) activitySink = null
+  }
+}
+
 /** Seek the native player directly (seconds). Shares the exact clamp used by the page and remote scrubs. */
 export function seekNative(position: number): void {
   seekTo(position)
@@ -1328,4 +1356,17 @@ export function openLyricsPanel(): void {
   void controller
     .evaluateJavaScript("window.__foliaOpenLyrics&&window.__foliaOpenLyrics()")
     .catch((error: any) => console.log("Folia native player: open lyrics failed " + String(error)))
+}
+
+/**
+ * Ask the page to show the player (#player). Same bridge call as the lyrics button:
+ * `window.__foliaOpenLyrics()` is the Web-side entry that lands on #player. Used after a
+ * user-initiated play (cover / play button) so the tap also opens the player page.
+ */
+function enterPlayerPage(): void {
+  const controller = pageController
+  if (controller == null) return
+  void controller
+    .evaluateJavaScript("window.__foliaOpenLyrics&&window.__foliaOpenLyrics()")
+    .catch((error: any) => console.log("Folia native player: enter player failed " + String(error)))
 }
