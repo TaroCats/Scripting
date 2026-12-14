@@ -2,6 +2,7 @@
 import { Button, Circle, Device, HStack, Image, ProgressView, Text, VStack, WebView, ZStack } from "scripting"
 import type { DeviceHingeContext } from "../shared/types"
 import type { BootStage } from "./usePlayerEngine"
+import { NativeControls } from "./NativeControls"
 
 /**
  * Top-right chrome offset. The page's in-page back button (`.lattice-back`) sits at
@@ -193,6 +194,18 @@ export function PlayerSurface(props: {
             action={props.onSettings}
           />
         </HStack>
+      ) : null}
+      {props.hasUrl ? (
+        // Native music control bar. It floats at the bottom over the WebView, replacing Folia's
+        // in-page capsule. Reads/writes the app-owned player directly (see NativeControls).
+        // 28px bottom inset matches the Web capsule's distance from the screen edge.
+        <VStack
+          frame={{ maxWidth: "infinity", maxHeight: "infinity", alignment: "bottom" }}
+          padding={{ bottom: 28 }}
+          allowsHitTesting={true}
+        >
+          <NativeControls />
+        </VStack>
       ) : null}
     </ZStack>
   )

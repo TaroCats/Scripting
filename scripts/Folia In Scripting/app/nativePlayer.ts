@@ -17,6 +17,8 @@ type SendState = (payload: Record<string, unknown>) => void
 type SendQueue = (snapshot: QueueSnapshot) => void
 /** notified whenever the page reports a fresh cache-usage snapshot */
 type CacheUsageSink = (usage: CacheUsage) => void
+/** Native control bar subscribes here to the app-owned playback snapshot (title/position/duration/playing). */
+type PlaybackSink = (state: PlaybackState) => void
 
 /**
  * A native-side queue controller (currently the app-owned Navidrome queue). When set, it is the
@@ -160,6 +162,7 @@ let player: AVPlayer | null = null
 let sendState: SendState | null = null
 let sendQueue: SendQueue | null = null
 let cacheUsageSink: CacheUsageSink | null = null
+let playbackSink: PlaybackSink | null = null
 let queueController: NativeQueueController | null = null
 let pageController: WebViewController | null = null
 let enabled = false
@@ -496,6 +499,11 @@ function emit(state: "state" | "ready" | "ended" | "error" | "loaded", extra?: R
     publishNativeNowPlaying(playback)
   } catch (error) {
     console.log("Folia native player: now playing emit failed", String(error))
+  }
+  // Feed the native control bar from the SAME app-owned snapshot. Its sink is independent so a
+  // throwing subscriber can never stop the page push below — same isolation as Now Playing.
+  if (playbackSink != null) {
+    try { playbackSink(playback) } catch (error) { console.log("Folia native player: control sink failed", String(error)) }
   }
   // When the app owns the queue (Navidrome mode), `ended` advances right here via the controller.
   // Downgrade the event pushed to the page so its own queue handler does not skip a second song.
@@ -1263,6 +1271,7 @@ export function disposeNativePlayer(): void {
   stopPolling()
   sendState = null
   sendQueue = null
+  playbackSink = null
   queueController = null
   pageController = null
   enabled = false
@@ -1282,4 +1291,41 @@ export function disposeNativePlayer(): void {
 
 export function isNativePlayerEnabled(): boolean {
   return enabled
+}
+
+/* ------------------------------------------------------------------ *
+ * Native control bar bridge.
+ *
+ * The bar is a native JSX view, not the WebView. Per the project rule the
+ * app is the single source of truth: it READS the AVPlayer snapshot through
+ * `subscribeNativePlayback` and WRITES only through these app-owned commands.
+ * The WebView is never asked to play or seek — it is only told to show lyrics.
+ * ------------------------------------------------------------------ */
+
+/**
+ * Subscribe the native control bar to the app-owned playback snapshot.
+ * Fires immediately with the current state, then on every emit() (~500 ms while
+ * playing, throttled while paused). Returns an unsubscribe function.
+ */
+export function subscribeNativePlayback(sink: PlaybackSink): () => void {
+  playbackSink = sink
+  // Seed from a fresh snapshot so the bar paints before the first poll tick.
+  try { sink(currentPlaybackState()) } catch (error) { console.log("Folia native player: control seed failed", String(error)) }
+  return () => {
+    if (playbackSink === sink) playbackSink = null
+  }
+}
+
+/** Seek the native player directly (seconds). Shares the exact clamp used by the page and remote scrubs. */
+export function seekNative(position: number): void {
+  seekTo(position)
+}
+
+/** Ask the WebView to reveal its lyrics panel. Web stays a UI layer: the app only issues the command. */
+export function openLyricsPanel(): void {
+  const controller = pageController
+  if (controller == null) return
+  void controller
+    .evaluateJavaScript("window.__foliaOpenLyrics&&window.__foliaOpenLyrics()")
+    .catch((error: any) => console.log("Folia native player: open lyrics failed " + String(error)))
 }
