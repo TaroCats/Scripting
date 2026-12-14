@@ -72,7 +72,7 @@ const RING_BOX = 40;
 const ART_SIZE = 40;
 const RING_LINE = 3;
 // One full revolution of the disc, in seconds.
-const DISC_SPIN_SECONDS = 5;
+const DISC_SPIN_SECONDS = ART_SIZE / 2 ;
 
 const formatTime = (time: number): string => {
   if (!Number.isFinite(time) || time < 0) return "00:00";
