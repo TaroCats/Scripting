@@ -112,7 +112,7 @@ const lyricQualityDef: WebPreferenceDef = {
 };
 
 const VISUALIZER_BACKGROUND_MODES = ["common", "latent", "monet", "nomand", "sora", "url"];
-const VISUALIZER_MODES = ["monet", "classic", "cadenza", "partita", "fume"];
+const VISUALIZER_MODES = ["monet", "classic", "cadenza", "partita", "fume", "still", "cappella", "tilt", "claddagh", "diorama", "pendolo", "sonnet", "tempera", "lumiere", "nebbia", "metaphor", "hanabi", "machi"];
 const LYRIC_QUALITY_PRESETS = ["low", "medium", "high", "ultra"];
 
 /** Single mapping table; every entry is written on a preference change. */

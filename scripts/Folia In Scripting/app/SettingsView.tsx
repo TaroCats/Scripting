@@ -198,13 +198,26 @@ const VISUALIZER_BACKGROUND_OPTIONS: { value: string; label: string }[] = [
   { value: "sora", label: "Sora" },
   { value: "url", label: "自定义图片" },
 ]
-// 歌词样式（播放页歌词的视觉样式）；默认莫奈。值对齐 Web 的 `visualizer_mode`。
+// 歌词样式（播放页歌词的视觉样式）；默认莫奈。值对齐 Web 的 `visualizer_mode`（BUILTIN_VISUALIZER_MODES 全量）。
 const LYRIC_STYLE_OPTIONS: { value: string; label: string }[] = [
   { value: "monet", label: "莫奈" },
   { value: "classic", label: "流光" },
   { value: "cadenza", label: "心象" },
   { value: "partita", label: "云阶" },
   { value: "fume", label: "浮名" },
+  { value: "still", label: "静止" },
+  { value: "cappella", label: "群唱" },
+  { value: "tilt", label: "倾诉" },
+  { value: "claddagh", label: "回环" },
+  { value: "diorama", label: "镜台" },
+  { value: "pendolo", label: "时计" },
+  { value: "sonnet", label: "商籁" },
+  { value: "tempera", label: "凝彩" },
+  { value: "lumiere", label: "绘光" },
+  { value: "nebbia", label: "雾笺" },
+  { value: "metaphor", label: "隐喻" },
+  { value: "hanabi", label: "花火" },
+  { value: "machi", label: "町景" },
 ]
 const LYRIC_QUALITY_OPTIONS: { value: WebPreferences["lyricRenderQuality"]; label: string }[] = [
   { value: "low", label: "低" },
