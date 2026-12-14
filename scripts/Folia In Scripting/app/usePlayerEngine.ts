@@ -22,7 +22,6 @@ import {
 import type { CacheCategory, CacheUsage, PlaybackState, QueueSnapshot, Settings, TransportAction, WebPreferences } from "../shared/types"
 import { buildWebPreferencesScript } from "../shared/webPreferences"
 import { flushAppLog } from "./appLog"
-import { acquireBackgroundAudio, ensureBackgroundAudio, releaseBackgroundAudio } from "./audioSession"
 import { refreshArtwork } from "./artwork"
 import { cacheUsage as readAppCacheUsage } from "./cacheStore"
 import { lemonPing } from "./lemonClient"
@@ -84,9 +83,6 @@ export function usePlayerEngine(settings: Settings) {
     playing: false,
     last: null as PlaybackState | null,
     artworkUrl: "",
-    nowPlayingAt: 0,
-    keepTimer: null as ReturnType<typeof setInterval> | null,
-    panelTimer: null as ReturnType<typeof setInterval> | null,
   })
 
   if (controllerRef.current == null) controllerRef.current = createController()
@@ -150,23 +146,6 @@ export function usePlayerEngine(settings: Settings) {
     })
   }
 
-  /**
-   * Switching tabs detaches the WKWebView from the window. Even with an active audio
-   * session WebKit may pause the media element, so resume when the bridge state says
-   * we should still be playing.
-   */
-  const resyncPlayback = async () => {
-    if (!meta.current.playing) return
-    await controller
-      .evaluateJavaScript<string>(`return (function () {
-        var el = window.__foliaMedia;
-        if (!el || !el.paused) return 'noop';
-        el.play();
-        return 'resumed';
-      })()`)
-      .catch(() => "error")
-  }
-
   const handleState = (raw: any) => {
     const state = normalizePlayback(raw)
     if (state == null) return
@@ -193,17 +172,12 @@ export function usePlayerEngine(settings: Settings) {
       m.publishAt = nowMs
       writePlayback(state)
     }
-    // On the native audio route the engine publishes its own Now Playing panel (with the
-    // shared cover art). Letting the page publish too would overwrite it with an empty cover.
-    if (!settingsRef.current.nativePlayback && (changed || nowMs - m.nowPlayingAt > 5000)) {
-      m.nowPlayingAt = nowMs
-      publishNowPlaying(state)
-    }
+    // The native engine owns the Now Playing panel and cover art; there is no Web Audio route
+    // any more, so the page must never publish a competing (cover-less) entry here.
     if (state.artwork !== m.artworkUrl) {
       m.artworkUrl = state.artwork
-      // On the native route, cache the cover for the native Now Playing panel but do not
-      // let refreshArtwork republish a page-shaped Now Playing entry over the native one.
-      void refreshArtwork(state.artwork, state, !settingsRef.current.nativePlayback)
+      // Cache the cover for the native Now Playing panel without republishing a page entry.
+      void refreshArtwork(state.artwork, state, false)
     }
     if (state.playing !== m.playing) {
       m.playing = state.playing
@@ -211,7 +185,6 @@ export function usePlayerEngine(settings: Settings) {
       Widget.reloadAll()
       m.widgetAt = nowMs
       Device.setWakeLockEnabled(settingsRef.current.keepAwake && state.playing)
-      if (state.playing) void ensureBackgroundAudio(settingsRef.current.backgroundAudio)
     } else if (changed && nowMs - m.widgetAt > 15000) {
       m.widgetAt = nowMs
       Widget.reloadAll()
@@ -366,7 +339,6 @@ export function usePlayerEngine(settings: Settings) {
       console.log("Folia: inactiveSchedulingPolicy failed", String(e))
     })
 
-    if (settingsRef.current.backgroundAudio) void acquireBackgroundAudio()
     // The wake lock follows playback, not merely the keep-awake preference.
     Device.setWakeLockEnabled(settingsRef.current.keepAwake && (readPlayback()?.playing ?? false))
 
@@ -455,33 +427,11 @@ export function usePlayerEngine(settings: Settings) {
     setBootStage("page")
     await open()
 
-    // Watchdog: the system drops the audio resource on interruptions and route changes.
-    meta.current.keepTimer = setInterval(() => {
-      if (meta.current.playing && settingsRef.current.backgroundAudio) {
-        void ensureBackgroundAudio(settingsRef.current.backgroundAudio)
-      }
-    }, 30000)
-
-    // The page keeps re-publishing its own video-flavoured session, so the panel is
-    // re-asserted faster than the 5s sample cadence. Without this it flips back to ±10 s
-    // for a few seconds after every WebKit update.
-    meta.current.panelTimer = setInterval(() => {
-      if (!settingsRef.current.nativePlayback && meta.current.last != null) {
-        publishNowPlaying(meta.current.last)
-      }
-    }, 1000)
   }
 
-  /** Re-assert the system entry after resuming. Routes by audio path. */
+  /** Re-assert the system Now Playing entry after resuming (native AVPlayer snapshot). */
   const refreshNowPlaying = async () => {
-    if (settingsRef.current.nativePlayback) {
-      // Native route: rebuild the panel from the AVPlayer snapshot; do NOT touch the audio session
-      // (BackgroundKeeper's configure() would knock a sounding AVPlayer back into waiting).
-      refreshNativeNowPlaying()
-      return
-    }
-    // Web Audio route: WebKit re-registers its own video-flavoured session on resume, so republish.
-    if (meta.current.last != null) publishNowPlaying(meta.current.last)
+    refreshNativeNowPlaying()
   }
 
   /**
@@ -512,21 +462,12 @@ export function usePlayerEngine(settings: Settings) {
 
   const shutdown = async () => {
     closed.current = true
-    if (meta.current.panelTimer != null) {
-      clearInterval(meta.current.panelTimer)
-      meta.current.panelTimer = null
-    }
-    if (meta.current.keepTimer != null) {
-      clearInterval(meta.current.keepTimer)
-      meta.current.keepTimer = null
-    }
     Device.setWakeLockEnabled(false)
     setQueueSink(null)
     setCacheUsageSink(null)
     deactivateNavidromeQueue()
     deactivateLemonQueue()
     disposeNativePlayer()
-    await releaseBackgroundAudio()
     if (sessionRef.current != null) {
       try {
         ScriptSession.unregister(sessionRef.current)
@@ -686,11 +627,6 @@ export function usePlayerEngine(settings: Settings) {
     reload()
   }
 
-  const setBackgroundAudio = (enabled: boolean) => {
-    if (enabled) void acquireBackgroundAudio()
-    else void releaseBackgroundAudio()
-  }
-
   const setWakeLock = (enabled: boolean) => {
     Device.setWakeLockEnabled(enabled)
   }
@@ -721,12 +657,10 @@ export function usePlayerEngine(settings: Settings) {
     clearWebViewCache,
     cleanupWebAssets,
     runTransport,
-    resyncPlayback,
     clearDisplay,
     flushRecentPlay,
     shutdown,
     setError,
-    setBackgroundAudio,
     setWakeLock,
     setMixWithOthers,
   }

@@ -39,6 +39,8 @@ let config: NavidromeConfig | null = null
 let onChange: ((snapshot: QueueSnapshot) => void) | null = null
 /** Authoritative Navidrome song count from getScanStatus.count, surfaced to the settings UI. */
 let serverTotal: number | null = null
+/** Monotonic token: a slow playById lookup for an older song must not overwrite a newer load. */
+let playSeq = 0
 
 function snapshot(): QueueSnapshot {
   const list: QueueTrack[] = tracks.map((track) => ({
@@ -82,9 +84,14 @@ function pushQueue(): void {
 function playAt(index: number): void {
   if (index < 0 || index >= tracks.length) return
   const track = tracks[index]
-  currentIndex = index
   const src = track.streamUrl || (config ? getStreamUrl(config, track.id) : "")
-  if (!src) return
+  // Validate the source BEFORE moving currentIndex: on a failed resolve the highlight must stay
+  // on the song that is actually sounding, otherwise skip/advance next start from the wrong row.
+  if (!src) {
+    console.log("Folia navidrome queue: no playable URL for " + track.id)
+    return
+  }
+  currentIndex = index
   handleNativeCommand({
     cmd: "load",
     id: track.id,
@@ -132,9 +139,14 @@ const controller: NativeQueueController = {
     }
     const cfg = config
     if (cfg == null || !bare) return
+    const seq = ++playSeq
     void (async () => {
       try {
         const track = await fetchTrackById(cfg, bare)
+        // A newer play / deactivation superseded this lookup while it was in flight. Never append
+        // a stale song to a queue that has since been swapped or cleared (data-consistency guard,
+        // mirroring lemonQueue.playSeq).
+        if (seq !== playSeq || config !== cfg) return
         if (track == null) {
           console.log("Folia navidrome queue: playById song not found " + bare)
           return
@@ -174,6 +186,7 @@ export async function loadNavidromeLibrary(
   config = cfg
   onChange = onQueueChange
   if (cfg == null) {
+    playSeq += 1
     tracks = []
     currentIndex = -1
     serverTotal = null
@@ -237,6 +250,7 @@ export function resetNavidromeLibrary(): void {
 
 /** Give the queue back to the web page when Navidrome is switched off. */
 export function deactivateNavidromeQueue(): void {
+  playSeq += 1
   tracks = []
   currentIndex = -1
   config = null

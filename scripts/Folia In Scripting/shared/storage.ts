@@ -123,7 +123,6 @@ export function enqueuePendingCommand(action: TransportAction): void {
 export const DEFAULT_SETTINGS: Settings = {
   url: "",
   keepAwake: true,
-  backgroundAudio: true,
   edgeToEdge: true,
   nativePlayback: true,
   mixWithOthers: false,
@@ -150,8 +149,6 @@ export function loadSettings(): Settings {
   return {
     url: typeof raw.url === "string" ? raw.url : DEFAULT_SETTINGS.url,
     keepAwake: typeof raw.keepAwake === "boolean" ? raw.keepAwake : DEFAULT_SETTINGS.keepAwake,
-    backgroundAudio:
-      typeof raw.backgroundAudio === "boolean" ? raw.backgroundAudio : DEFAULT_SETTINGS.backgroundAudio,
     edgeToEdge: typeof raw.edgeToEdge === "boolean" ? raw.edgeToEdge : DEFAULT_SETTINGS.edgeToEdge,
     // Native playback is now always on; the settings toggle was removed. Ignore any
     // stale stored `false` so existing installs are upgraded to the native route.

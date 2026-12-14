@@ -34,8 +34,6 @@ export type Settings = {
   url: string;
   /** Keep the screen on while playing. */
   keepAwake: boolean;
-  /** Hold the background audio resource so the page keeps running off-screen. */
-  backgroundAudio: boolean;
   /** Let the page paint under the notch and home indicator (true full screen). */
   edgeToEdge: boolean;
   /** Route real audio output through Scripting's native AVPlayer instead of the page's Web Audio. */

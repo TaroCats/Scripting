@@ -164,6 +164,8 @@ let queueController: NativeQueueController | null = null
 let pageController: WebViewController | null = null
 let enabled = false
 let sessionReady = false
+/** In-flight session activation; concurrent loads share one promise instead of re-entering setCategory/setActive. */
+let sessionPromise: Promise<void> | null = null
 let mixWithOthers = false
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let meta: Meta = { title: "", artist: "", album: "", id: "", artwork: "" }
@@ -339,7 +341,7 @@ function safePlayerAction(label: string, action: () => void): void {
 function currentPlaybackState(): PlaybackState {
   // Owns the audio even when AVPlayer momentarily refuses to hand back its properties: the
   // title/meta are set from the load command, so the panel and clock can still be published.
-  if (player == null || (!meta.title && !meta.artist)) return EMPTY_STATE
+  if (player == null || (!meta.title && !meta.artist)) return { ...EMPTY_STATE, at: Date.now() }
   // AVPlayer reports 0 until a network stream resolves its metadata. Keep the length the queue
   // already knows so the page's progress bar is not stuck at 00:00 during that window.
   const duration = safePlayerNumber(() => player!.duration) || metaDuration
@@ -538,47 +540,54 @@ function emit(state: "state" | "ready" | "ended" | "error" | "loaded", extra?: R
   }
 }
 
-async function ensureSession(): Promise<void> {
-  if (sessionReady) return
+/**
+ * Ensure the shared AVAudioSession is configured and active. `force` re-applies the category on
+ * an already-active session (used when the mix setting changes); it never deactivates the session.
+ */
+async function ensureSession(force = false): Promise<void> {
+  if (sessionReady && !force) return
+  // Rapid skips fire several loads at once. Share one in-flight activation so we never issue
+  // overlapping setCategory/setActive calls (which can tear down a session that just came up).
+  if (sessionPromise != null) return sessionPromise
+  sessionPromise = (async () => {
+    try {
+      // mixWithOthers OFF (default) is required for iOS to hand us the lock-screen / Dynamic
+      // Island Now Playing panel. When it is ON the app merely mixes in the background and the
+      // system withholds the panel — this is now a user-facing setting (Settings → 音频).
+      await SharedAudioSession.setCategory("playback", mixWithOthers ? ["mixWithOthers"] : [])
+      await SharedAudioSession.setActive(true)
+      sessionReady = true
+      // Confirm what the session actually ended up with (async, diagnostic only).
+      void SharedAudioSession.categoryOptions
+        .then((opts: any) => console.log("Folia native player: session options " + JSON.stringify(opts)))
+        .catch(() => {})
+    } catch (error) {
+      console.log("Folia native player: audio session failed", String(error))
+    }
+  })()
   try {
-    // mixWithOthers OFF (default) is required for iOS to hand us the lock-screen / Dynamic
-    // Island Now Playing panel. When it is ON the app merely mixes in the background and the
-    // system withholds the panel — this is now a user-facing setting (Settings → 实验).
-    await SharedAudioSession.setCategory("playback", mixWithOthers ? ["mixWithOthers"] : [])
-    await SharedAudioSession.setActive(true)
-    sessionReady = true
-    // Confirm what the session actually ended up with (async, diagnostic only).
-    void SharedAudioSession.categoryOptions
-      .then((opts: any) => console.log("Folia native player: session options " + JSON.stringify(opts)))
-      .catch(() => {})
-  } catch (error) {
-    console.log("Folia native player: audio session failed", String(error))
+    await sessionPromise
+  } finally {
+    // Always clear the in-flight handle so a failed attempt can be retried.
+    sessionPromise = null
   }
 }
 
 /**
  * Called when the user toggles the mix-with-others setting. The category is process-wide, so
- * re-apply it: deactivate, set the new category, then reactivate (only while the engine is on).
+ * re-apply it in place — never deactivate the session: setActive(false) would mute a sounding
+ * AVPlayer, and toggle/play have no path to re-activate it here. While the engine is off we only
+ * remember the value; activate()/ensureSession() applies it on the next launch.
  */
-export function setNativeMixWithOthers(enabled: boolean): void {
-  mixWithOthers = enabled === true
-  sessionReady = false
-  void (async () => {
-    try {
-      if (enabled) {
-        await SharedAudioSession.setCategory("playback", mixWithOthers ? ["mixWithOthers"] : [])
-        await SharedAudioSession.setActive(true)
-        sessionReady = true
-      } else {
-        await SharedAudioSession.setActive(false)
-      }
-      void SharedAudioSession.categoryOptions
-        .then((opts: any) => console.log("Folia native player: session options " + JSON.stringify(opts)))
-        .catch(() => {})
-    } catch (error) {
-      console.log("Folia native player: session reconfigure failed", String(error))
-    }
-  })()
+export function setNativeMixWithOthers(mix: boolean): void {
+  mixWithOthers = mix === true
+  // `enabled` here is the module-level engine flag, NOT the mix value. When the engine is off or
+  // the session was never started, remember the value only — activate()/ensureSession() applies it.
+  if (!enabled || !sessionReady) return
+  // Re-apply the category on the already-active session for BOTH directions (on and off). Keep it
+  // active throughout so a sounding AVPlayer is never muted; this is the exact bug where toggling
+  // mix OFF used to call setActive(false) and leave playback silently dead.
+  void ensureSession(true)
 }
 
 function ensurePlayer(): AVPlayer {
@@ -636,6 +645,9 @@ export function transportNativePause(): void {
 export function transportNativeToggle(): void {
   const active = ensurePlayer()
   const isPlaying = nativeIsPlaying()
+  // Resuming must re-assert the session just like play(): after an interruption or a route change
+  // the session can be inactive even though sessionReady is still true. Symmetric with play().
+  if (!isPlaying) void ensureSession()
   safePlayerAction("native toggle", () => { if (isPlaying) active.pause(); else active.play() })
   emit("state")
 }
@@ -647,7 +659,8 @@ export function nativeTransportReady(): boolean {
 
 /**
  * Re-assert the system Now Playing panel on app resume. Touches neither playback nor the audio
- * session — the AVPlayer session is self-managed by ensureSession()/the interruption listener.
+ * session — the AVPlayer session is self-managed by ensureSession() (the Web Audio BackgroundKeeper
+ * interruption listener was removed with that route).
  * emit("state") rebuilds the panel from the current AVPlayer snapshot and re-pushes it to the page.
  */
 export function refreshNativeNowPlaying(): void {
@@ -1261,6 +1274,10 @@ export function disposeNativePlayer(): void {
   metaDuration = 0
   localChunks = null
   localMeta = null
+  // A later activate()/boot must re-establish the session from scratch rather than trusting a
+  // stale ready flag; drop any in-flight activation as well.
+  sessionReady = false
+  sessionPromise = null
 }
 
 export function isNativePlayerEnabled(): boolean {

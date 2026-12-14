@@ -62,7 +62,6 @@ export function PlayerView(props: {
       logCount={logCount}
       onTransport={(action) => void engine.runTransport(action)}
       onClearDisplay={engine.clearDisplay}
-      onBackgroundAudio={(enabled) => engine.setBackgroundAudio(enabled)}
       onWakeLock={engine.setWakeLock}
       onMixWithOthers={(enabled) => engine.setMixWithOthers(enabled)}
       cacheUsage={engine.cacheUsage}

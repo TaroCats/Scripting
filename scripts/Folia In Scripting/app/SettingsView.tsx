@@ -130,7 +130,6 @@ export type SettingsViewProps = {
   logCount: number
   onTransport: (action: TransportAction) => void
   onClearDisplay: () => void
-  onBackgroundAudio: (enabled: boolean) => void
   onWakeLock: (enabled: boolean) => void
   onMixWithOthers: (enabled: boolean) => void
   cacheUsage: CacheUsage
@@ -326,18 +325,10 @@ export function SettingsView(props: SettingsViewProps) {
           header={<Text font="footnote" foregroundStyle="secondaryLabel">运行</Text>}
           footer={
             <Text font="footnote" foregroundStyle="secondaryLabel">
-              关闭后切到后台可能被系统挂起。
+              原生播放器在后台持续发声，无需额外保活。
             </Text>
           }
         >
-          <Toggle
-            title="后台保活"
-            value={s.backgroundAudio}
-            onChanged={(value) => {
-              props.onSettings({ ...s, backgroundAudio: value })
-              props.onBackgroundAudio(value)
-            }}
-          />
           <Toggle
             title="播放时保持屏幕常亮"
             value={s.keepAwake}

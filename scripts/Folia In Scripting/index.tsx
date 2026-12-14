@@ -9,7 +9,6 @@ import { PlayerView } from "./app/PlayerView"
 // Start capturing console output before any subsystem logs, so the settings log view sees the
 // full startup sequence (server, bridges, session, page).
 installAppLog()
-import { acquireBackgroundAudio } from "./app/audioSession"
 import { configureRemoteCommands } from "./app/nowPlaying"
 import { playerRuntime } from "./app/playerRuntime"
 import { loadSettings, normalizeUrl, saveSettings } from "./shared/storage"
@@ -60,12 +59,9 @@ async function main() {
   Script.onResume(() => {
     // Widget / URL-scheme re-entry. Only meaningful once the player engine has booted.
     if (playerRuntime.shutdown == null) return
-    // On the native AVPlayer route the audio session is owned by nativePlayer.ts (ensureSession +
-    // its interruption listener). BackgroundKeeper's configure()/keepAlive() target the Web Audio
-    // route and would re-set the shared AVAudioSession, knocking a sounding AVPlayer back into
-    // waitingToPlayAtSpecifiedRate. Re-assert the media entry via refreshNowPlaying, which routes
-    // by audio path (native -> AVPlayer snapshot, web -> WebKit session republish).
-    if (!loadSettings().nativePlayback) void acquireBackgroundAudio()
+    // The audio session is owned solely by nativePlayer.ts (ensureSession). The Web Audio
+    // BackgroundKeeper route was removed, so re-entry only re-asserts the system Now Playing
+    // panel from the current AVPlayer snapshot — no session reconfiguration here.
     if (playerRuntime.refreshNowPlaying != null) void playerRuntime.refreshNowPlaying()
   })
 
