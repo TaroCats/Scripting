@@ -15,7 +15,7 @@ type SettingsActions = Pick<
   | "onSettings" | "onClose" | "onDone" | "onReload" | "onWebPreference" | "onTestConnection"
   | "onClearWebViewCache" | "onCleanupWebAssets" | "onCopyLogs" | "onClearLogs"
   | "onTransport" | "onClearDisplay" | "onWakeLock" | "onMixWithOthers"
-  | "onRefreshCache" | "onClearCache" | "onClearAllCaches" | "onMediaCache" | "onCacheLimit"
+  | "onRefreshCache" | "onRescanCache" | "onClearCache" | "onClearAllCaches" | "onMediaCache" | "onCacheLimit"
 >
 
 export function PlayerView(props: {
@@ -76,6 +76,7 @@ export function PlayerView(props: {
     onWakeLock: (enabled) => engine.setWakeLock(enabled),
     onMixWithOthers: (enabled) => engine.setMixWithOthers(enabled),
     onRefreshCache: () => engine.refreshCacheUsage(),
+    onRescanCache: () => engine.rescanCache(),
     onClearCache: (category) => engine.clearCacheCategory(category),
     onClearAllCaches: () => engine.clearAllCaches(),
     onMediaCache: (enabled) => engine.setMediaCache(enabled),
@@ -117,6 +118,7 @@ export function PlayerView(props: {
         onMixWithOthers={(enabled) => actions.current.onMixWithOthers(enabled)}
         cacheUsage={cacheUsage}
         onRefreshCache={() => actions.current.onRefreshCache()}
+        onRescanCache={() => actions.current.onRescanCache()}
         onClearCache={(category) => actions.current.onClearCache(category)}
         onClearAllCaches={() => actions.current.onClearAllCaches()}
         onMediaCache={(enabled) => actions.current.onMediaCache(enabled)}

@@ -18,7 +18,7 @@ import {
   useMemo,
   useState,
 } from "scripting"
-import { allCacheEntries, type CacheEntryInfo } from "./cacheStore"
+import { currentCacheEntries, type CacheEntryInfo } from "./cacheStats"
 import { hostOnly } from "../shared/storage"
 import { normalizeWebPreferences } from "../shared/webPreferences"
 import type { CacheCategory, CacheUsage, DeviceHingeContext, Settings, TransportAction, WebPreferences } from "../shared/types"
@@ -142,6 +142,8 @@ export type SettingsViewProps = {
   onMixWithOthers: (enabled: boolean) => void
   cacheUsage: CacheUsage
   onRefreshCache: () => void
+  /** Force a full background rescan of the cache directories (reconciles legacy files). */
+  onRescanCache: () => void
   onClearCache: (category: CacheCategory) => void
   onClearAllCaches: () => void
   onMediaCache: (enabled: boolean) => void
@@ -250,14 +252,13 @@ export function SettingsView(props: SettingsViewProps) {
   function setField<K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) {
     setDraft((prev) => ({ ...prev, [key]: value }))
   }
-  // Cache detail rows used to call cacheEntries() during every render — six synchronous directory
-  // scans + JSON reads per keystroke. Snapshot them once per cache refresh instead; typing only
-  // changes `draft`, so this memo stays valid and the disk is never touched while typing.
-  // Final safety net: even if a future storage backend throws, a complete empty bucket set keeps
-  // the sheet renderable (a missing bucket crashes CacheDetailView on reduce/length).
+  // Cache detail rows come from the background stats store's in-memory snapshot — no directory
+  // scan or JSON.parse happens during render (typing only changes `draft`, so this memo stays
+  // valid). Final safety net: a complete empty bucket set keeps the sheet renderable even if a
+  // future snapshot is unavailable (a missing bucket crashes CacheDetailView on reduce/length).
   const cacheDetailEntries = useMemo(() => {
     try {
-      return allCacheEntries()
+      return currentCacheEntries()
     } catch (error) {
       console.log("Folia settings: cache snapshot failed " + String(error))
       return EMPTY_CACHE_ENTRIES
@@ -313,8 +314,8 @@ export function SettingsView(props: SettingsViewProps) {
     props.onSettings({ ...s, ...draft })
     props.onReload()
   }
-  // Ask the page for a fresh cache snapshot whenever the settings sheet opens. The answer
-  // arrives over the bridge and updates engine.cacheUsage, which flows back through props.
+  // Ask the background stats store for a fresh (JSON-backed) snapshot whenever the sheet
+  // opens. The result is published to engine.cacheUsage and flows back through props.
   useEffect(() => {
     try {
       props.onRefreshCache()
@@ -455,6 +456,10 @@ export function SettingsView(props: SettingsViewProps) {
             <Text font="footnote" foregroundStyle="secondaryLabel">
               已缓存歌曲 {props.cacheUsage.mediaCount}
             </Text>
+            <Spacer />
+            <Button title="重新扫描" action={props.onRescanCache} />
+          </HStack>
+          <HStack spacing={8}>
             <Button title="清空全部缓存" role="destructive" action={props.onClearAllCaches} />
           </HStack>
         </Section>

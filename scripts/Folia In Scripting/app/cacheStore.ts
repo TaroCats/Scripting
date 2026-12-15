@@ -20,6 +20,34 @@ export type CacheGetResult =
   | { found: true; kind: "json"; data: unknown; timestamp: number }
   | { found: true; kind: "blob"; base64: string; mime: string; timestamp: number }
 
+/**
+ * A mutation emitted by this store so cacheStats can refresh its JSON snapshot
+ * incrementally (no directory rescan). cacheStore has NO dependency on cacheStats:
+ * the stats module registers itself as the listener, keeping the call graph one-way.
+ */
+export type CacheMutationEvent =
+  | { kind: "put"; key: string; size: number; timestamp: number; category: CacheCategory | null; entryKind: "json" | "blob"; mime?: string }
+  | { kind: "delete"; keys: string[] }
+  | { kind: "clearCategory"; category: CacheCategory }
+  | { kind: "clearAll" }
+
+let mutationListener: ((event: CacheMutationEvent) => void) | null = null
+
+/** Registered by cacheStats at module load. Null clears the listener on teardown. */
+export function setCacheMutationListener(listener: ((event: CacheMutationEvent) => void) | null): void {
+  mutationListener = listener
+}
+
+function notifyMutation(event: CacheMutationEvent): void {
+  if (mutationListener == null) return
+  try {
+    mutationListener(event)
+  } catch (error) {
+    // Stats are auxiliary: a stats failure must never break the underlying cache write.
+    console.log("Folia cache: mutation notify failed " + String(error))
+  }
+}
+
 type StoredEntry = {
   key: string
   table: CacheTable
@@ -85,18 +113,51 @@ function tableOf(key: string): CacheTable {
 }
 
 /**
+ * Estimate the byte size of a payload the same way cachePut reports it. Older builds could
+ * write entries before `size` existed; recovering it here keeps those files visible instead
+ * of dropping them from the cache list and statistics.
+ */
+function estimateSize(data: unknown): number {
+  if (typeof data === "string") return data.length
+  try {
+    return JSON.stringify(data)?.length ?? 0
+  } catch {
+    return 0
+  }
+}
+
+/**
  * Validate a JSON file that was parsed from the cache directory. A file can be torn by an
  * interrupted write, written by an older build, or dropped in by the OS; `JSON.parse` succeeding
  * is not enough to trust the shape. SettingsView renders (sorts/reduces/formats) these rows, so
  * one malformed entry must be discarded here instead of crashing the settings sheet.
+ *
+ * Only `key` is non-recoverable (it is the entry's identity), so that stays strict. Every other
+ * field is repaired with a safe default when an older/partial file is missing it:
+ *  - `kind`    -> infer blob from a string payload + mime, otherwise json
+ *  - `size`    -> re-estimate from the payload (multi-MB base64 audio included)
+ *  - `timestamp` -> 0 (unknown age; sorts to the end of a detail list)
+ * This is what lets pre-upgrade / externally-written cache files reappear in cacheGet, cacheKeys,
+ * cacheUsage and the stats rebuild instead of silently vanishing while their bytes stay on disk.
  */
 function parseEntry(raw: unknown): StoredEntry | null {
   if (!raw || typeof raw !== "object") return null
   const value = raw as Partial<StoredEntry>
   if (typeof value.key !== "string" || value.key.length === 0) return null
-  if (value.kind !== "json" && value.kind !== "blob") return null
-  if (typeof value.timestamp !== "number" || !Number.isFinite(value.timestamp)) return null
-  if (typeof value.size !== "number" || !Number.isFinite(value.size) || value.size < 0) return null
+  const kind: "json" | "blob" =
+    value.kind === "json" || value.kind === "blob"
+      ? value.kind
+      : typeof value.data === "string" && typeof value.mime === "string"
+        ? "blob"
+        : "json"
+  const timestamp =
+    typeof value.timestamp === "number" && Number.isFinite(value.timestamp) && value.timestamp >= 0
+      ? value.timestamp
+      : 0
+  const size =
+    typeof value.size === "number" && Number.isFinite(value.size) && value.size >= 0
+      ? value.size
+      : estimateSize(value.data)
   const table: CacheTable =
     CACHE_TABLES.indexOf(value.table as CacheTable) >= 0
       ? (value.table as CacheTable)
@@ -104,11 +165,11 @@ function parseEntry(raw: unknown): StoredEntry | null {
   return {
     key: value.key,
     table,
-    kind: value.kind,
+    kind,
     data: value.data,
     ...(typeof value.mime === "string" ? { mime: value.mime } : {}),
-    timestamp: value.timestamp,
-    size: value.size,
+    timestamp,
+    size,
   }
 }
 
@@ -168,18 +229,22 @@ function readEntry(table: CacheTable, key: string): StoredEntry | null {
   }
 }
 
-function writeEntry(entry: StoredEntry): void {
+function writeEntry(entry: StoredEntry): boolean {
   try {
     const serialized = JSON.stringify(entry)
     const data = Data.fromRawString(serialized, "utf8")
-    if (data != null) FileManager.writeAsDataSync(entryPath(entry.table, entry.key), data)
+    if (data == null) return false
+    FileManager.writeAsDataSync(entryPath(entry.table, entry.key), data)
+    return true
   } catch (error) {
     // A failed cache write must never break playback or the UI that triggered it.
     console.log("Folia cache: write failed " + String(error))
+    return false
   }
 }
 
-function listEntries(): StoredEntry[] {
+/** Exported for the background stats rebuild only; callers must run it off the main thread. */
+export function listEntries(): StoredEntry[] {
   ensureCacheStore()
   const out: StoredEntry[] = []
   for (const table of CACHE_TABLES) {
@@ -231,7 +296,19 @@ export function cachePut(key: string, kind: "json" | "blob", data: unknown, mime
       // Non-serializable payloads still get cached; only the reported size is approximate.
       size = 0
     }
-    writeEntry({ key: safeKey, table: tableOf(safeKey), kind, data, mime, timestamp: Date.now(), size })
+    const timestamp = Date.now()
+    const written = writeEntry({ key: safeKey, table: tableOf(safeKey), kind, data, mime, timestamp, size })
+    if (written) {
+      notifyMutation({
+        kind: "put",
+        key: safeKey,
+        size,
+        timestamp,
+        category: categoryOfKey(safeKey),
+        entryKind: kind,
+        ...(mime ? { mime } : {}),
+      })
+    }
     // Audio is the only bounded category; trim immediately after a write so the GB ceiling
     // takes effect on the WKWebView route just as it does via Electron's saveAudioCache.
     if (safeKey.startsWith("audio_")) pruneCache()
@@ -240,7 +317,8 @@ export function cachePut(key: string, kind: "json" | "blob", data: unknown, mime
   }
 }
 
-export function cacheDelete(key: string): boolean {
+/** Delete one entry file without emitting a delta — used by bulk clear/prune which emit one event. */
+function removeEntryFile(key: string): boolean {
   try {
     const path = entryPath(tableOf(key), key)
     if (!FileManager.existsSync(path)) return false
@@ -249,6 +327,12 @@ export function cacheDelete(key: string): boolean {
   } catch {
     return false
   }
+}
+
+export function cacheDelete(key: string): boolean {
+  const removed = removeEntryFile(key)
+  if (removed) notifyMutation({ kind: "delete", keys: [key] })
+  return removed
 }
 
 export function cacheKeys(prefixes: string[]): string[] {
@@ -347,11 +431,13 @@ export function cacheClear(category: CacheCategory): number {
   try {
     for (const entry of listEntries()) {
       if (categoryOfKey(entry.key) !== category) continue
-      if (cacheDelete(entry.key)) removed += 1
+      if (removeEntryFile(entry.key)) removed += 1
     }
   } catch (error) {
     console.log("Folia cache: clear failed " + String(error))
   }
+  // One event for the whole category instead of N delete events.
+  if (removed > 0) notifyMutation({ kind: "clearCategory", category })
   return removed
 }
 
@@ -359,11 +445,12 @@ export function cacheClearAll(): number {
   let removed = 0
   try {
     for (const entry of listEntries()) {
-      if (cacheDelete(entry.key)) removed += 1
+      if (removeEntryFile(entry.key)) removed += 1
     }
   } catch (error) {
     console.log("Folia cache: clearAll failed " + String(error))
   }
+  if (removed > 0) notifyMutation({ kind: "clearAll" })
   return removed
 }
 
@@ -404,12 +491,15 @@ export function pruneCache(): number {
   if (total <= ceiling) return 0
   media.sort((a, b) => a.timestamp - b.timestamp)
   let removed = 0
+  const removedKeys: string[] = []
   for (const entry of media) {
     if (total <= ceiling) break
-    if (cacheDelete(entry.key)) {
+    if (removeEntryFile(entry.key)) {
       total -= entry.size
       removed += 1
+      removedKeys.push(entry.key)
     }
   }
+  if (removedKeys.length > 0) notifyMutation({ kind: "delete", keys: removedKeys })
   return removed
 }

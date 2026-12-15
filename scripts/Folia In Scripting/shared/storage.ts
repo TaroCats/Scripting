@@ -232,7 +232,11 @@ export const EMPTY_CACHE_USAGE: CacheUsage = {
   mediaCount: 0,
 }
 
-/** Last cache-usage snapshot pushed by the page, read by the native cache settings sheet. */
+/**
+ * Legacy Storage-backed cache-usage snapshot. Kept only for backward compatibility with
+ * older snapshots; the app now persists cache statistics to the JSON file managed by
+ * app/cacheStats.ts (which rebuilds from disk on first launch after an upgrade).
+ */
 export function readCacheUsage(): CacheUsage {
   const raw = Storage.get<Partial<CacheUsage>>(KEY_CACHE_USAGE)
   if (!raw || typeof raw !== "object") return { ...EMPTY_CACHE_USAGE }

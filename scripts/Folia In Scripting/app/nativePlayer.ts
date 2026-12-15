@@ -9,8 +9,9 @@
  * - State is pushed back into the page through `window.__foliaNativeState(...)`; the page owns
  *   the queue, lyrics and visual presentation, this module only owns real audio output.
  */
-import { cachePut } from "./cacheStore"
-import { artworkPath, readCacheUsage, readQueue, writeCacheUsage, writeQueue } from "../shared/storage"
+import { cacheGet, cachePut } from "./cacheStore"
+import { currentCacheUsage, recordPageCacheUsage } from "./cacheStats"
+import { artworkPath, readQueue, writeQueue } from "../shared/storage"
 import type { CacheUsage, PlaybackState, QueueSnapshot, TransportAction } from "../shared/types"
 
 type SendState = (payload: Record<string, unknown>) => void
@@ -477,8 +478,9 @@ export function cacheAudioTrack(
 /**
  * AVPlayer plays the app-owned Navidrome stream directly, so the web `<audio>` element never
  * fires `ended` and its cache-on-finish path never runs. Cache the finished track here instead,
- * under the exact key the web build uses (`audio_<songKey>`), so the bytes land in the app store
- * the settings sheet reads and a later web read can find them.
+ * under `audio_<raw id>` — the same key the queue's "本地" badge and cachedAudioFileFor() read.
+ * In app mode the playback side of the cache is native: a later load resolves this file through
+ * cachedAudioFileFor() and plays it offline; the web build never reads audio bytes.
  */
 function cacheCompletedTrack(): void {
   if (!mediaCacheEnabled) return
@@ -739,6 +741,38 @@ function loadSource(
   })
 }
 
+/**
+ * Resolve a playable local file for a track from the app-owned audio cache.
+ *
+ * The cache is written by `cacheAudioTrack` under `audio_<id>` (raw id, matching the native queue
+ * and the "本地" badge). On a hit the base64 blob is decoded to a temp file and handed to AVPlayer,
+ * so an already-cached song plays back from disk (offline, no stream request). This is the native
+ * playback side of the cache — the web build never reads audio bytes in app mode.
+ *
+ * Returns null (caller falls back to the network `src`) on a miss, when caching is disabled, or on
+ * any read/decode/write failure: a torn or oversized cache entry must never break playback.
+ */
+function cachedAudioFileFor(id: string): string | null {
+  if (!mediaCacheEnabled) return null
+  const raw = typeof id === "string" ? id : ""
+  // The page addresses Navidrome songs as `navidrome:<id>`; the cache key is the raw id.
+  const bare = raw.indexOf("navidrome:") === 0 ? raw.slice("navidrome:".length) : raw
+  if (!bare) return null
+  try {
+    const entry = cacheGet("audio_" + bare)
+    if (!entry.found || entry.kind !== "blob" || !entry.base64) return null
+    const data = Data.fromBase64String(entry.base64)
+    if (data == null) return null
+    const safeName = bare.replace(/[^a-zA-Z0-9._-]/g, "_")
+    const filePath = FileManager.temporaryDirectory + "/folia-cache-" + safeName
+    FileManager.writeAsDataSync(filePath, data)
+    return filePath
+  } catch (error) {
+    console.log("Folia native player: cached audio open failed " + String(error))
+    return null
+  }
+}
+
 function finishLocalLoad(id: string): void {
   const chunks = localChunks
   const nextMeta = localMeta
@@ -841,8 +875,10 @@ export function handleNativeCommand(raw: any): void {
       console.log("Folia cache bridge: " + result.op + " failed " + String(result.error ?? ""))
     } else {
       try {
-        const usage = writeCacheUsage(result)
-        cacheUsageSink?.(usage)
+        // Record the page's usage as an incremental hint in the JSON stats store.
+        // The sheet reads stats from that store only; no Storage write or full scan here.
+        recordPageCacheUsage(result)
+        cacheUsageSink?.(currentCacheUsage())
       } catch (error) {
         console.log("Folia cache bridge: result store failed " + String(error))
       }
@@ -903,17 +939,22 @@ export function handleNativeCommand(raw: any): void {
     case "load": {
       const id = typeof command.id === "string" ? command.id : ""
       const src = typeof command.src === "string" ? command.src : ""
-      if (!src) { emit("error", { message: "音源地址为空" }); return }
+      // A cached song plays straight from the app-owned cache (offline-capable). The local file
+      // needs no HTTP headers; fall back to the network source on a miss or any cache failure.
+      const cachedFile = cachedAudioFileFor(id)
+      const playSrc = cachedFile ?? src
+      // The cached file is a complete track, so an empty network src is fine on a cache hit.
+      if (!playSrc) { emit("error", { message: "音源地址为空" }); return }
       // Keep the app queue's highlighted row on whatever the native engine really loaded, so the
       // page and the now-playing log always describe the same song.
       try { queueController?.syncLoaded?.(id) } catch (error) { console.log("Folia native player: queue sync failed " + String(error)) }
-      loadSource(src, {
+      loadSource(playSrc, {
         id,
         title: command.title ?? "",
         artist: command.artist ?? "",
         album: command.album ?? "",
         artwork: command.artwork ?? "",
-      }, Number(command.position) || 0, command.headers, command.autoplay !== false, Number(command.duration) || 0)
+      }, Number(command.position) || 0, cachedFile ? undefined : command.headers, command.autoplay !== false, Number(command.duration) || 0)
       break
     }
     case "loadLocalStart": {
@@ -1169,7 +1210,7 @@ export function configureNativePlayer(
 export function setCacheUsageSink(sink: CacheUsageSink | null): void {
   cacheUsageSink = sink
   if (sink != null) {
-    try { sink(readCacheUsage()) } catch (error) { console.log("Folia cache bridge: initial usage push failed", String(error)) }
+    try { sink(currentCacheUsage()) } catch (error) { console.log("Folia cache bridge: initial usage push failed", String(error)) }
   }
 }
 

@@ -15,7 +15,6 @@ import {
   readQueue,
   withScheme,
   writeArtwork,
-  writeCacheUsage,
   writePlayback,
   writeQueue,
 } from "../shared/storage"
@@ -23,7 +22,13 @@ import type { CacheCategory, CacheUsage, PlaybackState, QueueSnapshot, Settings,
 import { buildWebPreferencesScript } from "../shared/webPreferences"
 import { flushAppLog } from "./appLog"
 import { refreshArtwork } from "./artwork"
-import { cacheUsage as readAppCacheUsage } from "./cacheStore"
+import {
+  currentCacheUsage,
+  ensureCacheStats,
+  initCacheStats,
+  refreshCacheStats,
+  subscribeCacheStats,
+} from "./cacheStats"
 import { lemonPing } from "./lemonClient"
 import { startLocalServer, type LocalServer } from "./localServer"
 import { configureNativePlayer, disposeNativePlayer, handleNativeCommand, nativeTransportReady, playQueueIndex, refreshNativeNowPlaying, sendCacheCommand, setCacheUsageSink, setMediaCacheEnabled, setNativeMixWithOthers, setQueueSink, transportNativeQueue, transportNativeToggle } from "./nativePlayer"
@@ -63,13 +68,16 @@ function stripLegacyNavidromeParam(base: string): string {
 export function usePlayerEngine(settings: Settings) {
   const [loading, setLoading] = useState(true)
   const [queue, setQueue] = useState<QueueSnapshot | null>(() => readQueue())
-  const [cacheUsage, setCacheUsage] = useState<CacheUsage>(() => readAppCacheUsage())
+  // Read the in-memory snapshot only — the JSON file and directory scans live on the
+  // background thread (cacheStats). A failed snapshot falls back to zeroed buckets.
+  const [cacheUsage, setCacheUsage] = useState<CacheUsage>(() => currentCacheUsage())
   const [bootStage, setBootStage] = useState<BootStage>("server")
   const [error, setError] = useState<string | null>(null)
   const [now, setNow] = useState<PlaybackState | null>(readPlayback)
 
   const controllerRef = useRef<WebViewController | null>(null)
   const localServerRef = useRef<LocalServer | null>(null)
+  const cacheStatsUnsubRef = useRef<(() => void) | null>(null)
   const sessionRef = useRef<string | null>(null)
   const booted = useRef(false)
   /** Set at the start of shutdown so late timers cannot touch a disposed WebView. */
@@ -270,16 +278,28 @@ export function usePlayerEngine(settings: Settings) {
   }
 
   // --- Cache management (web build owns the bytes; native UI drives the same service) --------
-  /** Read the app-owned cache store directly: counts are true even if the page cache bridge is down. */
+  /**
+   * Ask the background stats store to re-read its JSON snapshot. Never scans the cache
+   * directories on the main thread; the refreshed usage arrives via subscribeCacheStats.
+   */
   const refreshCacheUsage = () => {
     try {
-      const usage = readAppCacheUsage()
-      writeCacheUsage(usage)
-      setCacheUsage(usage)
+      void ensureCacheStats()
     } catch (error) {
-      // Called from the settings sheet's mount effect and from the native cache sink. A single
-      // failed directory scan must never abort the effect/lifecycle and take down the app.
+      // Called from the settings sheet's mount effect. A failure must never abort the effect.
       console.log("Folia: refresh cache failed " + String(error))
+    }
+  }
+  /**
+   * Manual "rescan" from settings: force one full background directory rebuild so cache files
+   * written outside cacheStore (older builds, restored backups) are reconciled into the JSON
+   * snapshot. The scan runs off the main thread; the refreshed usage arrives via the subscription.
+   */
+  const rescanCache = () => {
+    try {
+      void refreshCacheStats()
+    } catch (error) {
+      console.log("Folia: rescan cache failed " + String(error))
     }
   }
   /** Native end-of-track cache writes must follow the same switch as the page's cache service. */
@@ -340,6 +360,12 @@ export function usePlayerEngine(settings: Settings) {
     // Phase 1: bring up the bundled local web server first; open() reuses it. Reporting each
     // phase gives the boot screen honest progress instead of a single "loading" capsule.
     setBootStage("server")
+    // Warm cache statistics on a background thread before the page can issue cache
+    // requests. This cold-start pass does ONE full directory scan so cache files written
+    // before this build (or outside cacheStore) are reconciled into the JSON snapshot;
+    // the scan is off the main thread, so nothing here stalls the boot UI.
+    void initCacheStats().catch((error: any) =>
+      console.log("Folia: cache stats init failed " + String(error)))
     try {
       if (localServerRef.current == null) localServerRef.current = startLocalServer()
     } catch (error) {
@@ -389,8 +415,13 @@ export function usePlayerEngine(settings: Settings) {
     configureNativePlayer(controller, handleState)
     // Queue UI sink: page-pushed queue snapshots update the native list in real time.
     setQueueSink((snapshot) => setQueue(snapshot))
-    // Cache UI sink: page-pushed cache usage updates the native cache settings sheet.
-    setCacheUsageSink((usage) => setCacheUsage(usage))
+    // Cache UI sink: page-pushed cache usage is recorded into the JSON stats store by
+    // nativePlayer; the sheet is refreshed exclusively from the stats subscription so
+    // there is a single source of truth for the displayed numbers.
+    setCacheUsageSink(null)
+    if (cacheStatsUnsubRef.current == null) {
+      cacheStatsUnsubRef.current = subscribeCacheStats((usage) => setCacheUsage(usage))
+    }
     // CRITICAL: arm the native engine BEFORE the page loads. handleNativeCommand drops
     // every command while `enabled` is false; if the page posts its "load" on mount
     // before loadFinish activates the engine, the song is silently lost — which was the
@@ -481,6 +512,10 @@ export function usePlayerEngine(settings: Settings) {
     Device.setWakeLockEnabled(false)
     setQueueSink(null)
     setCacheUsageSink(null)
+    if (cacheStatsUnsubRef.current != null) {
+      cacheStatsUnsubRef.current()
+      cacheStatsUnsubRef.current = null
+    }
     deactivateNavidromeQueue()
     deactivateLemonQueue()
     disposeNativePlayer()
@@ -675,6 +710,7 @@ export function usePlayerEngine(settings: Settings) {
     cacheUsage,
     playQueue,
     refreshCacheUsage,
+    rescanCache,
     clearCacheCategory,
     clearAllCaches,
     setMediaCache,
