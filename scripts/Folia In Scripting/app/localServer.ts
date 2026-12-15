@@ -158,8 +158,11 @@ export function startLocalServer(): LocalServer {
   server.registerAsyncHandler("/api/lyric-proxy", async (req: HttpRequest) => {
     const target = req.queryParams.find((q) => q.key === "url")?.value ?? ""
     if (!target) return jsonResponse(400, JSON.stringify({ error: "missing url" }))
+    // Bound the relay so a slow / hung upstream cannot stall the request forever.
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 8000)
     try {
-      const response = await fetch(target, { headers: { "User-Agent": "Mozilla/5.0" } })
+      const response = await fetch(target, { headers: { "User-Agent": "Mozilla/5.0" }, signal: controller.signal })
       const buffer = await response.arrayBuffer()
       const headers: Record<string, string> = { "Access-Control-Allow-Origin": "*" }
       const contentType = response.headers.get("content-type")
@@ -171,6 +174,8 @@ export function startLocalServer(): LocalServer {
       })
     } catch (error) {
       return jsonResponse(502, JSON.stringify({ error: String(error) }))
+    } finally {
+      clearTimeout(timer)
     }
   })
 

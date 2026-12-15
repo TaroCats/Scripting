@@ -31,7 +31,8 @@ export async function refreshArtwork(
     // Pre-blurred backdrop for the medium / large widgets. It has to be generated at a
     // decent size: `Image` ignores `scaleToFill` when upscaling a tiny bitmap, so a 120px
     // blur renders as a small square in the middle of the card instead of filling it.
-    const small = image.preparingThumbnail({ width: 600, height: 600 }) ?? thumb
+    // Reuse the 600×600 thumbnail computed above — re-decoding the same size is pure waste.
+    const small = thumb
     const blurred = small.blurred(48) ?? small
     const blurData = blurred.toJPEGData(0.7)
     if (blurData != null) await FileManager.writeAsData(artworkBlurPath(), blurData)
