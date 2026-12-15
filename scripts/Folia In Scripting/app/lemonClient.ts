@@ -38,9 +38,10 @@ export function readLemonConfig(settings: Settings): LemonConfig | null {
 
 /**
  * A playable Lemon row. `filePath` is kept for the cover endpoint and the stream fallback;
- * `lyric` is the LRC text Lemon extracted from embedded tags / a sidecar `.lrc` at scan time.
- * It is the ONLY reliable source of lyrics for local library songs: Lemon's /play/lyric
- * endpoint ignores name/singer and returns empty for `source: 'local'`.
+ * `lyric` is the LRC text the library index happened to carry (most rows have it empty, see
+ * `readMetaLite`). The authoritative lyric path is `POST /api/v1/play/lyric`, which resolves
+ * local-library songs by name/singer across the active online sources and echoes back a client
+ * lyric when nothing is found. `tag/read` (embedded tag / sidecar `.lrc`) stays as fallback.
  */
 export type LemonTrack = NativeNavidromeTrack & { filePath: string; lyric?: string }
 
@@ -173,6 +174,11 @@ export async function lemonPlayUrl(config: LemonConfig, trackId: string, filePat
     body: { trackId },
   })
   if (typeof data?.url !== "string" || !data.url) {
+    // The ticket endpoint can fail transiently (server restart, brief network blip, expired
+    // session). Before falling back to the long-lived token URL, make sure that token is fresh:
+    // a stale/empty token here is exactly what makes a load "occasionally" fail. Force one login
+    // retry, then build the fallback URL with a guaranteed-valid token.
+    await lemonToken(config, true)
     return lemonFallbackStreamUrl(config, filePath)
   }
   const url = /^https?:\/\//i.test(data.url) ? data.url : config.serverUrl + data.url
@@ -272,28 +278,31 @@ export async function lemonFetchTrackById(config: LemonConfig, trackId: string):
 }
 
 /**
- * Resolve LRC lyrics for a Lemon track. Verified against lemon-muisc's server source:
+ * Resolve LRC lyrics for a Lemon track. Verified against the current Lemon server source
+ * (`server/routes/play.js`, `POST /play/lyric`) and its Open API doc:
  *
- *   - `POST /api/tag/read { filePath }` -> `{ ok, data: meta }`, and `meta.lyric` is the LRC text
- *     Lemon extracted from the embedded USLT/lyrics tag or a sidecar `.lrc`. This is the ONLY
- *     reliable source for local-library songs — `readMetaLite` (used by the index) always emits
- *     `lyric: ''`, and `POST /api/play/lyric` explicitly returns empty for `source === 'local'`
- *     and ignores `name`/`singer` entirely (it only echoes a supplied `lyric`, or resolves
- *     ONLINE songs by songId + a non-local source).
+ *   - `POST /api/v1/play/lyric` is the dedicated lyric API. `buildMusicInfo(req.body)` reads
+ *     `name` / `singer` / `songId`; with `source: 'local'` the server sets `lookupSource = ''`,
+ *     sees a `name`, and does a cross-platform lyric search (wy/tx/kw/kg/mg). It also echoes back
+ *     any client-supplied `lyric`. Response: `{ ok, lyric, tlyric, ylyric }` — `lyric` is a
+ *     TOP-LEVEL field, NOT `data.lyric`.
+ *   - `POST /api/v1/tag/read { filePath }` -> `{ ok, data: meta }`, `meta.lyric` is the LRC text
+ *     embedded in the file / a sidecar `.lrc`. Fallback when the lyric API returns nothing.
  *
  * Priority:
- *   1. `cachedLyric` — the library index already carried a non-empty lyric (rare, but use it).
- *   2. `filePath` — call `/api/tag/read` and read `data.lyric`. This is the "try to fetch when not
- *      cached" path the app mirror needs.
- *   3. nothing usable -> null, so the caller can leave lyrics empty instead of showing junk.
- *
- * We deliberately do NOT send `{ name, singer, source: 'local' }` to `/api/play/lyric`: that is
- * the exact request the old (broken) implementation used and it always came back empty.
+ *   1. `cachedLyric` — non-empty lyric already in the library index (rare, but free).
+ *   2. `/api/v1/play/lyric` with `{ name, singer, source: 'local', lyric }` — the authoritative
+ *      path. `title`/`artist` must map to `name`/`singer` or `buildMusicInfo` drops them and the
+ *      server silently returns an empty `lyric` (the bug this replaces).
+ *   3. `/api/v1/tag/read { filePath }` → `data.lyric` — embedded/sidecar lyrics.
+ *   4. nothing usable -> null, so the caller leaves lyrics empty instead of showing junk.
  */
 export async function lemonLyric(
   config: LemonConfig,
   cachedLyric?: string,
   filePath?: string,
+  title?: string,
+  artist?: string,
 ): Promise<string | null> {
   const pick = (raw: unknown): string | null =>
     typeof raw === "string" && raw.trim() ? raw : null
@@ -302,13 +311,29 @@ export async function lemonLyric(
   const cached = pick(cachedLyric)
   if (cached) return cached
 
-  // 2. Fetch from the file itself (embedded tag / sidecar .lrc) via Lemon's tag reader.
+  const name = (title || "").trim()
+  const singer = (artist || "").trim()
   const path = (filePath || "").trim()
+
+  // 2. Dedicated lyric API. Need at least a name (or singer) for the server's name-based lookup;
+  //    `source: 'local'` makes it search online sources while still echoing back `clientLyric`.
+  if (name || singer) {
+    const data = await lemonFetch(config, "/api/v1/play/lyric", {
+      method: "POST",
+      body: { name, singer, source: "local" },
+      timeout: 25,
+    })
+    // `lyric` is top-level on this endpoint; also tolerate a nested shape for older servers.
+    const found = pick(data?.lyric) ?? pick(data?.data?.lyric)
+    if (found) return found
+  }
+
+  // 3. Fallback: embedded tag / sidecar .lrc read straight from the file.
   if (!path) return null
   const data = await lemonFetch(config, "/api/v1/tag/read", {
     method: "POST",
     body: { filePath: path },
-    timeout: 60,
+    timeout: 25,
   })
   return pick(data?.data?.lyric)
 }

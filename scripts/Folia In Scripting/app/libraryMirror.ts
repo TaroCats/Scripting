@@ -197,19 +197,35 @@ async function handleLemon(
       return ok({ playlists: { playlist: [] } })
     case "getLyrics": {
       // Resolve by stable song id first: the web page sends the exact id of the track the native
-      // engine is playing, so we can read that row's cached LRC (or its filePath for a fresh
-      // `/api/tag/read`) instead of guessing by title — two songs can share a title.
-      // Fall back to a title+artist scan only when no id was supplied (older web bundles).
+      // engine is playing, so we get that row's real title/artist/filePath. Only fall back to a
+      // title+artist scan when no id was supplied (older web bundles). Match BOTH fields when
+      // available — an OR match can pick a different song by the same artist (or same title).
       const id = params.id || ""
       const title = params.title || ""
       const artist = params.artist || ""
       const tracks = lemonCachedTracks(config)
       const track = (id ? tracks.find((t) => t.id === id) : null)
         ?? tracks.find((t) =>
-          (title && t.title === title) || (artist && t.artist === artist))
+          title && artist
+            ? t.title === title && t.artist === artist
+            : (title ? t.title === title : artist ? t.artist === artist : false))
         ?? null
-      const lyric = await lemonLyric(config, track?.lyric, track?.filePath)
-      return ok({ lyrics: { artist, title, value: lyric ?? "" } })
+      // Feed the row's real metadata into the dedicated `/api/play/lyric` path: Lemon's
+      // buildMusicInfo reads name/singer (NOT title/artist) for its name-based lookup.
+      const lyric = await lemonLyric(
+        config,
+        track?.lyric,
+        track?.filePath,
+        track?.title || title,
+        track?.artist || artist,
+      )
+      return ok({
+        lyrics: {
+          artist: track?.artist || artist,
+          title: track?.title || title,
+          value: lyric ?? "",
+        },
+      })
     }
     case "getLyricsBySongId":
       // Lemon has no OpenSubsonic structured lyrics. Return an EMPTY list (status ok) instead of
