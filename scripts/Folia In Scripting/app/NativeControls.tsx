@@ -64,6 +64,7 @@ const EMPTY: PlaybackState = {
 //   EXPANDED : width infinity, height 120
 // maxWidth / maxHeight are treated as hard constraints equivalent to width /
 // height, so each state gets exactly the value above.
+const MAX_WIDTH = 650;
 const RESTING_WIDTH = 120;
 const RESTING_HEIGHT = 60;
 const EXPANDED_HEIGHT = 120;
@@ -73,7 +74,7 @@ const RING_BOX = 40;
 const ART_SIZE = 40;
 const RING_LINE = 3;
 // One full revolution of the disc, in seconds.
-const DISC_SPIN_SECONDS = ART_SIZE / 2 ;
+const DISC_SPIN_SECONDS = ART_SIZE / 2;
 
 const formatTime = (time: number): string => {
   if (!Number.isFinite(time) || time < 0) return "00:00";
@@ -162,23 +163,10 @@ function ProgressTrack(props: {
       {(proxy) => {
         const width = proxy.size.width;
         const trackH = props.compact ? 3 : 6;
-        // The Web bar spends no layout height on its hit area (absolute input).
-        // This self-drawn bar must: keep the expanded one tight so the capsule
-        // height stays close to the Web expanded height.
-        const hitH = props.compact ? 28 : 20;
-        const thumbSize = 12;
-        // Centre the thumb on the fill edge and keep it inside the track. The
-        // offset is a draw-time translation: it never changes the layout width.
-        const thumbX = Math.max(
-          0,
-          Math.min(
-            Math.max(0, width - thumbSize),
-            fraction * width - thumbSize / 2,
-          ),
-        );
+        
         return (
           <ZStack
-            frame={{ maxWidth: "infinity", height: hitH }}
+            frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
             onTouchGesture={{
               onEvent: (event) => {
                 if (duration <= 0) return;
@@ -210,18 +198,14 @@ function ProgressTrack(props: {
               },
             }}
           >
-            {/* track */}
-            <ZStack
-              frame={{ maxWidth: "infinity", height: trackH }}
-              background={{ style: "rgba(255,255,255,0.10)", shape: "capsule" }}
-            />
             {/* fill — width scales with the fraction; capsule keeps the rounded edge */}
             <HStack
               frame={{
-                maxWidth: "infinity",
                 height: trackH,
+                maxWidth: "infinity",
                 alignment: "leading",
               }}
+              background={{ style: "rgba(255,255,255,0.1)", shape: "capsule" }}
             >
               <ZStack
                 frame={{ width: Math.max(0, width * fraction), height: trackH }}
@@ -230,30 +214,6 @@ function ProgressTrack(props: {
               <Spacer />
             </HStack>
             {/* thumb — translated to the fill edge; colour matches Web's primaryColor */}
-            {!props.compact && (
-              <HStack
-                frame={{
-                  maxWidth: "infinity",
-                  height: hitH,
-                  alignment: "leading",
-                }}
-              >
-                <ZStack
-                  frame={{
-                    width: thumbSize,
-                    height: hitH,
-                    alignment: "center",
-                  }}
-                  offset={{ x: thumbX, y: 0 }}
-                >
-                  <ZStack
-                    frame={{ width: thumbSize, height: thumbSize }}
-                    background={{ style: props.tint, shape: "circle" } as any}
-                  />
-                </ZStack>
-                <Spacer />
-              </HStack>
-            )}
           </ZStack>
         );
       }}
@@ -357,6 +317,9 @@ export function NativeControls() {
   const [state, setState] = useState<PlaybackState>(EMPTY);
   const [mode, setMode] = useState<PlayMode>(() => getPlayMode());
   const [expanded, setExpanded] = useState(false);
+  // Height follows the width one beat later; both are driven by explicit
+  // `withAnimation` transactions (see setBarExpanded below).
+  const [heightExpanded, setHeightExpanded] = useState(false);
   const [draft, setDraft] = useState<number | null>(null);
   // After a seek, hold the target until the app writes it back — otherwise the
   // fill snaps back to the stale interpolated position for ~500 ms.
@@ -440,23 +403,58 @@ export function NativeControls() {
   const autoCollapseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const expandedRef = useRef(expanded);
   expandedRef.current = expanded;
+  const heightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Explicit animation transactions. The implicit `animation={{ value }}` route
+  // was unreliable here: the height used `.delay(0.35)` while `settled` flipped
+  // 16ms after `expanded`, re-rendering the subtree and cancelling the delayed
+  // transition — which is why expanding jumped while collapsing animated.
+  // `withAnimation` wraps the state update in a real transaction, so the frame
+  // change is interpolated in both directions. Width leads; height follows one
+  // beat later in its own transaction, keeping the required width-then-height
+  // order. The body swaps immediately with `expanded` in both directions.
+  const clearHeightTimer = () => {
+    if (heightTimerRef.current) {
+      clearTimeout(heightTimerRef.current);
+      heightTimerRef.current = null;
+    }
+  };
+  const setBarExpanded = (next: boolean) => {
+    clearHeightTimer();
+    void withAnimation(Animation.easeOut(0.35), () => setExpanded(next));
+    heightTimerRef.current = setTimeout(() => {
+      heightTimerRef.current = null;
+      void withAnimation(Animation.easeOut(0.35), () =>
+        setHeightExpanded(next),
+      );
+    }, 350);
+  };
+  useEffect(() => clearHeightTimer, []);
+
   const clearAutoCollapse = () => {
-    if (autoCollapseRef.current) { clearTimeout(autoCollapseRef.current); autoCollapseRef.current = null; }
+    if (autoCollapseRef.current) {
+      clearTimeout(autoCollapseRef.current);
+      autoCollapseRef.current = null;
+    }
   };
   const armAutoCollapse = () => {
     clearAutoCollapse();
     if (!expandedRef.current) return;
-    autoCollapseRef.current = setTimeout(() => setExpanded(false), 5000);
+    autoCollapseRef.current = setTimeout(() => setBarExpanded(false), 5000);
   };
   const markControl = () => {
     lastControlAtRef.current = Date.now();
     armAutoCollapse();
   };
   // Page activity (tap / scroll / key inside the WebView) counts as user interaction too.
-  useEffect(() => subscribeActivity(() => {
-    lastControlAtRef.current = Date.now();
-    armAutoCollapse();
-  }), []);
+  useEffect(
+    () =>
+      subscribeActivity(() => {
+        lastControlAtRef.current = Date.now();
+        armAutoCollapse();
+      }),
+    [],
+  );
   // Arm on expand; disarm on collapse and on unmount.
   useEffect(() => {
     if (expanded) armAutoCollapse();
@@ -475,13 +473,16 @@ export function NativeControls() {
 
   const toggleExpanded = () => {
     if (Date.now() - lastControlAtRef.current < 400) return;
-    setExpanded((v) => !v);
+    setBarExpanded(!expandedRef.current);
   };
 
-  // Entrance animation for the resting <-> expanded swap: render the incoming
-  // body slightly scaled-down/transparent on its first frame, then settle to the
-  // final look. `animation` on the wrapper turns the frame change into a
-  // smooth transition instead of a hard cut.
+  // The body swaps immediately with `expanded` in both directions (no waiting
+  // for the height phase). During the first 350ms of an expand the tall body is
+  // clipped by the still-short frame — accepted trade-off for an instant,
+  // symmetric content swap. Width still leads and height follows one beat later.
+  const showExpandedContent = expanded;
+
+  // Fade/scale the incoming body in on each swap.
   const [settled, setSettled] = useState(false);
   useEffect(() => {
     setSettled(false);
@@ -739,63 +740,87 @@ export function NativeControls() {
   // an ultraThinMaterial backdrop layer plus a tint layer on top (the same two-layer
   // pattern the app's floating chrome buttons use).
   const capsuleShape = { type: "rect" as const, cornerRadius: 30 };
-  const capsuleTint = "rgba(0,0,0,0.28)";
   // Per-state size. maxWidth/maxHeight are hard constraints (equivalent to
   // width/height), not "grow to fit" — each state gets exactly one pair.
-  const bodyFrame = expanded
-    ? ({
-        maxWidth: "infinity",
-        height: EXPANDED_HEIGHT,
-        alignment: "bottomTrailing",
-      } as const)
-    : ({
-        width: RESTING_WIDTH,
-        height: RESTING_HEIGHT,
-        alignment: "bottomTrailing",
-      } as const);
-
+  // The expanded bar's maxWidth is device-width dependent: stretch to the full
+  // width on narrow devices (<= 500pt) but cap at 650pt on wider ones.
   return (
-    <VStack
-      frame={{
-        maxWidth: "infinity",
-        maxHeight: "infinity",
-        alignment: "bottomTrailing",
+    <GeometryReader>
+      {(proxy) => {
+        const deviceWidth = proxy.size.width;
+        const deviceHeight = proxy.size.height;
+
+        const isSmallDevice = deviceWidth <= 500;
+        // The expanded width has to be a concrete number: `.infinity` is not an
+        // interpolatable value and snaps straight to its target, which is why
+        // the width animation looked instant. The trailing 10pt inset is already
+        // applied by the outer ZStack's padding, so subtracting it here reproduces
+        // the old `infinity`-fills-the-parent look while staying animatable.
+        // Wider devices keep the half-width look but never exceed MAX_WIDTH.
+        const expandedWidth = Math.min(
+          isSmallDevice ? deviceWidth - 20 : deviceWidth / 2 - 20,
+          MAX_WIDTH,
+        );
+        // Width and height are animated by explicit `withAnimation` transactions
+        // (see setBarExpanded), not by the fragile `animation={{ value }}` prop.
+        // Width follows `expanded` immediately; height follows `heightExpanded`,
+        // which flips one beat later in its own transaction — keeping the
+        // width-then-height order with matching easings.
+        const widthFrame = expanded
+          ? ({ width: expandedWidth, alignment: "bottomTrailing" } as const)
+          : ({ width: RESTING_WIDTH, alignment: "bottomTrailing" } as const);
+        const heightFrame = heightExpanded
+          ? ({ height: EXPANDED_HEIGHT } as const)
+          : ({ height: RESTING_HEIGHT } as const);
+        return (
+          <ZStack
+            frame={{
+              maxWidth: deviceWidth,
+              maxHeight: deviceHeight,
+              alignment: isSmallDevice ? "bottomTrailing" : "bottom",
+            }}
+            padding={{ bottom: 0, trailing: 10 }}
+          >
+            <ZStack
+              frame={widthFrame}
+              shadow={{ color: "rgba(0,0,0,0.35)", radius: 20, y: 6 }}
+              clipShape={capsuleShape}
+              background={{ style: "ultraThinMaterial", shape: capsuleShape }}
+              onTapGesture={toggleExpanded}
+            >
+              {/* Inner layer carries the HEIGHT. Its change is animated by the
+                  delayed `withAnimation` transaction in setBarExpanded, so the
+                  capsule grows wide before it grows tall — both smooth. */}
+              <ZStack frame={heightFrame} clipShape={capsuleShape}>
+              {/* frosted backdrop = backdrop-blur-xl, sized to whichever body is up */}
+              {showExpandedContent ? (
+                <ZStack
+                  scaleEffect={settled ? 1 : 0.92}
+                  opacity={settled ? 1 : 0.6}
+                  animation={{
+                    animation: Animation.easeOut(0.32),
+                    value: settled,
+                  }}
+                >
+                  {expandedBody}
+                </ZStack>
+              ) : (
+                <ZStack
+                  scaleEffect={settled ? 1 : 0.92}
+                  opacity={settled ? 1 : 0.6}
+                  animation={{
+                    animation: Animation.easeOut(0.32),
+                    value: settled,
+                  }}
+                >
+                  {restingBody}
+                </ZStack>
+              )}
+              </ZStack>
+            </ZStack>
+          </ZStack>
+        );
       }}
-      padding={{ bottom: 0, trailing: 10 }}
-    >
-      <ZStack
-        frame={bodyFrame}
-        clipShape={capsuleShape}
-        shadow={{ color: "rgba(0,0,0,0.35)", radius: 20, y: 6 }}
-        onTapGesture={toggleExpanded}
-        background={{ style: "ultraThinMaterial", shape: capsuleShape }}
-        animation={{ animation: Animation.easeOut(0.35), value: expanded }}
-      >
-        {/* frosted backdrop = backdrop-blur-xl, sized to whichever body is up */}
-        <ZStack
-          frame={bodyFrame}
-          background={{ style: capsuleTint, shape: capsuleShape } as any}
-          clipShape={capsuleShape}
-        >
-          {expanded ? (
-            <ZStack
-              scaleEffect={settled ? 1 : 0.92}
-              opacity={settled ? 1 : 0.6}
-              animation={{ animation: Animation.easeOut(0.32), value: settled }}
-            >
-              {expandedBody}
-            </ZStack>
-          ) : (
-            <ZStack
-              scaleEffect={settled ? 1 : 0.92}
-              opacity={settled ? 1 : 0.6}
-              animation={{ animation: Animation.easeOut(0.32), value: settled }}
-            >
-              {restingBody}
-            </ZStack>
-          )}
-        </ZStack>
-      </ZStack>
-    </VStack>
+    </GeometryReader>
   );
 }
