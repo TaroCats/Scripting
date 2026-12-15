@@ -144,7 +144,14 @@ export const DEFAULT_SETTINGS: Settings = {
 }
 
 export function loadSettings(): Settings {
-  const raw = Storage.get<Partial<Settings>>(KEY_SETTINGS)
+  // A Storage read can fail on a locked/full container. Fall back to defaults instead of
+  // throwing out of RootView's initialiser (that would kill the app before any UI appears).
+  let raw: Partial<Settings> | null = null
+  try {
+    raw = Storage.get<Partial<Settings>>(KEY_SETTINGS)
+  } catch (error) {
+    console.log("Folia settings: load failed " + String(error))
+  }
   if (!raw || typeof raw !== "object") return { ...DEFAULT_SETTINGS }
   return {
     url: typeof raw.url === "string" ? raw.url : DEFAULT_SETTINGS.url,
@@ -192,7 +199,13 @@ export function loadSettings(): Settings {
 }
 
 export function saveSettings(settings: Settings): void {
-  Storage.set(KEY_SETTINGS, settings)
+  try {
+    Storage.set(KEY_SETTINGS, settings)
+  } catch (error) {
+    // Called synchronously from every settings toggle; a Storage failure must show a log line
+    // rather than escape the button action and terminate the script.
+    console.log("Folia settings: save failed " + String(error))
+  }
 }
 
 export function readPlayback(): PlaybackState | null {

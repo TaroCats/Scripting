@@ -19,8 +19,9 @@ import {
   useState,
 } from "scripting"
 import { allCacheEntries, type CacheEntryInfo } from "./cacheStore"
-import { formatTime, hostOnly, withScheme } from "../shared/storage"
-import type { CacheCategory, CacheUsage, DeviceHingeContext, PlaybackState, Settings, TransportAction, WebPreferences } from "../shared/types"
+import { hostOnly } from "../shared/storage"
+import { normalizeWebPreferences } from "../shared/webPreferences"
+import type { CacheCategory, CacheUsage, DeviceHingeContext, Settings, TransportAction, WebPreferences } from "../shared/types"
 
 /** Human-readable byte size for the cache rows. */
 function formatBytes(bytes: number): string {
@@ -104,9 +105,16 @@ const CACHE_ROWS: { category: CacheCategory; label: string }[] = [
 
 const CACHE_LIMITS_GB = [0, 2, 5, 10, 20, 50]
 
+/** Complete set of empty buckets. Never hand `undefined` to CacheDetailView (reduce/length). */
+const EMPTY_CACHE_ENTRIES: Record<CacheCategory, CacheEntryInfo[]> = {
+  playlist: [], lyrics: [], cover: [], media: [], analysis: [], volumeBalance: [],
+}
+
 export type SettingsViewProps = {
   settings: Settings
-  now: PlaybackState | null
+  /** Only the play/pause flag is needed (wake-lock decision). A primitive keeps the sheet
+   * element stable across the engine's 500 ms playback-state ticks. */
+  isPlaying: boolean
   confirmClose: boolean
   hingeStatus: DeviceHingeContext["status"]
   onSettings: (next: Settings) => void
@@ -228,9 +236,12 @@ const LYRIC_QUALITY_OPTIONS: { value: WebPreferences["lyricRenderQuality"]; labe
 
 export function SettingsView(props: SettingsViewProps) {
   const s = props.settings
-  const web = s.web
+  // loadSettings() already normalises this, but the sheet may also receive freshly committed
+  // settings that bypassed it. Normalising again here guarantees every Picker has a valid value
+  // and no dirty type can reach the WebView injection script.
+  const web = normalizeWebPreferences(s.web)
   const setWeb = <K extends keyof WebPreferences>(key: K, value: WebPreferences[K]) => {
-    props.onWebPreference({ ...web, [key]: value })
+    props.onWebPreference(normalizeWebPreferences({ ...web, [key]: value }))
   }
   // Local, uncommitted connection edits. Initialised from persisted settings on mount; the sheet
   // is recreated whenever it is opened, so a discarded edit never leaks back in later.
@@ -242,19 +253,34 @@ export function SettingsView(props: SettingsViewProps) {
   // Cache detail rows used to call cacheEntries() during every render — six synchronous directory
   // scans + JSON reads per keystroke. Snapshot them once per cache refresh instead; typing only
   // changes `draft`, so this memo stays valid and the disk is never touched while typing.
-  const cacheDetailEntries = useMemo(() => allCacheEntries(), [props.cacheUsage])
+  // Final safety net: even if a future storage backend throws, a complete empty bucket set keeps
+  // the sheet renderable (a missing bucket crashes CacheDetailView on reduce/length).
+  const cacheDetailEntries = useMemo(() => {
+    try {
+      return allCacheEntries()
+    } catch (error) {
+      console.log("Folia settings: cache snapshot failed " + String(error))
+      return EMPTY_CACHE_ENTRIES
+    }
+  }, [props.cacheUsage])
 
   // Result of the one-tap web-asset janitor. Kept local to the sheet so the confirmation is
   // visible right under the button; no global state needs to change for a file cleanup.
   const [cleanupResult, setCleanupResult] = useState<string | null>(null)
   const runCleanupWebAssets = () => {
-    const result = props.onCleanupWebAssets()
-    if (result.error != null) {
-      setCleanupResult(result.error)
-    } else if (result.removed === 0) {
-      setCleanupResult(`无需清理，${result.referenced} 个文件都在使用中`)
-    } else {
-      setCleanupResult(`已清理 ${result.removed} 个旧文件，释放 ${formatBytes(result.freedBytes)}`)
+    try {
+      const result = props.onCleanupWebAssets()
+      if (result.error != null) {
+        setCleanupResult(result.error)
+      } else if (result.removed === 0) {
+        setCleanupResult(`无需清理，${result.referenced} 个文件都在使用中`)
+      } else {
+        setCleanupResult(`已清理 ${result.removed} 个旧文件，释放 ${formatBytes(result.freedBytes)}`)
+      }
+    } catch (error) {
+      // The janitor walks the whole bundled web tree; a permission error must show a message
+      // instead of escaping the button action and terminating the script.
+      setCleanupResult("清理失败：" + String(error))
     }
   }
 
@@ -290,7 +316,11 @@ export function SettingsView(props: SettingsViewProps) {
   // Ask the page for a fresh cache snapshot whenever the settings sheet opens. The answer
   // arrives over the bridge and updates engine.cacheUsage, which flows back through props.
   useEffect(() => {
-    props.onRefreshCache()
+    try {
+      props.onRefreshCache()
+    } catch (error) {
+      console.log("Folia settings: initial cache refresh failed " + String(error))
+    }
   }, [])
   const setMediaCache = (enabled: boolean) => {
     props.onSettings({ ...s, mediaCacheEnabled: enabled })
@@ -355,7 +385,7 @@ export function SettingsView(props: SettingsViewProps) {
             value={s.keepAwake}
             onChanged={(value) => {
               props.onSettings({ ...s, keepAwake: value })
-              props.onWakeLock(value && (props.now?.playing ?? false))
+              props.onWakeLock(value && props.isPlaying)
             }}
           />
         </Section>
@@ -407,7 +437,7 @@ export function SettingsView(props: SettingsViewProps) {
               destination={
                 <CacheDetailView
                   label={label}
-                  entries={cacheDetailEntries[category]}
+                  entries={cacheDetailEntries[category] ?? []}
                   onClear={() => props.onClearCache(category)}
                 />
               }
@@ -633,7 +663,6 @@ export function SettingsView(props: SettingsViewProps) {
         </Section>
 
         {/* 「资料库与卡片」设置已按用户要求移除。 */}
-
         <Section header={<Text font="footnote" foregroundStyle="secondaryLabel">播放页设置</Text>}>
           <Picker
             title="歌词样式"
@@ -654,16 +683,6 @@ export function SettingsView(props: SettingsViewProps) {
             ))}
           </Picker>
           <Toggle title="播放页透明背景" value={web.transparentPlayerBackground} onChanged={(v) => setWeb("transparentPlayerBackground", v)} />
-          <Picker
-            title="底部控制栏偏移"
-            value={web.playerBottomBarOffset}
-            onChanged={(v: number) => setWeb("playerBottomBarOffset", v)}
-          >
-            {[0, 10, 20, 30, 40].map((v) => (
-              <Text key={v} tag={v}>{v} pt</Text>
-            ))}
-          </Picker>
-          <Toggle title="自动隐藏控制栏" value={web.autoHidePlayerChrome} onChanged={(v) => setWeb("autoHidePlayerChrome", v)} />
           <Picker
             title="歌词字号"
             value={web.lyricsFontScale}
@@ -691,24 +710,19 @@ export function SettingsView(props: SettingsViewProps) {
               <Text key={v} tag={v}>{v === 0 ? "不调整" : `${v > 0 ? "+" : ""}${v} ms`}</Text>
             ))}
           </Picker>
-          <Toggle title="本地歌词优先" value={web.localLyricsPriority} onChanged={(v) => setWeb("localLyricsPriority", v)} />
           <Toggle title="显示字幕翻译" value={web.showSubtitleTranslation} onChanged={(v) => setWeb("showSubtitleTranslation", v)} />
         </Section>
 
         <Section
-          header={<Text font="footnote" foregroundStyle="secondaryLabel">日志</Text>}
+          header={<Text font="footnote" foregroundStyle="secondaryLabel">日志（{props.logCount} 条）</Text>}
           footer={
             <Text font="footnote" foregroundStyle="secondaryLabel">
               记录播放与桥接事件，仅保留最近 1 日。
             </Text>
           }
         >
-          <HStack spacing={8}>
-            <Text font="body">日志（{props.logCount} 条）</Text>
-            <Spacer />
-            <Button title="复制" action={props.onCopyLogs} />
-            <Button title="清空" role="destructive" action={props.onClearLogs} />
-          </HStack>
+          <Button title="复制" action={props.onCopyLogs} />
+          <Button title="清空" role="destructive" action={props.onClearLogs} />
         </Section>
 
         <Section header={<Text font="footnote" foregroundStyle="secondaryLabel">上游</Text>}>

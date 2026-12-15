@@ -49,6 +49,9 @@ function isAnalysisKey(key: string): boolean {
 
 /** Same prefix rules as the web cacheUsage.ts; the app now owns categorisation. */
 export function categoryOfKey(key: string): CacheCategory | null {
+  // A torn/legacy JSON file can yield a non-string key. Guard before any String method —
+  // this function runs during SettingsView render, so a TypeError here crashes the sheet.
+  if (typeof key !== "string" || key.length === 0) return null
   if (
     USER_CACHE_KEYS.has(key) ||
     key.startsWith("playlist_") ||
@@ -81,6 +84,41 @@ function tableOf(key: string): CacheTable {
   return "api_cache"
 }
 
+/**
+ * Validate a JSON file that was parsed from the cache directory. A file can be torn by an
+ * interrupted write, written by an older build, or dropped in by the OS; `JSON.parse` succeeding
+ * is not enough to trust the shape. SettingsView renders (sorts/reduces/formats) these rows, so
+ * one malformed entry must be discarded here instead of crashing the settings sheet.
+ */
+function parseEntry(raw: unknown): StoredEntry | null {
+  if (!raw || typeof raw !== "object") return null
+  const value = raw as Partial<StoredEntry>
+  if (typeof value.key !== "string" || value.key.length === 0) return null
+  if (value.kind !== "json" && value.kind !== "blob") return null
+  if (typeof value.timestamp !== "number" || !Number.isFinite(value.timestamp)) return null
+  if (typeof value.size !== "number" || !Number.isFinite(value.size) || value.size < 0) return null
+  const table: CacheTable =
+    CACHE_TABLES.indexOf(value.table as CacheTable) >= 0
+      ? (value.table as CacheTable)
+      : tableOf(value.key)
+  return {
+    key: value.key,
+    table,
+    kind: value.kind,
+    data: value.data,
+    ...(typeof value.mime === "string" ? { mime: value.mime } : {}),
+    timestamp: value.timestamp,
+    size: value.size,
+  }
+}
+
+/** Fresh zeroed usage snapshot — never let a failed scan leave a category undefined. */
+function emptyCacheUsage(): CacheUsage {
+  return {
+    playlist: 0, lyrics: 0, cover: 0, media: 0, analysis: 0, volumeBalance: 0, mediaCount: 0,
+  }
+}
+
 function rootDir(): string {
   return Path.join(FileManager.documentsDirectory, "folia-cache")
 }
@@ -88,44 +126,77 @@ function tableDir(table: CacheTable): string {
   return Path.join(rootDir(), table)
 }
 function entryPath(table: CacheTable, key: string): string {
-  const raw = Data.fromRawString(table + ":" + key, "utf8")
-  const hash = raw != null
-    ? Crypto.md5(raw).toHexString()
-    : key.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 60)
+  let hash: string
+  try {
+    const raw = Data.fromRawString(table + ":" + key, "utf8")
+    hash = raw != null
+      ? Crypto.md5(raw).toHexString()
+      : key.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 60)
+  } catch {
+    // Hashing is only a filename; fall back to a safe literal name rather than throw.
+    hash = key.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 60)
+  }
   return Path.join(tableDir(table), hash + ".json")
 }
 
 let initialized = false
-/** Create the cache directories once. Safe before any read/write. */
+/**
+ * Create the cache directories once. Every call is guarded: a permission change, a file that
+ * occupies a directory name, or a locked container must never abort a render (the settings
+ * sheet calls the scan synchronously while opening). Mark initialised first so a partial
+ * failure is not retried on every render; the individual reads/writes guard themselves.
+ */
 export function ensureCacheStore(): void {
   if (initialized) return
-  for (const table of CACHE_TABLES) FileManager.createDirectorySync(tableDir(table), true)
   initialized = true
+  for (const table of CACHE_TABLES) {
+    try {
+      FileManager.createDirectorySync(tableDir(table), true)
+    } catch (error) {
+      console.log("Folia cache: mkdir failed " + table + " " + String(error))
+    }
+  }
 }
 
 function readEntry(table: CacheTable, key: string): StoredEntry | null {
-  const path = entryPath(table, key)
-  if (!FileManager.existsSync(path)) return null
   try {
-    return JSON.parse(FileManager.readAsStringSync(path, "utf8")) as StoredEntry
+    const path = entryPath(table, key)
+    if (!FileManager.existsSync(path)) return null
+    return parseEntry(JSON.parse(FileManager.readAsStringSync(path, "utf8")))
   } catch {
     return null
   }
 }
 
 function writeEntry(entry: StoredEntry): void {
-  const data = Data.fromRawString(JSON.stringify(entry), "utf8")
-  if (data != null) FileManager.writeAsDataSync(entryPath(entry.table, entry.key), data)
+  try {
+    const serialized = JSON.stringify(entry)
+    const data = Data.fromRawString(serialized, "utf8")
+    if (data != null) FileManager.writeAsDataSync(entryPath(entry.table, entry.key), data)
+  } catch (error) {
+    // A failed cache write must never break playback or the UI that triggered it.
+    console.log("Folia cache: write failed " + String(error))
+  }
 }
 
 function listEntries(): StoredEntry[] {
   ensureCacheStore()
   const out: StoredEntry[] = []
   for (const table of CACHE_TABLES) {
-    for (const name of FileManager.readDirectorySync(tableDir(table))) {
+    // A single unreadable bucket (deleted dir, permission change, auto-update replacing the
+    // tree) must not abort the whole scan — skip it and keep the other buckets.
+    let names: string[]
+    try {
+      names = FileManager.readDirectorySync(tableDir(table))
+    } catch (error) {
+      console.log("Folia cache: readdir failed " + table + " " + String(error))
+      continue
+    }
+    for (const name of names) {
       if (!name.endsWith(".json")) continue
       try {
-        out.push(JSON.parse(FileManager.readAsStringSync(Path.join(tableDir(table), name), "utf8")) as StoredEntry)
+        const parsed = parseEntry(JSON.parse(FileManager.readAsStringSync(Path.join(tableDir(table), name), "utf8")))
+        if (parsed != null) out.push(parsed)
       } catch {
         // Skip a torn or foreign file; never let one bad file break the whole cache.
       }
@@ -150,18 +221,29 @@ export function cacheGet(key: string): CacheGetResult {
 }
 
 export function cachePut(key: string, kind: "json" | "blob", data: unknown, mime?: string): void {
-  ensureCacheStore()
-  const size = typeof data === "string" ? data.length : (JSON.stringify(data)?.length ?? 0)
-  writeEntry({ key, table: tableOf(key), kind, data, mime, timestamp: Date.now(), size })
-  // Audio is the only bounded category; trim immediately after a write so the GB ceiling
-  // takes effect on the WKWebView route just as it does via Electron's saveAudioCache.
-  if (key.startsWith("audio_")) pruneCache()
+  const safeKey = typeof key === "string" ? key : ""
+  try {
+    ensureCacheStore()
+    let size = 0
+    try {
+      size = typeof data === "string" ? data.length : (JSON.stringify(data)?.length ?? 0)
+    } catch {
+      // Non-serializable payloads still get cached; only the reported size is approximate.
+      size = 0
+    }
+    writeEntry({ key: safeKey, table: tableOf(safeKey), kind, data, mime, timestamp: Date.now(), size })
+    // Audio is the only bounded category; trim immediately after a write so the GB ceiling
+    // takes effect on the WKWebView route just as it does via Electron's saveAudioCache.
+    if (safeKey.startsWith("audio_")) pruneCache()
+  } catch (error) {
+    console.log("Folia cache: put failed " + String(error))
+  }
 }
 
 export function cacheDelete(key: string): boolean {
-  const path = entryPath(tableOf(key), key)
-  if (!FileManager.existsSync(path)) return false
   try {
+    const path = entryPath(tableOf(key), key)
+    if (!FileManager.existsSync(path)) return false
     FileManager.removeSync(path)
     return true
   } catch {
@@ -170,22 +252,29 @@ export function cacheDelete(key: string): boolean {
 }
 
 export function cacheKeys(prefixes: string[]): string[] {
-  const entries = listEntries()
-  if (prefixes.length === 0) return entries.map((e) => e.key)
-  return entries
-    .filter((e) => prefixes.some((p) => e.key.startsWith(p)))
-    .map((e) => e.key)
+  try {
+    const entries = listEntries()
+    if (prefixes.length === 0) return entries.map((e) => e.key)
+    return entries
+      .filter((e) => prefixes.some((p) => e.key.startsWith(p)))
+      .map((e) => e.key)
+  } catch (error) {
+    console.log("Folia cache: keys scan failed " + String(error))
+    return []
+  }
 }
 
 export function cacheUsage(): CacheUsage {
-  const usage: CacheUsage = {
-    playlist: 0, lyrics: 0, cover: 0, media: 0, analysis: 0, volumeBalance: 0, mediaCount: 0,
-  }
-  for (const entry of listEntries()) {
-    const category = categoryOfKey(entry.key)
-    if (category == null) continue
-    usage[category] += entry.size
-    if (category === "media" && entry.key.startsWith("audio_")) usage.mediaCount += 1
+  const usage = emptyCacheUsage()
+  try {
+    for (const entry of listEntries()) {
+      const category = categoryOfKey(entry.key)
+      if (category == null) continue
+      usage[category] += entry.size
+      if (category === "media" && entry.key.startsWith("audio_")) usage.mediaCount += 1
+    }
+  } catch (error) {
+    console.log("Folia cache: usage scan failed " + String(error))
   }
   return usage
 }
@@ -204,66 +293,95 @@ export type CacheEntryInfo = {
  * entries make up a bucket instead of only an aggregate byte count.
  */
 export function cacheEntries(category: CacheCategory): CacheEntryInfo[] {
-  return listEntries()
-    .filter((entry) => categoryOfKey(entry.key) === category)
-    .map((entry) => ({
-      key: entry.key,
-      size: entry.size,
-      timestamp: entry.timestamp,
-      kind: entry.kind,
-      ...(entry.mime ? { mime: entry.mime } : {}),
-    }))
-    .sort((a, b) => b.timestamp - a.timestamp)
+  try {
+    return listEntries()
+      .filter((entry) => categoryOfKey(entry.key) === category)
+      .map((entry) => ({
+        key: entry.key,
+        size: entry.size,
+        timestamp: entry.timestamp,
+        kind: entry.kind,
+        ...(entry.mime ? { mime: entry.mime } : {}),
+      }))
+      .sort((a, b) => b.timestamp - a.timestamp)
+  } catch (error) {
+    console.log("Folia cache: entries scan failed " + String(error))
+    return []
+  }
 }
 
 /**
  * All six categories in a single directory pass. Opening the settings sheet previously called
  * cacheEntries() once per category — six full scans of the cache directories — which stalled
  * typing whenever the sheet re-rendered. Callers should memoise the result per cache refresh.
+ *
+ * CRITICAL: always return all six buckets, even on a scan failure. SettingsView indexes this
+ * result directly (`cacheDetailEntries[category]`); a missing bucket makes CacheDetailView call
+ * reduce() on undefined and crashes the app the moment the user taps a cache row.
  */
 export function allCacheEntries(): Record<CacheCategory, CacheEntryInfo[]> {
   const buckets: CacheCategory[] = ["playlist", "lyrics", "cover", "media", "analysis", "volumeBalance"]
   const grouped = {} as Record<CacheCategory, CacheEntryInfo[]>
   for (const category of buckets) grouped[category] = []
-  for (const entry of listEntries()) {
-    const category = categoryOfKey(entry.key)
-    if (category == null) continue
-    grouped[category].push({
-      key: entry.key,
-      size: entry.size,
-      timestamp: entry.timestamp,
-      kind: entry.kind,
-      ...(entry.mime ? { mime: entry.mime } : {}),
-    })
+  try {
+    for (const entry of listEntries()) {
+      const category = categoryOfKey(entry.key)
+      if (category == null) continue
+      grouped[category].push({
+        key: entry.key,
+        size: entry.size,
+        timestamp: entry.timestamp,
+        kind: entry.kind,
+        ...(entry.mime ? { mime: entry.mime } : {}),
+      })
+    }
+    for (const category of buckets) grouped[category].sort((a, b) => b.timestamp - a.timestamp)
+  } catch (error) {
+    console.log("Folia cache: all-entries scan failed " + String(error))
   }
-  for (const category of buckets) grouped[category].sort((a, b) => b.timestamp - a.timestamp)
   return grouped
 }
 
 export function cacheClear(category: CacheCategory): number {
   let removed = 0
-  for (const entry of listEntries()) {
-    if (categoryOfKey(entry.key) !== category) continue
-    if (cacheDelete(entry.key)) removed += 1
+  try {
+    for (const entry of listEntries()) {
+      if (categoryOfKey(entry.key) !== category) continue
+      if (cacheDelete(entry.key)) removed += 1
+    }
+  } catch (error) {
+    console.log("Folia cache: clear failed " + String(error))
   }
   return removed
 }
 
 export function cacheClearAll(): number {
   let removed = 0
-  for (const entry of listEntries()) {
-    if (cacheDelete(entry.key)) removed += 1
+  try {
+    for (const entry of listEntries()) {
+      if (cacheDelete(entry.key)) removed += 1
+    }
+  } catch (error) {
+    console.log("Folia cache: clearAll failed " + String(error))
   }
   return removed
 }
 
 export function getCacheLimitGb(): number {
-  const raw = Storage.get<number>(LIMIT_KEY)
-  return typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : 0
+  try {
+    const raw = Storage.get<number>(LIMIT_KEY)
+    return typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : 0
+  } catch {
+    return 0
+  }
 }
 
 export function setCacheLimitGb(gb: number): void {
-  Storage.set(LIMIT_KEY, Number.isFinite(gb) && gb >= 0 ? gb : 0)
+  try {
+    Storage.set(LIMIT_KEY, Number.isFinite(gb) && gb >= 0 ? gb : 0)
+  } catch (error) {
+    console.log("Folia cache: set limit failed " + String(error))
+  }
   pruneCache()
 }
 
@@ -273,10 +391,15 @@ export function pruneCache(): number {
   if (ceiling <= 0) return 0
   let total = 0
   const media: StoredEntry[] = []
-  for (const entry of listEntries()) {
-    if (categoryOfKey(entry.key) !== "media") continue
-    total += entry.size
-    media.push(entry)
+  try {
+    for (const entry of listEntries()) {
+      if (categoryOfKey(entry.key) !== "media") continue
+      total += entry.size
+      media.push(entry)
+    }
+  } catch (error) {
+    console.log("Folia cache: prune scan failed " + String(error))
+    return 0
   }
   if (total <= ceiling) return 0
   media.sort((a, b) => a.timestamp - b.timestamp)

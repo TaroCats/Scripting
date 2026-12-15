@@ -272,9 +272,15 @@ export function usePlayerEngine(settings: Settings) {
   // --- Cache management (web build owns the bytes; native UI drives the same service) --------
   /** Read the app-owned cache store directly: counts are true even if the page cache bridge is down. */
   const refreshCacheUsage = () => {
-    const usage = readAppCacheUsage()
-    writeCacheUsage(usage)
-    setCacheUsage(usage)
+    try {
+      const usage = readAppCacheUsage()
+      writeCacheUsage(usage)
+      setCacheUsage(usage)
+    } catch (error) {
+      // Called from the settings sheet's mount effect and from the native cache sink. A single
+      // failed directory scan must never abort the effect/lifecycle and take down the app.
+      console.log("Folia: refresh cache failed " + String(error))
+    }
   }
   /** Native end-of-track cache writes must follow the same switch as the page's cache service. */
   useEffect(() => {
@@ -302,19 +308,29 @@ export function usePlayerEngine(settings: Settings) {
    * no longer matches (both loaders check this), so rapid switching is safe.
    */
   const syncMusicLibrary = () => {
-    const s = settingsRef.current
-    const sink = (snapshot: QueueSnapshot) => {
-      writeQueue(snapshot)
-      if (!closed.current) setQueue(snapshot)
-    }
-    if (s.musicLibraryType === "lemon") {
-      deactivateNavidromeQueue()
-      if (s.lemonEnabled) void loadLemonLibrary(s, sink)
-      else deactivateLemonQueue()
-    } else {
-      deactivateLemonQueue()
-      if (s.navidromeEnabled) void loadNavidromeLibrary(s, sink)
-      else deactivateNavidromeQueue()
+    try {
+      const s = settingsRef.current
+      const sink = (snapshot: QueueSnapshot) => {
+        try {
+          writeQueue(snapshot)
+          if (!closed.current) setQueue(snapshot)
+        } catch (error) {
+          console.log("Folia: queue sink failed " + String(error))
+        }
+      }
+      if (s.musicLibraryType === "lemon") {
+        deactivateNavidromeQueue()
+        if (s.lemonEnabled) void loadLemonLibrary(s, sink)
+        else deactivateLemonQueue()
+      } else {
+        deactivateLemonQueue()
+        if (s.navidromeEnabled) void loadNavidromeLibrary(s, sink)
+        else deactivateNavidromeQueue()
+      }
+    } catch (error) {
+      // "保存" / reload calls this synchronously from the settings sheet; a bad stored library
+      // snapshot must not escape into the button handler and terminate the script.
+      console.log("Folia: sync library failed " + String(error))
     }
   }
 
@@ -584,7 +600,18 @@ export function usePlayerEngine(settings: Settings) {
    * reference closure over the served bundle and deletes only unreferenced hashed files under
    * web/assets. No page reload is needed — the current DOM already loaded the files it uses.
    */
-  const cleanupWebAssets = (): WebAssetsReport => cleanupUnusedWebAssets()
+  const cleanupWebAssets = (): WebAssetsReport => {
+    try {
+      return cleanupUnusedWebAssets()
+    } catch (error) {
+      // The janitor recursively walks Script.directory/web; an unexpected host error must be
+      // reported in the sheet, not thrown out of the button action.
+      return {
+        scanned: 0, referenced: 0, removed: 0, freedBytes: 0, removedNames: [],
+        error: "清理失败：" + String(error),
+      }
+    }
+  }
 
   const reload = () => {
     if (closed.current) return
@@ -628,7 +655,11 @@ export function usePlayerEngine(settings: Settings) {
   }
 
   const setWakeLock = (enabled: boolean) => {
-    Device.setWakeLockEnabled(enabled)
+    try {
+      Device.setWakeLockEnabled(enabled)
+    } catch (error) {
+      console.log("Folia: wake lock failed " + String(error))
+    }
   }
 
   playerRuntime.shutdown = shutdown

@@ -4,10 +4,19 @@ import type { DeviceHingeContext, Settings } from "../shared/types"
 import { appLogCount, appLogText, clearAppLog } from "./appLog"
 import { PlayerSurface } from "./PlayerChrome"
 import { QueueView } from "./QueueView"
-import { SettingsView } from "./SettingsView"
+import { SettingsView, type SettingsViewProps } from "./SettingsView"
 import { usePlayerEngine } from "./usePlayerEngine"
 
 type SheetKind = "none" | "settings" | "queue"
+
+/** Sheet callbacks, held behind a ref so the sheet element stays stable across engine ticks. */
+type SettingsActions = Pick<
+  SettingsViewProps,
+  | "onSettings" | "onClose" | "onDone" | "onReload" | "onWebPreference" | "onTestConnection"
+  | "onClearWebViewCache" | "onCleanupWebAssets" | "onCopyLogs" | "onClearLogs"
+  | "onTransport" | "onClearDisplay" | "onWakeLock" | "onMixWithOthers"
+  | "onRefreshCache" | "onClearCache" | "onClearAllCaches" | "onMediaCache" | "onCacheLimit"
+>
 
 export function PlayerView(props: {
   settings: Settings
@@ -39,41 +48,88 @@ export function PlayerView(props: {
     setTimeout(() => props.onClose(), 60)
   }
 
-  const settingsSheet = (
-    <SettingsView
-      settings={props.settings}
-      now={engine.now}
-      confirmClose={confirmClose}
-      hingeStatus={hingeStatus}
-      onSettings={props.onSettings}
-      onConfirmClose={setConfirmClose}
-      onClose={closeApp}
-      onDone={() => setSheet("none")}
-      onReload={() => engine.reload()}
-      onWebPreference={(web) => {
-        props.onSettings({ ...props.settings, web })
-        void engine.setWebPreferenceAndReload(web)
-      }}
-      onTestConnection={(settings) => engine.testConnection(settings)}
-      onClearWebViewCache={() => { void engine.clearWebViewCache() }}
-      onCleanupWebAssets={() => engine.cleanupWebAssets()}
-      onCopyLogs={() => { void Pasteboard.setString(appLogText()) }}
-      onClearLogs={() => { clearAppLog(); setLogRefresh((n) => n + 1) }}
-      logCount={logCount}
-      onTransport={(action) => void engine.runTransport(action)}
-      onClearDisplay={engine.clearDisplay}
-      onWakeLock={engine.setWakeLock}
-      onMixWithOthers={(enabled) => engine.setMixWithOthers(enabled)}
-      cacheUsage={engine.cacheUsage}
-      onRefreshCache={engine.refreshCacheUsage}
-      onClearCache={engine.clearCacheCategory}
-      onClearAllCaches={engine.clearAllCaches}
-      onMediaCache={engine.setMediaCache}
-      onCacheLimit={engine.setCacheLimitGb}
-      navidromeTotal={engine.queue?.navidromeTotal ?? null}
-      lemonTotal={engine.queue?.lemonTotal ?? null}
-      navidromeSynced={engine.queue?.tracks.length ?? 0}
-    />
+  // All sheet callbacks are rebuilt from the current closure every render but held behind a
+  // stable ref, so the memoised sheet element can survive engine state ticks without ever
+  // calling a stale engine/settings function.
+  const buildActions = (): SettingsActions => ({
+    onSettings: props.onSettings,
+    onClose: closeApp,
+    onDone: () => setSheet("none"),
+    onReload: () => engine.reload(),
+    onWebPreference: (web) => {
+      props.onSettings({ ...props.settings, web })
+      void engine.setWebPreferenceAndReload(web)
+    },
+    onTestConnection: (settings) => engine.testConnection(settings),
+    onClearWebViewCache: () => { void engine.clearWebViewCache() },
+    onCleanupWebAssets: () => engine.cleanupWebAssets(),
+    onCopyLogs: () => {
+      try {
+        void Pasteboard.setString(appLogText())
+      } catch (error) {
+        console.log("Folia: copy logs failed " + String(error))
+      }
+    },
+    onClearLogs: () => { clearAppLog(); setLogRefresh((n) => n + 1) },
+    onTransport: (action) => void engine.runTransport(action),
+    onClearDisplay: () => engine.clearDisplay(),
+    onWakeLock: (enabled) => engine.setWakeLock(enabled),
+    onMixWithOthers: (enabled) => engine.setMixWithOthers(enabled),
+    onRefreshCache: () => engine.refreshCacheUsage(),
+    onClearCache: (category) => engine.clearCacheCategory(category),
+    onClearAllCaches: () => engine.clearAllCaches(),
+    onMediaCache: (enabled) => engine.setMediaCache(enabled),
+    onCacheLimit: (gb) => engine.setCacheLimitGb(gb),
+  })
+  const actionsRef = useRef<SettingsActions>(buildActions())
+  actionsRef.current = buildActions()
+  const actions = actionsRef
+  // engine.now ticks every 500 ms. Rebuilding the sheet element on every tick re-rendered the
+  // whole SettingsView twice a second and re-ran its mount-time cache scan whenever the host
+  // re-presented the sheet. Only real settings/UI state changes should recreate it.
+  const isPlaying = engine.now?.playing ?? false
+  const cacheUsage = engine.cacheUsage
+  const navidromeTotal = engine.queue?.navidromeTotal ?? null
+  const lemonTotal = engine.queue?.lemonTotal ?? null
+  const navidromeSynced = engine.queue?.tracks.length ?? 0
+  const settingsSheet = useMemo(
+    () => (
+      <SettingsView
+        settings={props.settings}
+        isPlaying={isPlaying}
+        confirmClose={confirmClose}
+        hingeStatus={hingeStatus}
+        onSettings={(next) => actions.current.onSettings(next)}
+        onConfirmClose={setConfirmClose}
+        onClose={() => actions.current.onClose()}
+        onDone={() => actions.current.onDone()}
+        onReload={() => actions.current.onReload()}
+        onWebPreference={(web) => actions.current.onWebPreference(web)}
+        onTestConnection={(settings) => actions.current.onTestConnection(settings)}
+        onClearWebViewCache={() => actions.current.onClearWebViewCache()}
+        onCleanupWebAssets={() => actions.current.onCleanupWebAssets()}
+        onCopyLogs={() => actions.current.onCopyLogs()}
+        onClearLogs={() => actions.current.onClearLogs()}
+        logCount={logCount}
+        onTransport={(action) => actions.current.onTransport(action)}
+        onClearDisplay={() => actions.current.onClearDisplay()}
+        onWakeLock={(enabled) => actions.current.onWakeLock(enabled)}
+        onMixWithOthers={(enabled) => actions.current.onMixWithOthers(enabled)}
+        cacheUsage={cacheUsage}
+        onRefreshCache={() => actions.current.onRefreshCache()}
+        onClearCache={(category) => actions.current.onClearCache(category)}
+        onClearAllCaches={() => actions.current.onClearAllCaches()}
+        onMediaCache={(enabled) => actions.current.onMediaCache(enabled)}
+        onCacheLimit={(gb) => actions.current.onCacheLimit(gb)}
+        navidromeTotal={navidromeTotal}
+        lemonTotal={lemonTotal}
+        navidromeSynced={navidromeSynced}
+      />
+    ),
+    [
+      props.settings, isPlaying, confirmClose, hingeStatus, logCount, cacheUsage,
+      navidromeTotal, lemonTotal, navidromeSynced,
+    ],
   )
 
   // engine.now ticks every 500 ms; without this memo the whole 1700-row queue List would be
