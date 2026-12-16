@@ -70,6 +70,28 @@ function writeLibrary(source: LibrarySource, cache: NavidromeLibraryCache): void
   }
 }
 
+/**
+ * Run `fn` on the main thread, or inline when already there. Any work that touches React state,
+ * the WebView bridge or other UI-bound APIs must go through this when it can originate off-main.
+ */
+export function runOnMain(fn: () => void): void {
+  const guarded = (): void => {
+    try {
+      fn()
+    } catch (error) {
+      // A runInMain callback does not propagate its throw back to the caller's promise chain, so
+      // contain it here or it becomes an uncaught exception on the main thread.
+      console.log("Folia: main-thread update failed " + String(error))
+    }
+  }
+  const thread = typeof Thread !== "undefined" ? (Thread as any) : null
+  if (thread != null && thread.isMainThread === false && typeof thread.runInMain === "function") {
+    thread.runInMain(guarded)
+  } else {
+    guarded()
+  }
+}
+
 const flagListeners = new Set<() => void>()
 
 /** Queue modules subscribe here to refresh their snapshot after a flag change. */
@@ -81,7 +103,9 @@ export function addAudioCacheFlagListener(listener: () => void): () => void {
 }
 
 function notifyFlagListeners(): void {
-  const fire = (): void => {
+  // A cache prune can clear flags from inside cachePut's background transaction. Queue listeners
+  // push a React state update, so always deliver them on the main thread regardless of caller.
+  runOnMain(() => {
     for (const listener of flagListeners) {
       try {
         listener()
@@ -89,15 +113,7 @@ function notifyFlagListeners(): void {
         console.log("Folia audio flag: listener failed " + String(error))
       }
     }
-  }
-  // A cache prune can clear flags from inside cachePut's background transaction. Queue listeners
-  // push a React state update, so always deliver them on the main thread regardless of caller.
-  const thread = typeof Thread !== "undefined" ? (Thread as any) : null
-  if (thread != null && thread.isMainThread === false && typeof thread.runInMain === "function") {
-    thread.runInMain(fire)
-  } else {
-    fire()
-  }
+  })
 }
 
 /**

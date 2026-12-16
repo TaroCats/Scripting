@@ -107,7 +107,15 @@ function buildUrl(
   return config.serverUrl + "/rest/" + endpoint + "?" + query
 }
 
-/** Fetch a Subsonic endpoint and return its `subsonic-response` envelope, or null on failure. */
+/**
+ * Fetch a Subsonic endpoint and return its `subsonic-response` envelope, or null on failure.
+ *
+ * NOTE: no `timeout` is passed to `fetch()`. Scripting implements that option with a Timer, which
+ * requires the script's active JS execution on the main queue. The incremental library refresh
+ * now runs on a background thread and resumes off the main queue after its awaits, so a `timeout`
+ * here throws "Timer requires its active script on the main JS execution queue" and aborts the
+ * whole rescan. Transport-level timeouts still bound a hung request, so dropping it is safe.
+ */
 async function fetchJson(
   config: NavidromeConfig,
   endpoint: string,
@@ -115,7 +123,7 @@ async function fetchJson(
 ): Promise<any | null> {
   const url = buildUrl(config, endpoint, extra)
   try {
-    const response = await fetch(url, { timeout: 20, allowInsecureRequest: true })
+    const response = await fetch(url, { allowInsecureRequest: true })
     if (!response.ok) {
       console.log("Folia navidrome: " + endpoint + " HTTP " + response.status)
       return null

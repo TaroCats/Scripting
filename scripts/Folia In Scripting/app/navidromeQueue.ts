@@ -8,7 +8,7 @@
  * is enforced (the old web queue only wrapped when loop mode was 'all').
  */
 import type { QueueSnapshot, QueueTrack, Settings } from "../shared/types"
-import { addAudioCacheFlagListener, backfillAudioCachedFlags, withAudioCachedFlags } from "./audioCacheFlag"
+import { addAudioCacheFlagListener, backfillAudioCachedFlags, runOnMain, withAudioCachedFlags } from "./audioCacheFlag"
 import {
   fetchTrackById,
   getStreamUrl,
@@ -49,6 +49,12 @@ let onChange: ((snapshot: QueueSnapshot) => void) | null = null
 let serverTotal: number | null = null
 /** Monotonic token: a slow playById lookup for an older song must not overwrite a newer load. */
 let playSeq = 0
+/**
+ * Generation token for incremental refreshes. Bumped on every load/deactivate and on every new
+ * refresh so a background refresh that finishes late (after a settings reload or a backend switch)
+ * cannot overwrite the queue with a stale snapshot.
+ */
+let refreshSeq = 0
 
 function snapshot(): QueueSnapshot {
   // Reuse the mapped array whenever the source is unchanged, so a current-index-only change
@@ -216,6 +222,8 @@ export async function loadNavidromeLibrary(
   const cfg = readNavidromeConfig(settings)
   config = cfg
   onChange = onQueueChange
+  // Invalidate any refresh still in flight from a previous session/config before installing this one.
+  refreshSeq += 1
   if (cfg == null) {
     playSeq += 1
     tracks = []
@@ -265,23 +273,40 @@ export async function loadNavidromeLibrary(
  * Incrementally refresh the persisted library, then reconcile the in-memory queue with it.
  * The current song is preserved by id (its position may shift as other albums change), so a
  * background refresh never interrupts what AVPlayer is sounding.
+ *
+ * All heavy work (network paging + persisted library write + flag re-read) runs on a background
+ * thread via Thread.runInBackground. That API resumes the continuation on the thread that called
+ * it, so the state swap + pushQueue below land on the main thread (React state + WebView bridge).
+ * A generation token drops the result if a newer load/deactivate/refresh superseded this one.
  */
-async function refreshInBackground(cfg: NavidromeConfig): Promise<void> {
-  try {
+function refreshInBackground(cfg: NavidromeConfig): void {
+  const seq = ++refreshSeq
+  void Thread.runInBackground(async () => {
     const result = await refreshLibrary(cfg)
-    if (config !== cfg) return
-    const currentId = currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex].id : ""
-    // Re-read flags after the refresh wrote the library JSON: a concurrently finished backfill or
-    // download must not be lost just because the refreshed rows were built before that write.
-    tracks = withAudioCachedFlags(result.tracks, "navidrome")
-    serverTotal = result.serverTotal
-    currentIndex = currentId ? tracks.findIndex((t) => t.id === currentId) : -1
-    pushQueue()
-    console.log("Folia navidrome queue: applied " + result.tracks.length + " songs from incremental refresh")
-  } catch (error) {
+    // Still on the background thread: re-read the flags from the freshly-written library JSON so a
+    // concurrent backfill/download flag is not lost, before handing the rows back to the main thread.
+    return {
+      tracks: withAudioCachedFlags(result.tracks, "navidrome"),
+      serverTotal: result.serverTotal,
+      total: result.tracks.length,
+    }
+  }).then((result) => {
+    // State swap + pushQueue touch React state and the WebView bridge: force them onto the main
+    // thread (runInBackground normally resumes on its caller, but do not rely on that).
+    runOnMain(() => {
+      // Guard against stale/expired results at apply time, not just at dispatch time.
+      if (seq !== refreshSeq || config !== cfg) return
+      const currentId = currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex].id : ""
+      tracks = result.tracks
+      serverTotal = result.serverTotal
+      currentIndex = currentId ? tracks.findIndex((t) => t.id === currentId) : -1
+      pushQueue()
+      console.log("Folia navidrome queue: applied " + result.total + " songs from incremental refresh")
+    })
+  }).catch((error) => {
     // Keep the cached queue on any refresh failure (offline / server error).
     console.log("Folia navidrome queue: incremental refresh failed, keeping cache " + String(error))
-  }
+  })
 }
 
 /** Drop the persisted library so the next launch performs a fresh full scan. */
@@ -292,6 +317,7 @@ export function resetNavidromeLibrary(): void {
 /** Give the queue back to the web page when Navidrome is switched off. */
 export function deactivateNavidromeQueue(): void {
   playSeq += 1
+  refreshSeq += 1
   tracks = []
   currentIndex = -1
   config = null

@@ -12,7 +12,7 @@
  * so fast skipping cannot be broken by a slow, stale resolve.
  */
 import type { QueueSnapshot, QueueTrack, Settings } from "../shared/types"
-import { addAudioCacheFlagListener, backfillAudioCachedFlags, withAudioCachedFlags } from "./audioCacheFlag"
+import { addAudioCacheFlagListener, backfillAudioCachedFlags, runOnMain, withAudioCachedFlags } from "./audioCacheFlag"
 import {
   lemonCoverUrl,
   lemonFallbackStreamUrl,
@@ -55,6 +55,11 @@ let onChange: ((snapshot: QueueSnapshot) => void) | null = null
 let serverTotal: number | null = null
 /** Monotonic token: a slow ticket resolve for an older song must not overwrite a newer load. */
 let playSeq = 0
+/**
+ * Generation token for background refreshes. Bumped on load/deactivate and on each refresh so a
+ * rescan finishing late (after a settings reload or backend switch) cannot overwrite the queue.
+ */
+let refreshSeq = 0
 /**
  * Cache restore deliberately DEFERS the revision check instead of firing it during boot.
  * `loadLemonLibrary()` runs from `syncMusicLibrary()` before the WebView page is opened, so an
@@ -250,6 +255,8 @@ export async function loadLemonLibrary(
   const cfg = readLemonConfig(settings)
   config = cfg
   onChange = onQueueChange
+  // Invalidate any refresh still in flight from a previous session/config before installing this one.
+  refreshSeq += 1
   if (cfg == null) {
     playSeq += 1
     tracks = []
@@ -314,7 +321,7 @@ export function runLemonBackgroundRefresh(): void {
   if (cfg == null) return
   pendingRefreshConfig = null
   if (config !== cfg) return
-  void refreshInBackground(cfg)
+  refreshInBackground(cfg)
 }
 
 /** Mark the WebView as loaded and release any rescan that was waiting on first paint. */
@@ -323,23 +330,42 @@ export function markLemonPageReady(): void {
   runLemonBackgroundRefresh()
 }
 
-/** Rescan in the background, then reconcile the queue while preserving the current song by id. */
-async function refreshInBackground(cfg: LemonConfig): Promise<void> {
-  try {
+/**
+ * Rescan in the background, then reconcile the queue while preserving the current song by id.
+ *
+ * All heavy work (index paging + persisted library write + flag re-read) runs on a background
+ * thread via Thread.runInBackground; its continuation resumes on the calling (main) thread, so the
+ * state swap + pushQueue stay on main (React state + WebView bridge). A generation token drops any
+ * result that a newer load/deactivate/refresh superseded while the rescan was in flight.
+ */
+function refreshInBackground(cfg: LemonConfig): void {
+  const seq = ++refreshSeq
+  void Thread.runInBackground(async () => {
     const result = await refreshLemonLibrary(cfg)
-    if (config !== cfg) return
-    const currentId = currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex].id : ""
-    // Re-read flags after the rescan rewrote the library JSON so a concurrent backfill/download
-    // flag is not lost when the freshly indexed rows are swapped in.
-    tracks = withAudioCachedFlags(result.tracks, "lemon")
-    serverTotal = result.serverTotal
-    currentIndex = currentId ? tracks.findIndex((t) => t.id === currentId) : -1
-    pushQueue()
-    console.log("Folia lemon queue: applied " + result.tracks.length + " songs from background rescan")
-  } catch (error) {
+    // Still off-main: re-read flags from the freshly-written library JSON so a concurrent
+    // backfill/download flag is not lost when the rows are swapped in on the main thread.
+    return {
+      tracks: withAudioCachedFlags(result.tracks, "lemon"),
+      serverTotal: result.serverTotal,
+      total: result.tracks.length,
+    }
+  }).then((result) => {
+    // State swap + pushQueue touch React state and the WebView bridge: force them onto the main
+    // thread (runInBackground normally resumes on its caller, but do not rely on that).
+    runOnMain(() => {
+      // Guard against stale/expired results at apply time, not just at dispatch time.
+      if (seq !== refreshSeq || config !== cfg) return
+      const currentId = currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex].id : ""
+      tracks = result.tracks
+      serverTotal = result.serverTotal
+      currentIndex = currentId ? tracks.findIndex((t) => t.id === currentId) : -1
+      pushQueue()
+      console.log("Folia lemon queue: applied " + result.total + " songs from background rescan")
+    })
+  }).catch((error) => {
     // Keep the cached queue on any refresh failure (offline / server error).
     console.log("Folia lemon queue: background rescan failed, keeping cache " + String(error))
-  }
+  })
 }
 
 /** Drop the persisted Lemon library so the next launch performs a fresh full scan. */
@@ -350,6 +376,7 @@ export function resetLemonLibrary(): void {
 /** Give the queue back to the web page when Lemon is switched off. */
 export function deactivateLemonQueue(): void {
   playSeq += 1
+  refreshSeq += 1
   tracks = []
   currentIndex = -1
   config = null
