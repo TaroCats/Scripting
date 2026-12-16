@@ -33,7 +33,7 @@ import { lemonPing } from "./lemonClient"
 import { startLocalServer, type LocalServer } from "./localServer"
 import { configureNativePlayer, disposeNativePlayer, handleNativeCommand, nativeTransportReady, playQueueIndex, refreshNativeNowPlaying, sendCacheCommand, setCacheUsageSink, setMediaCacheEnabled, setNativeMixWithOthers, setQueueSink, transportNativeQueue, transportNativeToggle } from "./nativePlayer"
 import { ping as navidromePing } from "./navidromeClient"
-import { deactivateLemonQueue, loadLemonLibrary, markLemonPageReady } from "./lemonQueue"
+import { deactivateLemonQueue, loadLemonLibrary } from "./lemonQueue"
 import { deactivateNavidromeQueue, loadNavidromeLibrary } from "./navidromeQueue"
 import { clearRemoteCommands, publishNowPlaying } from "./nowPlaying"
 import { playerRuntime } from "./playerRuntime"
@@ -395,22 +395,12 @@ export function usePlayerEngine(settings: Settings) {
       // for this moment — a fixed timer after loadURL could fire before Folia mounts its
       // skip controls, which surfaced as a false "网页没有提供" on widget taps.
       applyPendingCommands()
-      // The page is up, so it is now safe to run the deferred Lemon revision check. Starting it
-      // before open() made ~35 index requests + a 1700-row parse compete with first paint, which
-      // read as "Web startup rendering stuck". runLemonBackgroundRefresh() is a no-op unless a
-      // cache restore left a pending refresh, and consumes that token on the first call.
-      // IMPORTANT: call this SYNCHRONOUSLY inside the onFinish lifecycle callback. A previous
-      // version deferred it with `Promise.resolve().then(...)`; that microtask runs after the
-      // framework has left the active main-queue script, so the fetch() issued down this chain
-      // (login / scan-status) lost its main JS execution queue and Scripting's Timer-backed
-      // transport threw "Timer requires its active script on the main JS execution queue",
-      // hanging ~12s before failing. onFinish itself is dispatched on the main queue, so a direct
-      // call keeps every fetch below it on the queue Scripting requires.
-      try {
-        markLemonPageReady()
-      } catch (error) {
-        console.log("Folia: deferred lemon refresh failed " + String(error))
-      }
+      // NOTE: the Lemon revision check is intentionally NOT triggered from this onFinish
+      // callback. A WebView event callback's active script is not on the main JS execution queue,
+      // so a Timer-backed fetch() started here throws "Timer requires its active script on the
+      // main JS execution queue" and stalls ~12-20s. loadLemonLibrary() already starts the
+      // fire-and-forget refresh synchronously from the boot main flow (same as the Navidrome
+      // queue, which never has this problem), so there is nothing to release on page ready.
     }
     const fail = (event: any) => {
       if (event != null && event.isMainFrame === false) return
