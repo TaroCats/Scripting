@@ -317,8 +317,8 @@ export function NativeControls() {
   const [state, setState] = useState<PlaybackState>(EMPTY);
   const [mode, setMode] = useState<PlayMode>(() => getPlayMode());
   const [expanded, setExpanded] = useState(false);
-  // Height follows the width one beat later; both are driven by explicit
-  // `withAnimation` transactions (see setBarExpanded below).
+  // Width and height animate in sequence — width→height on expand, height→width on
+  // collapse — each in its own `withAnimation` transaction (see setBarExpanded).
   const [heightExpanded, setHeightExpanded] = useState(false);
   const [draft, setDraft] = useState<number | null>(null);
   // After a seek, hold the target until the app writes it back — otherwise the
@@ -403,31 +403,48 @@ export function NativeControls() {
   const autoCollapseRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const expandedRef = useRef(expanded);
   expandedRef.current = expanded;
+  // Timer driving the "second" animation leg (height on expand, width on collapse).
   const heightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Monotonic generation: a delayed leg that was queued by a previous toggle must not run
+  // after a fast switch. clearHeightTimer bumps it so any in-flight callback self-cancels.
+  const phaseGenRef = useRef(0);
 
   // Explicit animation transactions. The implicit `animation={{ value }}` route
   // was unreliable here: the height used `.delay(0.35)` while `settled` flipped
   // 16ms after `expanded`, re-rendering the subtree and cancelling the delayed
   // transition — which is why expanding jumped while collapsing animated.
-  // `withAnimation` wraps the state update in a real transaction, so the frame
-  // change is interpolated in both directions. Width leads; height follows one
-  // beat later in its own transaction, keeping the required width-then-height
-  // order. The body swaps immediately with `expanded` in both directions.
+  // `withAnimation` wraps each state update in a real transaction so the frame
+  // change interpolates in both directions. ORDER:
+  //   expand   (next=true):  width first (setExpanded), height 350ms later.
+  //   collapse (next=false): height first (setHeightExpanded), width 350ms later.
+  // The body swaps immediately with `expanded` in both directions.
   const clearHeightTimer = () => {
+    phaseGenRef.current += 1; // invalidate any already-queued delayed leg
     if (heightTimerRef.current) {
       clearTimeout(heightTimerRef.current);
       heightTimerRef.current = null;
     }
   };
   const setBarExpanded = (next: boolean) => {
-    clearHeightTimer();
-    void withAnimation(Animation.easeOut(0.35), () => setExpanded(next));
-    heightTimerRef.current = setTimeout(() => {
-      heightTimerRef.current = null;
-      void withAnimation(Animation.easeOut(0.35), () =>
-        setHeightExpanded(next),
-      );
-    }, 350);
+    clearHeightTimer(); // drop any stale second leg from the previous toggle
+    const gen = phaseGenRef.current;
+    if (next) {
+      // Expand: width leads, height follows one beat later.
+      void withAnimation(Animation.easeOut(0.35), () => setExpanded(true));
+      heightTimerRef.current = setTimeout(() => {
+        heightTimerRef.current = null;
+        if (gen !== phaseGenRef.current) return;
+        void withAnimation(Animation.easeOut(0.35), () => setHeightExpanded(true));
+      }, 350);
+    } else {
+      // Collapse: reverse the order — height leads, width follows one beat later.
+      void withAnimation(Animation.easeOut(0.35), () => setHeightExpanded(false));
+      heightTimerRef.current = setTimeout(() => {
+        heightTimerRef.current = null;
+        if (gen !== phaseGenRef.current) return;
+        void withAnimation(Animation.easeOut(0.35), () => setExpanded(false));
+      }, 350);
+    }
   };
   useEffect(() => clearHeightTimer, []);
 
