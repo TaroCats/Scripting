@@ -4509,6 +4509,11 @@ declare global {
     function copyFile(path: string, newPath: string): Promise<void>
     function copyFileSync(path: string, newPath: string): void
     /**
+     * Creates a copy-on-write clone of a regular file on the same volume.
+     * Rejects if the destination exists or cloning fails. Never falls back to a full copy.
+     */
+    function cloneFile(source: string, destination: string): Promise<void>
+    /**
      * Performs a shallow search of the specified directory and returns the paths of any contained items.
      * Optionally recurses into sub-directories.
      * @param path The path to the directory whose contents you want to enumerate.
@@ -22331,7 +22336,8 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
   namespace Node {
     /**
      * Start a project-relative JavaScript or TypeScript entry in a background Node job.
-     * The filename extension is optional. Available in scripts run by the Mac app.
+     * The filename extension is optional. Available in the main app on iPhone, iPad, and Mac.
+     * Jobs stop when the calling script exits and pause while iOS or iPadOS suspends the app.
      */
     function start(entry: string, options?: { execution?: "background"; args?: string[] }): Promise<NodeJob>;
   }

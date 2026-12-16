@@ -438,8 +438,11 @@ export function cacheAudioTrack(
 
   return (async () => {
     try {
+      // Generous deadline: on a large library many tracks are cached back-to-back and a big
+      // file on a slow link can exceed a short timeout. The AbortController still lets the user
+      // cancel in place immediately, so a longer ceiling costs nothing in responsiveness.
       const response = await fetch(url, {
-        timeout: 300,
+        timeout: 600,
         allowInsecureRequest: true,
         signal: controller.signal,
       })

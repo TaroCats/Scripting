@@ -399,13 +399,18 @@ export function usePlayerEngine(settings: Settings) {
       // before open() made ~35 index requests + a 1700-row parse compete with first paint, which
       // read as "Web startup rendering stuck". runLemonBackgroundRefresh() is a no-op unless a
       // cache restore left a pending refresh, and consumes that token on the first call.
-      void Promise.resolve().then(() => {
-        try {
-          markLemonPageReady()
-        } catch (error) {
-          console.log("Folia: deferred lemon refresh failed " + String(error))
-        }
-      })
+      // IMPORTANT: call this SYNCHRONOUSLY inside the onFinish lifecycle callback. A previous
+      // version deferred it with `Promise.resolve().then(...)`; that microtask runs after the
+      // framework has left the active main-queue script, so the fetch() issued down this chain
+      // (login / scan-status) lost its main JS execution queue and Scripting's Timer-backed
+      // transport threw "Timer requires its active script on the main JS execution queue",
+      // hanging ~12s before failing. onFinish itself is dispatched on the main queue, so a direct
+      // call keeps every fetch below it on the queue Scripting requires.
+      try {
+        markLemonPageReady()
+      } catch (error) {
+        console.log("Folia: deferred lemon refresh failed " + String(error))
+      }
     }
     const fail = (event: any) => {
       if (event != null && event.isMainFrame === false) return

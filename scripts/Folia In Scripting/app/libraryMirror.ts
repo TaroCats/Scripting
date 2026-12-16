@@ -110,10 +110,14 @@ function lemonCachedTracks(config: LemonConfig): CachedLibraryTrack[] {
   return cache.tracks
 }
 
-/** Proxy an upstream binary (audio / cover) through the app so no real URL reaches the page. */
+/**
+ * Proxy an upstream binary (audio / cover) through the app so no real URL reaches the page.
+ * A large library makes the page request many covers/streams at once; give each upstream fetch a
+ * generous deadline so a slow server under concurrent load does not fail a batch of tiles.
+ */
 async function proxyBinary(url: string): Promise<MirrorResult> {
   try {
-    const response = await fetch(url, { timeout: 120, allowInsecureRequest: true })
+    const response = await fetch(url, { timeout: 300, allowInsecureRequest: true })
     if (!response.ok) {
       return { kind: "error", status: 502, body: "upstream HTTP " + response.status }
     }

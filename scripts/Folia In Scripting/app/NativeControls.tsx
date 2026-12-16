@@ -163,7 +163,7 @@ function ProgressTrack(props: {
       {(proxy) => {
         const width = proxy.size.width;
         const trackH = props.compact ? 3 : 6;
-        
+
         return (
           <ZStack
             frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
@@ -430,15 +430,19 @@ export function NativeControls() {
     const gen = phaseGenRef.current;
     if (next) {
       // Expand: width leads, height follows one beat later.
-      void withAnimation(Animation.easeOut(0.35), () => setExpanded(true));
+      void withAnimation(Animation.easeIn(0.35), () => setExpanded(true));
       heightTimerRef.current = setTimeout(() => {
         heightTimerRef.current = null;
         if (gen !== phaseGenRef.current) return;
-        void withAnimation(Animation.easeOut(0.35), () => setHeightExpanded(true));
+        void withAnimation(Animation.easeIn(0.35), () =>
+          setHeightExpanded(true),
+        );
       }, 350);
     } else {
       // Collapse: reverse the order — height leads, width follows one beat later.
-      void withAnimation(Animation.easeOut(0.35), () => setHeightExpanded(false));
+      void withAnimation(Animation.easeOut(0.2), () =>
+        setHeightExpanded(false),
+      );
       heightTimerRef.current = setTimeout(() => {
         heightTimerRef.current = null;
         if (gen !== phaseGenRef.current) return;
@@ -586,72 +590,76 @@ export function NativeControls() {
       spacing={8}
       padding={{ top: 8, bottom: 4, leading: 4, trailing: 4 }}
     >
-      <HStack
-        spacing={8}
-        frame={{ maxWidth: "infinity" }}
-        padding={{ leading: 8, trailing: 8 }}
-      >
-        <BarIconButton
-          systemName="backward.fill"
-          label="上一曲"
-          size={24}
-          action={() => {
-            markControl();
-            void transportNativeQueue("prev");
-          }}
-        />
-        <Text
-          font="subheadline"
-          fontWeight="bold"
-          foregroundStyle="white"
-          lineLimit={1}
-          frame={{ minWidth: 0, maxWidth: "infinity", alignment: "center" }}
-        >
-          {state.title || "No Track"}
-        </Text>
-        <BarIconButton
-          systemName="forward.fill"
-          label="下一曲"
-          size={24}
-          action={() => {
-            markControl();
-            void transportNativeQueue("next");
-          }}
-        />
-      </HStack>
+      {heightExpanded && (
+        <VStack spacing={8}>
+          <HStack
+            spacing={8}
+            frame={{ maxWidth: "infinity" }}
+            padding={{ leading: 8, trailing: 8 }}
+          >
+            <BarIconButton
+              systemName="backward.fill"
+              label="上一曲"
+              size={24}
+              action={() => {
+                markControl();
+                void transportNativeQueue("prev");
+              }}
+            />
+            <Text
+              font="subheadline"
+              fontWeight="bold"
+              foregroundStyle="white"
+              lineLimit={1}
+              frame={{ minWidth: 0, maxWidth: "infinity", alignment: "center" }}
+            >
+              {state.title || "No Track"}
+            </Text>
+            <BarIconButton
+              systemName="forward.fill"
+              label="下一曲"
+              size={24}
+              action={() => {
+                markControl();
+                void transportNativeQueue("next");
+              }}
+            />
+          </HStack>
 
-      <HStack
-        spacing={12}
-        frame={{ maxWidth: "infinity" }}
-        padding={{ leading: 12, trailing: 12 }}
-      >
-        <Text
-          font="caption2"
-          monospacedDigit
-          foregroundStyle="secondaryLabel"
-          opacity={0.6}
-          frame={{ width: 32, alignment: "leading" }}
-        >
-          {formatTime(displayPosition)}
-        </Text>
-        <ProgressTrack
-          value={displayPosition}
-          duration={state.duration}
-          tint={tint}
-          compact={false}
-          onDraft={setDraft}
-          onCommit={commitSeek}
-        />
-        <Text
-          font="caption2"
-          monospacedDigit
-          foregroundStyle="secondaryLabel"
-          opacity={0.6}
-          frame={{ width: 32, alignment: "trailing" }}
-        >
-          {formatTime(state.duration)}
-        </Text>
-      </HStack>
+          <HStack
+            spacing={12}
+            frame={{ maxWidth: "infinity" }}
+            padding={{ leading: 12, trailing: 12 }}
+          >
+            <Text
+              font="caption2"
+              monospacedDigit
+              foregroundStyle="secondaryLabel"
+              opacity={0.6}
+              frame={{ width: 32, alignment: "leading" }}
+            >
+              {formatTime(displayPosition)}
+            </Text>
+            <ProgressTrack
+              value={displayPosition}
+              duration={state.duration}
+              tint={tint}
+              compact={false}
+              onDraft={setDraft}
+              onCommit={commitSeek}
+            />
+            <Text
+              font="caption2"
+              monospacedDigit
+              foregroundStyle="secondaryLabel"
+              opacity={0.6}
+              frame={{ width: 32, alignment: "trailing" }}
+            >
+              {formatTime(state.duration)}
+            </Text>
+          </HStack>
+        </VStack>
+      )}
 
       <HStack
         spacing={8}
@@ -809,30 +817,30 @@ export function NativeControls() {
                   delayed `withAnimation` transaction in setBarExpanded, so the
                   capsule grows wide before it grows tall — both smooth. */}
               <ZStack frame={heightFrame} clipShape={capsuleShape}>
-              {/* frosted backdrop = backdrop-blur-xl, sized to whichever body is up */}
-              {showExpandedContent ? (
-                <ZStack
-                  scaleEffect={settled ? 1 : 0.92}
-                  opacity={settled ? 1 : 0.6}
-                  animation={{
-                    animation: Animation.easeOut(0.32),
-                    value: settled,
-                  }}
-                >
-                  {expandedBody}
-                </ZStack>
-              ) : (
-                <ZStack
-                  scaleEffect={settled ? 1 : 0.92}
-                  opacity={settled ? 1 : 0.6}
-                  animation={{
-                    animation: Animation.easeOut(0.32),
-                    value: settled,
-                  }}
-                >
-                  {restingBody}
-                </ZStack>
-              )}
+                {/* frosted backdrop = backdrop-blur-xl, sized to whichever body is up */}
+                {showExpandedContent ? (
+                  <ZStack
+                    scaleEffect={settled ? 1 : 0.92}
+                    opacity={settled ? 1 : 0.6}
+                    animation={{
+                      animation: Animation.easeOut(0.32),
+                      value: settled,
+                    }}
+                  >
+                    {expandedBody}
+                  </ZStack>
+                ) : (
+                  <ZStack
+                    scaleEffect={settled ? 1 : 0.92}
+                    opacity={settled ? 1 : 0.6}
+                    animation={{
+                      animation: Animation.easeOut(0.32),
+                      value: settled,
+                    }}
+                  >
+                    {restingBody}
+                  </ZStack>
+                )}
               </ZStack>
             </ZStack>
           </ZStack>

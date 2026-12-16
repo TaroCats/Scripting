@@ -135,6 +135,24 @@ export async function refreshLemonLibrary(config: LemonConfig): Promise<LemonLoa
   const status = await lemonLibraryStatus(config)
   const oldRevision = previous?.cache.revision
 
+  // GUARD: a failed status probe (login/transport error surfaces as revision=0) must never be
+  // mistaken for "the library changed". Before this guard, a transient login failure produced
+  // revision=0, which failed the equality check below and fell through to a full 35-page index
+  // walk (~12-14s stall) even though the cached revision was still perfectly valid. When a usable
+  // cache exists, keep it verbatim and let a later refresh retry instead of burning a full scan.
+  if (status.revision <= 0 && previous != null) {
+    console.log(
+      "Folia lemon library: refresh kept cache (status probe unavailable, cached revision "
+      + String(oldRevision ?? "-") + ")",
+    )
+    return {
+      tracks: previous.tracks, fullScan: false, fromCache: true,
+      syncedAt: previous.cache.syncedAt,
+      added: 0, removed: 0, updated: 0,
+      serverTotal: status.total > 0 ? status.total : null,
+    }
+  }
+
   // Unchanged index: reuse the cache, only refresh the reported server total for the UI.
   if (
     previous != null

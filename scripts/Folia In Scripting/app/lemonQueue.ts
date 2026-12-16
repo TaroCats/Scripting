@@ -17,7 +17,6 @@ import {
   lemonCoverUrl,
   lemonFallbackStreamUrl,
   lemonFetchTrackById,
-  lemonPing,
   lemonPlayUrl,
   readLemonConfig,
   type LemonConfig,
@@ -267,12 +266,12 @@ export async function loadLemonLibrary(
     return 0
   }
 
-  // Log in before hydrating the cache: rebuild() regenerates every stream/cover URL from the
-  // token in memory, so a fresh token must exist before any cached row becomes playable.
-  await lemonPing(cfg)
-  // The config may have changed while login was in flight; never install a stale library.
-  if (config !== cfg) return tracks.length
-
+  // CACHE-FIRST, ZERO NETWORK WAIT ON THE READ PATH. A persisted full scan is applied
+  // synchronously so the queue is available on the very first frame — even if the Lemon server is
+  // slow, offline, or mid-rescan. Login/refresh MUST NOT gate this read: the previous version
+  // awaited lemonPing() here and a hung/timeout login stalled a perfectly usable cache.
+  // Hydration regenerates stream/cover URLs from whatever token is currently in memory; a fresh
+  // token is obtained by the background refresh below, which re-applies the queue when done.
   const cached = loadLemonCached(cfg)
   if (cached != null) {
     tracks = cached.tracks
@@ -286,18 +285,31 @@ export async function loadLemonLibrary(
     // it cannot compete with first paint; the sheet then relies on the persisted flag only.
     void Thread.runInBackground(() => backfillAudioCachedFlags("lemon"))
       .catch((error) => console.log("Folia lemon queue: flag backfill failed " + String(error)))
-    // Defer the revision check until the page has finished its first paint. Boot calls this
-    // before open(); running the rescan here competed with WebView startup and, because its
-    // awaits resume off the main JS queue, tripped Scripting's fetch(timeout) Timer constraint.
+    // Defer the login + revision check until the page has finished its first paint. Boot calls
+    // this before open(); running the rescan inline competed with WebView startup. The refresh
+    // is fire-and-forget (see refreshInBackground) and never blocks this cache-first read.
     pendingRefreshConfig = cfg
-    // If login/restore finished after the page was already up, there is no startup to protect,
+    // If the restore finished after the page was already up, there is no startup to protect,
     // so start the rescan now instead of waiting for another load-finish that may never come.
     if (pageReady) runLemonBackgroundRefresh()
     return tracks.length
   }
 
-  // No usable cache: run a full index scan before handing control to the engine.
-  const result = await fullLemonScan(cfg)
+  // No usable cache: a full index scan is unavoidable before the queue has any rows.
+  // IMPORTANT: keep the fetch-bearing scan on the MAIN thread. Scripting's fetch() is backed by a
+  // Timer that requires the active script on the main JS queue; running fullLemonScan() in
+  // Thread.runInBackground throws "Timer requires its active script on the main JS execution
+  // queue" on the first request. fetch() is async so awaiting it does not block UI anyway — the
+  // expensive CPU work (JSON parse / flag merge / disk write) is what actually needs off-main,
+  // and the incremental refresh below moves its flag re-read there. A failed scan is contained
+  // here (never surfaced as an unhandled rejection into the settings/boot path).
+  let result: Awaited<ReturnType<typeof fullLemonScan>>
+  try {
+    result = await fullLemonScan(cfg)
+  } catch (error) {
+    console.log("Folia lemon queue: full scan failed, queue stays empty " + String(error))
+    return 0
+  }
   if (config !== cfg) return tracks.length
   tracks = result.tracks
   serverTotal = result.serverTotal
@@ -331,40 +343,45 @@ export function markLemonPageReady(): void {
 }
 
 /**
- * Rescan in the background, then reconcile the queue while preserving the current song by id.
+ * Rescan the library, then reconcile the queue while preserving the current song by id.
  *
- * All heavy work (index paging + persisted library write + flag re-read) runs on a background
- * thread via Thread.runInBackground; its continuation resumes on the calling (main) thread, so the
- * state swap + pushQueue stay on main (React state + WebView bridge). A generation token drops any
- * result that a newer load/deactivate/refresh superseded while the rescan was in flight.
+ * THREAD MODEL (important — learned the hard way): refreshLemonLibrary() issues fetch() calls, and
+ * Scripting's fetch() is backed by a Timer that requires the active script on the MAIN JS queue.
+ * Running it in Thread.runInBackground throws "Timer requires its active script on the main JS
+ * execution queue" on the first request; that failure cascaded into a bogus revision=0 and a full
+ * 35-page rescan (~12s stall). So the network part stays on the main thread — fetch() is async and
+ * does not block the UI while awaiting. Only the CPU-bound flag merge is dispatched off-main, then
+ * its result is applied back on the main thread (React state + WebView bridge). A generation token
+ * drops any result a newer load/deactivate/refresh superseded while the rescan was in flight.
  */
 function refreshInBackground(cfg: LemonConfig): void {
   const seq = ++refreshSeq
-  void Thread.runInBackground(async () => {
-    const result = await refreshLemonLibrary(cfg)
-    // Still off-main: re-read flags from the freshly-written library JSON so a concurrent
-    // backfill/download flag is not lost when the rows are swapped in on the main thread.
-    return {
-      tracks: withAudioCachedFlags(result.tracks, "lemon"),
-      serverTotal: result.serverTotal,
-      total: result.tracks.length,
-    }
-  }).then((result) => {
-    // State swap + pushQueue touch React state and the WebView bridge: force them onto the main
-    // thread (runInBackground normally resumes on its caller, but do not rely on that).
-    runOnMain(() => {
+  // Pin the whole chain to the main-thread queue BEFORE the first fetch is issued. Even though
+  // callers (onFinish / settings reload) are normally already on main, routing through runOnMain
+  // is a no-op there and a hard guarantee elsewhere: Scripting's fetch() needs the active script
+  // on the main JS queue for its Timer, and a fetch started from a detached microtask or a worker
+  // continuation is exactly what produced the 12s "Timer requires its active script" stall.
+  runOnMain(() => {
+    void (async () => {
+      // Fetch + revision check + persisted write on the MAIN thread (fetch needs the Timer's main
+      // queue). fetch() awaits are non-blocking, so the page stays responsive throughout.
+      const result = await refreshLemonLibrary(cfg)
+      // Pure CPU + JSON read (no fetch): safe to move off-main. Re-read flags from the freshly
+      // written library JSON so a concurrent backfill/download flag is not lost on swap-in.
+      const refreshedTracks = await Thread.runInBackground(() =>
+        withAudioCachedFlags(result.tracks, "lemon"))
       // Guard against stale/expired results at apply time, not just at dispatch time.
       if (seq !== refreshSeq || config !== cfg) return
       const currentId = currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex].id : ""
-      tracks = result.tracks
+      tracks = refreshedTracks
       serverTotal = result.serverTotal
       currentIndex = currentId ? tracks.findIndex((t) => t.id === currentId) : -1
       pushQueue()
-      console.log("Folia lemon queue: applied " + result.total + " songs from background rescan")
+      console.log("Folia lemon queue: applied " + tracks.length + " songs from background rescan")
+    })().catch((error) => {
+      // Keep the cached queue on any refresh failure (offline / server error).
+      console.log("Folia lemon queue: background rescan failed, keeping cache " + String(error))
     })
-  }).catch((error) => {
-    // Keep the cached queue on any refresh failure (offline / server error).
-    console.log("Folia lemon queue: background rescan failed, keeping cache " + String(error))
   })
 }
 
