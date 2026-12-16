@@ -12,6 +12,7 @@
  * so fast skipping cannot be broken by a slow, stale resolve.
  */
 import type { QueueSnapshot, QueueTrack, Settings } from "../shared/types"
+import { addAudioCacheFlagListener, backfillAudioCachedFlags, withAudioCachedFlags } from "./audioCacheFlag"
 import {
   lemonCoverUrl,
   lemonFallbackStreamUrl,
@@ -41,6 +42,12 @@ import {
 } from "./nativePlayer"
 
 let tracks: LemonTrack[] = []
+// Mapped QueueTrack list is rebuilt only when the source array reference changes (cache restore,
+// full scan, incremental refresh, appended playById track). All updates replace `tracks` with a
+// new array, so a reference check is reliable; skips/replay/state-sync change only currentIndex
+// and previously re-mapped ~2000 rows on every pushQueue(), which stuttered the queue sheet.
+let mappedTracks: QueueTrack[] = []
+let mappedTracksSource: LemonTrack[] | null = null
 let currentIndex = -1
 let config: LemonConfig | null = null
 let onChange: ((snapshot: QueueSnapshot) => void) | null = null
@@ -48,6 +55,16 @@ let onChange: ((snapshot: QueueSnapshot) => void) | null = null
 let serverTotal: number | null = null
 /** Monotonic token: a slow ticket resolve for an older song must not overwrite a newer load. */
 let playSeq = 0
+/**
+ * Cache restore deliberately DEFERS the revision check instead of firing it during boot.
+ * `loadLemonLibrary()` runs from `syncMusicLibrary()` before the WebView page is opened, so an
+ * immediate rescan would download ~35 index pages + parse ~1700 rows on the main JS queue while
+ * the page is trying to mount — the "Web startup rendering stuck" symptom. Once the page reports
+ * load-finish, usePlayerEngine calls runLemonBackgroundRefresh() to actually start it.
+ */
+let pendingRefreshConfig: LemonConfig | null = null
+/** Set once the WebView reports load-finish; a cache restore arriving after that starts at once. */
+let pageReady = false
 
 /**
  * Rebuild a cached row into a playable track. Cached rows store the trackId plus filePath (never a
@@ -67,22 +84,30 @@ setLemonHydrator((cached) => ({
   artistId: cached.artistId,
   filePath: cached.filePath ?? "",
   ...(cached.lyric ? { lyric: cached.lyric } : {}),
+  ...(cached.audioCachedAt && cached.audioCachedAt > 0 ? { audioCachedAt: cached.audioCachedAt } : {}),
 }))
 
 function snapshot(): QueueSnapshot {
-  const list: QueueTrack[] = tracks.map((track) => ({
-    id: track.id,
-    title: track.title,
-    artist: track.artist,
-    album: track.album,
-    artwork: track.artwork,
-    duration: track.duration,
-    streamUrl: track.streamUrl,
-    coverArtUrl: track.artwork,
-    // Reuse the resolved-playback field so the native queue rows need no separate code path in
-    // QueueView / writeQueue. For Lemon this is the index trackId (UUID).
-    navidromeId: track.id,
-  }))
+  // Reuse the mapped array on current-index-only changes so the queue sheet does not re-map
+  // every row on each skip / replay / state sync.
+  if (mappedTracksSource !== tracks) {
+    mappedTracks = tracks.map((track) => ({
+      id: track.id,
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      artwork: track.artwork,
+      duration: track.duration,
+      streamUrl: track.streamUrl,
+      coverArtUrl: track.artwork,
+      // Reuse the resolved-playback field so the native queue rows need no separate code path in
+      // QueueView / writeQueue. For Lemon this is the index trackId (UUID).
+      navidromeId: track.id,
+      ...(track.audioCachedAt && track.audioCachedAt > 0 ? { audioCachedAt: track.audioCachedAt } : {}),
+    }))
+    mappedTracksSource = tracks
+  }
+  const list = mappedTracks
   const current = currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex] : null
   return {
     tracks: list,
@@ -107,6 +132,15 @@ function pushQueue(): void {
     console.log("Folia lemon queue: page sync failed " + String(error))
   }
 }
+
+/** Refresh in-memory rows when a persisted "本地" flag changes outside the queue. */
+addAudioCacheFlagListener(() => {
+  if (config == null || tracks.length === 0) return
+  const next = withAudioCachedFlags(tracks, "lemon")
+  if (next === tracks) return
+  tracks = next
+  pushQueue()
+})
 
 /** Resolve the real stream URL (a short-lived ticket) and load it into the native AVPlayer. */
 async function playAt(index: number): Promise<void> {
@@ -186,7 +220,9 @@ const controller: NativeQueueController = {
     void (async () => {
       const track = await lemonFetchTrackById(cfg, bare)
       if (config !== cfg || track == null) return
-      tracks.push(track)
+      // Replace the array so the snapshot's reference-based cache invalidates and re-maps the
+      // new row; an in-place push would leave the cached list stale and hide this track.
+      tracks = [...tracks, track]
       safePlayAt(tracks.length - 1)
     })().catch((error) => {
       console.log("Folia lemon queue: playById lookup failed " + String(error))
@@ -219,6 +255,7 @@ export async function loadLemonLibrary(
     tracks = []
     currentIndex = -1
     serverTotal = null
+    pendingRefreshConfig = null
     clearNativeQueueController()
     return 0
   }
@@ -238,7 +275,17 @@ export async function loadLemonLibrary(
     setNativeQueueController(controller)
     pushQueue()
     console.log("Folia lemon queue: restored " + tracks.length + " songs from cache (synced " + cached.cache.syncedAt + ", revision " + String(cached.cache.revision ?? "-") + ")")
-    void refreshInBackground(cfg)
+    // One-time migration for pre-upgrade installs (audio blobs exist, flag does not). Off-main so
+    // it cannot compete with first paint; the sheet then relies on the persisted flag only.
+    void Thread.runInBackground(() => backfillAudioCachedFlags("lemon"))
+      .catch((error) => console.log("Folia lemon queue: flag backfill failed " + String(error)))
+    // Defer the revision check until the page has finished its first paint. Boot calls this
+    // before open(); running the rescan here competed with WebView startup and, because its
+    // awaits resume off the main JS queue, tripped Scripting's fetch(timeout) Timer constraint.
+    pendingRefreshConfig = cfg
+    // If login/restore finished after the page was already up, there is no startup to protect,
+    // so start the rescan now instead of waiting for another load-finish that may never come.
+    if (pageReady) runLemonBackgroundRefresh()
     return tracks.length
   }
 
@@ -251,7 +298,29 @@ export async function loadLemonLibrary(
   setNativeQueueController(controller)
   pushQueue()
   console.log("Folia lemon queue: full index scan loaded " + tracks.length + " songs into the native queue")
+  void Thread.runInBackground(() => backfillAudioCachedFlags("lemon"))
+    .catch((error) => console.log("Folia lemon queue: flag backfill failed " + String(error)))
   return tracks.length
+}
+
+/**
+ * Start the deferred cache-hit rescan once the WebView page has loaded. Safe to call more than
+ * once (boot finish + a settings reload): the pending token is consumed on the first call and a
+ * config change already replaced it. The rescan itself is fire-and-forget and keeps the cached
+ * queue on any failure, so it can never block or tear down the running page.
+ */
+export function runLemonBackgroundRefresh(): void {
+  const cfg = pendingRefreshConfig
+  if (cfg == null) return
+  pendingRefreshConfig = null
+  if (config !== cfg) return
+  void refreshInBackground(cfg)
+}
+
+/** Mark the WebView as loaded and release any rescan that was waiting on first paint. */
+export function markLemonPageReady(): void {
+  pageReady = true
+  runLemonBackgroundRefresh()
 }
 
 /** Rescan in the background, then reconcile the queue while preserving the current song by id. */
@@ -260,7 +329,9 @@ async function refreshInBackground(cfg: LemonConfig): Promise<void> {
     const result = await refreshLemonLibrary(cfg)
     if (config !== cfg) return
     const currentId = currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex].id : ""
-    tracks = result.tracks
+    // Re-read flags after the rescan rewrote the library JSON so a concurrent backfill/download
+    // flag is not lost when the freshly indexed rows are swapped in.
+    tracks = withAudioCachedFlags(result.tracks, "lemon")
     serverTotal = result.serverTotal
     currentIndex = currentId ? tracks.findIndex((t) => t.id === currentId) : -1
     pushQueue()
@@ -283,6 +354,7 @@ export function deactivateLemonQueue(): void {
   currentIndex = -1
   config = null
   serverTotal = null
+  pendingRefreshConfig = null
   onChange = null
   clearNativeQueueController()
 }

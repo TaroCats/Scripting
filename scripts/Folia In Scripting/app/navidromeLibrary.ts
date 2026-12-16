@@ -18,6 +18,7 @@ import {
   type CachedLibraryTrack,
   type NavidromeLibraryCache,
 } from "../shared/storage"
+import { mergeAudioCachedFlags } from "./audioCacheFlag"
 import {
   fetchAlbumTracks,
   fetchAllAlbumIdsFromArtists,
@@ -85,6 +86,7 @@ function toCached(track: NativeNavidromeTrack): CachedLibraryTrack {
     coverArtId: track.coverArtId,
     albumId: track.albumId,
     artistId: track.artistId,
+    ...(track.audioCachedAt && track.audioCachedAt > 0 ? { audioCachedAt: track.audioCachedAt } : {}),
   }
 }
 
@@ -222,6 +224,9 @@ export async function fullScanLibrary(
     tracks: tracks.map(toCached),
     syncedAt: Date.now(),
   }
+  // A download may have written a flag since this snapshot was built; merge the latest flags
+  // from disk so a refresh never resurrects a stale "not cached" state.
+  mergeAudioCachedFlags(cache, "navidrome")
   writeNavidromeLibrary(cache)
   console.log("Folia navidrome library: full scan saved " + tracks.length + " songs")
   return { tracks, fullScan: true, fromCache: false, syncedAt: cache.syncedAt, added: tracks.length, removed: 0, updated: 0, serverTotal }
@@ -273,7 +278,16 @@ export async function refreshLibrary(config: NavidromeConfig): Promise<LibraryLo
     if (complete && !freshById.has(track.id)) continue // removed on the server
     if (seen.has(track.id)) continue
     seen.add(track.id)
-    tracks.push(freshById.get(track.id) ?? track)
+    const fresh = freshById.get(track.id)
+    if (fresh == null) {
+      tracks.push(track)
+    } else if (track.audioCachedAt && track.audioCachedAt > 0) {
+      // The freshly fetched server row has no cache flag; carry the persisted one forward so an
+      // incremental refresh never silently drops the "本地" badge for an already-cached song.
+      tracks.push({ ...fresh, audioCachedAt: track.audioCachedAt })
+    } else {
+      tracks.push(fresh)
+    }
   }
   let added = 0
   for (const track of paged) {
@@ -299,6 +313,9 @@ export async function refreshLibrary(config: NavidromeConfig): Promise<LibraryLo
     tracks: tracks.map(toCached),
     syncedAt: Date.now(),
   }
+  // A download may have written a flag since this snapshot was built; merge the latest flags
+  // from disk so a refresh never resurrects a stale "not cached" state.
+  mergeAudioCachedFlags(cache, "navidrome")
   writeNavidromeLibrary(cache)
   console.log(
     "Folia navidrome library: incremental refresh saved " + tracks.length + " songs "
@@ -319,6 +336,9 @@ export function rememberExtraTrack(config: NavidromeConfig, track: NativeNavidro
   if (cache.tracks.some((t) => t.id === track.id)) return
   cache.tracks.push(toCached(track))
   // Orphan tracks carry no album row in the incremental index; keep the album counts untouched.
+  // A download may have written a flag since this snapshot was built; merge the latest flags
+  // from disk so a refresh never resurrects a stale "not cached" state.
+  mergeAudioCachedFlags(cache, "navidrome")
   writeNavidromeLibrary(cache)
 }
 

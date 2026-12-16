@@ -38,6 +38,8 @@ export type NativeNavidromeTrack = {
   coverArtId: string
   albumId: string
   artistId: string
+  /** Set when the audio was cached (from the persisted library JSON); drives the "本地" badge. */
+  audioCachedAt?: number
 }
 
 type SubsonicSong = {
@@ -233,7 +235,7 @@ export async function fetchTrackById(
  */
 export function hydrateCachedTrack(
   config: NavidromeConfig,
-  cached: { id: string; title: string; artist: string; album: string; artwork: string; duration: number; coverArtId: string; albumId: string; artistId: string },
+  cached: { id: string; title: string; artist: string; album: string; artwork: string; duration: number; coverArtId: string; albumId: string; artistId: string; audioCachedAt?: number },
 ): NativeNavidromeTrack {
   return {
     id: cached.id,
@@ -248,6 +250,7 @@ export function hydrateCachedTrack(
     coverArtId: cached.coverArtId,
     albumId: cached.albumId,
     artistId: cached.artistId,
+    ...(cached.audioCachedAt && cached.audioCachedAt > 0 ? { audioCachedAt: cached.audioCachedAt } : {}),
   }
 }
 

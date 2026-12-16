@@ -8,6 +8,7 @@
  * is enforced (the old web queue only wrapped when loop mode was 'all').
  */
 import type { QueueSnapshot, QueueTrack, Settings } from "../shared/types"
+import { addAudioCacheFlagListener, backfillAudioCachedFlags, withAudioCachedFlags } from "./audioCacheFlag"
 import {
   fetchTrackById,
   getStreamUrl,
@@ -34,6 +35,13 @@ import {
 } from "./nativePlayer"
 
 let tracks: NativeNavidromeTrack[] = []
+// The mapped QueueTrack list is rebuilt ONLY when the source array reference changes (cache
+// restore, full scan, incremental refresh, or an appended playById track). All updates replace
+// `tracks` with a new array rather than mutating it in place, so a reference check is a reliable
+// invalidation signal. Skips/replay/state-sync change just currentIndex and previously re-mapped
+// all ~2000 rows on every pushQueue(), which stuttered the queue sheet.
+let mappedTracks: QueueTrack[] = []
+let mappedTracksSource: NativeNavidromeTrack[] | null = null
 let currentIndex = -1
 let config: NavidromeConfig | null = null
 let onChange: ((snapshot: QueueSnapshot) => void) | null = null
@@ -43,18 +51,25 @@ let serverTotal: number | null = null
 let playSeq = 0
 
 function snapshot(): QueueSnapshot {
-  const list: QueueTrack[] = tracks.map((track) => ({
-    id: track.id,
-    title: track.title,
-    artist: track.artist,
-    album: track.album,
-    artwork: track.artwork,
-    duration: track.duration,
-    // Native-only fields: let the queue row (and any future UI) reach the resolved URLs.
-    streamUrl: track.streamUrl,
-    coverArtUrl: track.artwork,
-    navidromeId: track.id,
-  }))
+  // Reuse the mapped array whenever the source is unchanged, so a current-index-only change
+  // does not allocate 2000 new QueueTrack objects (and lets QueueView's memo hold).
+  if (mappedTracksSource !== tracks) {
+    mappedTracks = tracks.map((track) => ({
+      id: track.id,
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+      artwork: track.artwork,
+      duration: track.duration,
+      // Native-only fields: let the queue row (and any future UI) reach the resolved URLs.
+      streamUrl: track.streamUrl,
+      coverArtUrl: track.artwork,
+      navidromeId: track.id,
+      ...(track.audioCachedAt && track.audioCachedAt > 0 ? { audioCachedAt: track.audioCachedAt } : {}),
+    }))
+    mappedTracksSource = tracks
+  }
+  const list = mappedTracks
   const current = currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex] : null
   return {
     tracks: list,
@@ -79,6 +94,20 @@ function pushQueue(): void {
     console.log("Folia navidrome queue: page sync failed " + String(error))
   }
 }
+
+/**
+ * The persisted "本地" flag can change outside the queue (a cache clear / prune from settings, or
+ * a stale entry being evicted). Refresh the in-memory rows from the library JSON so the snapshot
+ * the sheet renders never disagrees with what is on disk. The array is replaced by reference so
+ * snapshot()'s mapped-QueueTrack cache invalidates and reattaches the new flags.
+ */
+addAudioCacheFlagListener(() => {
+  if (config == null || tracks.length === 0) return
+  const next = withAudioCachedFlags(tracks, "navidrome")
+  if (next === tracks) return
+  tracks = next
+  pushQueue()
+})
 
 /** Load a resolved track into the native AVPlayer and refresh the highlighted row. */
 function playAt(index: number): void {
@@ -151,7 +180,9 @@ const controller: NativeQueueController = {
           console.log("Folia navidrome queue: playById song not found " + bare)
           return
         }
-        tracks.push(track)
+        // Replace the array so the snapshot's reference-based cache invalidates and re-maps the
+        // new row; an in-place push would leave the cached list stale and hide this track.
+        tracks = [...tracks, track]
         rememberExtraTrack(cfg, track)
         playAt(tracks.length - 1)
       } catch (error) {
@@ -205,6 +236,11 @@ export async function loadNavidromeLibrary(
     setNativeQueueController(controller)
     pushQueue()
     console.log("Folia navidrome queue: restored " + tracks.length + " songs from cache (synced " + cached.cache.syncedAt + ")")
+    // One-time migration: pre-upgrade installs have audio blobs in media_cache but no
+    // audioCachedAt flag on the library rows. Backfill it off-main so their "本地" badge returns;
+    // after this the sheet relies on the persisted flag only and never scans the directory.
+    void Thread.runInBackground(() => backfillAudioCachedFlags("navidrome"))
+      .catch((error) => console.log("Folia navidrome queue: flag backfill failed " + String(error)))
     void refreshInBackground(cfg)
     return tracks.length
   }
@@ -219,6 +255,9 @@ export async function loadNavidromeLibrary(
   setNativeQueueController(controller)
   pushQueue()
   console.log("Folia navidrome queue: full scan loaded " + tracks.length + " songs into the native queue")
+  // Even on a fresh full scan, pre-upgrade audio blobs may still be on disk; backfill their flags.
+  void Thread.runInBackground(() => backfillAudioCachedFlags("navidrome"))
+    .catch((error) => console.log("Folia navidrome queue: flag backfill failed " + String(error)))
   return tracks.length
 }
 
@@ -232,7 +271,9 @@ async function refreshInBackground(cfg: NavidromeConfig): Promise<void> {
     const result = await refreshLibrary(cfg)
     if (config !== cfg) return
     const currentId = currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex].id : ""
-    tracks = result.tracks
+    // Re-read flags after the refresh wrote the library JSON: a concurrently finished backfill or
+    // download must not be lost just because the refreshed rows were built before that write.
+    tracks = withAudioCachedFlags(result.tracks, "navidrome")
     serverTotal = result.serverTotal
     currentIndex = currentId ? tracks.findIndex((t) => t.id === currentId) : -1
     pushQueue()

@@ -33,7 +33,7 @@ import { lemonPing } from "./lemonClient"
 import { startLocalServer, type LocalServer } from "./localServer"
 import { configureNativePlayer, disposeNativePlayer, handleNativeCommand, nativeTransportReady, playQueueIndex, refreshNativeNowPlaying, sendCacheCommand, setCacheUsageSink, setMediaCacheEnabled, setNativeMixWithOthers, setQueueSink, transportNativeQueue, transportNativeToggle } from "./nativePlayer"
 import { ping as navidromePing } from "./navidromeClient"
-import { deactivateLemonQueue, loadLemonLibrary } from "./lemonQueue"
+import { deactivateLemonQueue, loadLemonLibrary, markLemonPageReady } from "./lemonQueue"
 import { deactivateNavidromeQueue, loadNavidromeLibrary } from "./navidromeQueue"
 import { clearRemoteCommands, publishNowPlaying } from "./nowPlaying"
 import { playerRuntime } from "./playerRuntime"
@@ -395,6 +395,17 @@ export function usePlayerEngine(settings: Settings) {
       // for this moment — a fixed timer after loadURL could fire before Folia mounts its
       // skip controls, which surfaced as a false "网页没有提供" on widget taps.
       applyPendingCommands()
+      // The page is up, so it is now safe to run the deferred Lemon revision check. Starting it
+      // before open() made ~35 index requests + a 1700-row parse compete with first paint, which
+      // read as "Web startup rendering stuck". runLemonBackgroundRefresh() is a no-op unless a
+      // cache restore left a pending refresh, and consumes that token on the first call.
+      void Promise.resolve().then(() => {
+        try {
+          markLemonPageReady()
+        } catch (error) {
+          console.log("Folia: deferred lemon refresh failed " + String(error))
+        }
+      })
     }
     const fail = (event: any) => {
       if (event != null && event.isMainFrame === false) return

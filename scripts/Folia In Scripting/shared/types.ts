@@ -113,6 +113,12 @@ export type QueueTrack = {
   coverArtUrl?: string;
   /** Native Navidrome mode: Subsonic media id, stable across reloads. */
   navidromeId?: string;
+  /**
+   * Wall-clock time (ms) when this track's audio was cached, read from the app-owned library
+   * JSON. The native queue sheet uses it to render the "本地" badge without scanning media_cache
+   * on every open. Absent/0 means not cached.
+   */
+  audioCachedAt?: number;
 };
 
 /** A snapshot of Folia's current play queue, shared so the native UI can list and drive it. */

@@ -53,11 +53,20 @@ function key(config: LemonConfig): string {
   return config.serverUrl.replace(/\/+$/, "") + "|" + config.username
 }
 
-/** Fetch JSON from a Lemon v1 endpoint with Bearer auth. Null on any failure. */
+/**
+ * Fetch JSON from a Lemon v1 endpoint with Bearer auth. Null on any failure.
+ *
+ * NOTE: no `timeout` is passed to `fetch()`. Scripting implements that option with a Timer, and
+ * a Timer requires the script's active JS execution on the main queue. The background library
+ * rescan resumes on a non-main queue after its awaits, so a `timeout` there throws
+ * "Timer requires its active script on the main JS execution queue" and aborts the whole rescan.
+ * Transport-level timeouts (DNS/TCP/TLS) still bound a hung request, so dropping this option
+ * keeps the rescan safe without ever touching a Timer.
+ */
 async function lemonFetch(
   config: LemonConfig,
   path: string,
-  init: { method?: string; body?: any; timeout?: number } = {},
+  init: { method?: string; body?: any } = {},
 ): Promise<any | null> {
   const token = await lemonToken(config)
   if (!token) return null
@@ -72,9 +81,9 @@ async function lemonFetch(
       method: init.method ?? "GET",
       headers,
       body,
-      timeout: init.timeout ?? 25,
       allowInsecureRequest: true,
     })
+
     if (!response.ok) {
       console.log("Folia lemon: " + path + " HTTP " + response.status)
       return null
@@ -100,13 +109,16 @@ async function lemonToken(config: LemonConfig, force = false): Promise<string | 
     return existing.token
   }
   try {
+    // No `timeout` here either: login also runs inside the off-main rescan continuation, where
+    // Scripting's Timer-backed timeout would throw. The OS network stack still bounds a hung
+    // login, and an unreachable server simply returns null via the catch below.
     const response = await fetch(config.serverUrl + "/api/v1/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: config.username, password: config.password }),
-      timeout: 20,
       allowInsecureRequest: true,
     })
+
     if (!response.ok) {
       console.log("Folia lemon: login HTTP " + response.status)
       return null
@@ -321,7 +333,6 @@ export async function lemonLyric(
     const data = await lemonFetch(config, "/api/v1/play/lyric", {
       method: "POST",
       body: { name, singer, source: "local" },
-      timeout: 25,
     })
     // `lyric` is top-level on this endpoint; also tolerate a nested shape for older servers.
     const found = pick(data?.lyric) ?? pick(data?.data?.lyric)
@@ -333,7 +344,6 @@ export async function lemonLyric(
   const data = await lemonFetch(config, "/api/v1/tag/read", {
     method: "POST",
     body: { filePath: path },
-    timeout: 25,
   })
   return pick(data?.data?.lyric)
 }

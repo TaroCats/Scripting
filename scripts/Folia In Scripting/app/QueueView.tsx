@@ -24,11 +24,11 @@ import {
   VStack,
   ZStack,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "scripting"
 import type { QueueSnapshot, QueueTrack } from "../shared/types"
-import { cacheKeys } from "./cacheStore"
 import {
   cacheAudioTrack,
   cancelCacheDownload,
@@ -89,8 +89,8 @@ type QueueRowProps = {
   isCurrent: boolean
   isCached: boolean
   onPlay: (index: number) => void
-  /** Download finished successfully — ask the parent to re-scan the cached-id set once. */
-  onCached: () => void
+  /** Download finished successfully — report the key so the parent can update the badge incrementally. */
+  onCached: (key: string) => void
 }
 
 /**
@@ -124,7 +124,7 @@ function QueueRow(props: QueueRowProps) {
       setDownload({ loaded, total })
     }).then((ok) => {
       setDownload(null)
-      if (ok) props.onCached()
+      if (ok) props.onCached("audio_" + id)
     })
   }
 
@@ -209,37 +209,50 @@ export function QueueView(props: QueueViewProps) {
   const [query, setQuery] = useState("")
   const [searchOpen, setSearchOpen] = useState(false)
   const [mode, setMode] = useState<PlayMode>(() => getPlayMode())
-  const [cacheTick, setCacheTick] = useState(0)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
 
-  // One directory scan per queue change (or after a completed download) builds the cached-id set.
-  // cacheKeys() lists every cache file and JSON-parses each entry (including large base64 blobs),
-  // so run that scan off the main thread; rows read the result via prop and never touch the store.
-  const [cachedKeys, setCachedKeys] = useState<Set<string>>(() => new Set())
-  useEffect(() => {
-    let alive = true
-    void Thread.runInBackground(() => cacheKeys(["audio_"]))
-      .then((keys) => {
-        if (alive) setCachedKeys(new Set(keys))
-      })
-      .catch((error) => console.log("Folia queue: cache scan failed " + String(error)))
-    return () => {
-      alive = false
+  // Stable callbacks behind refs: the sheet is memoised in PlayerView, but its inline handlers
+  // are rebuilt whenever engine.queue changes. Holding them in refs keeps each QueueRow's props
+  // referentially stable so a current-index change only flips the highlighted rows.
+  const playRef = useRef(props.onPlayIndex)
+  playRef.current = props.onPlayIndex
+  const onPlay = useMemo(() => (index: number) => playRef.current(index), [])
+
+  // The "本地" badge now comes from the persisted flag carried on each queue row
+  // (`audioCachedAt`, written into the source library JSON by nativePlayer). The sheet no longer
+  // scans media_cache on open — the queue is generated straight from the catalogue cache. A tiny
+  // local override set gives immediate feedback for a download that just completed; the queue
+  // module refreshes the snapshot from the library JSON once the flag is persisted.
+  const [downloadedKeys, setDownloadedKeys] = useState<Set<string>>(() => new Set())
+  const cachedKeys = useMemo(() => {
+    const keys = new Set<string>()
+    for (const item of tracks) {
+      if (item.audioCachedAt && item.audioCachedAt > 0) keys.add("audio_" + item.id)
     }
-    // Re-scan only when the queue's size changes (or a download completes via cacheTick).
-    // A mere track switch pushes a new snapshot with the same length — no need to rescan.
-  }, [tracks.length, cacheTick])
+    for (const key of downloadedKeys) keys.add(key)
+    return keys
+  }, [tracks, downloadedKeys])
+
+  const handleCached = useMemo(
+    () => (key: string) => setDownloadedKeys((prev) => (prev.has(key) ? prev : new Set(prev).add(key))),
+    [],
+  )
 
   // Keep the ORIGINAL queue index on every row. Tapping a filtered row must play that exact
   // song in the app-owned queue, not the song at the same position in the unfiltered list.
+  // Memoised on [tracks, keyword]: both queue modules now reuse the tracks array on a current
+  // index change, so typing a search or skipping a song no longer re-maps the whole 2000-row list.
   const keyword = query.trim().toLowerCase()
-  const visible = tracks
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => {
-      if (!keyword) return true
-      return [item.title, item.artist, item.album]
-        .some((field) => (field || "").toLowerCase().includes(keyword))
-    })
+  const visible = useMemo(
+    () => tracks
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => {
+        if (!keyword) return true
+        return [item.title, item.artist, item.album]
+          .some((field) => (field || "").toLowerCase().includes(keyword))
+      }),
+    [tracks, keyword],
+  )
 
   // Reset the window whenever the filter or the underlying queue changes, so a fresh search or a
   // rebuilt queue always starts from page one instead of inheriting a deep scroll offset.
@@ -249,7 +262,7 @@ export function QueueView(props: QueueViewProps) {
 
   // Only materialise a bounded page of VirtualNodes. Native List recycles the off-screen cells;
   // this caps the JS-side tree so rebuilding on each progress tick / state change stays cheap.
-  const pageItems = visible.slice(0, visibleCount)
+  const pageItems = useMemo(() => visible.slice(0, visibleCount), [visible, visibleCount])
   const hasMore = visible.length > visibleCount
   const loadMore = () => setVisibleCount((n) => Math.min(n + PAGE_SIZE, visible.length))
 
@@ -267,8 +280,6 @@ export function QueueView(props: QueueViewProps) {
     if (searchOpen) setQuery("")
     setSearchOpen(!searchOpen)
   }
-
-  const onCached = () => setCacheTick((t) => t + 1)
 
   return (
     <NavigationStack background="#09090b">
@@ -345,8 +356,8 @@ export function QueueView(props: QueueViewProps) {
                   index={index}
                   isCurrent={item.id === currentId}
                   isCached={cachedKeys.has("audio_" + item.id)}
-                  onPlay={props.onPlayIndex}
-                  onCached={onCached}
+                  onPlay={onPlay}
+                  onCached={handleCached}
                 />
               )),
               hasMore ? (

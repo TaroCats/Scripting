@@ -18,6 +18,7 @@ import {
   type CachedLibraryTrack,
   type NavidromeLibraryCache,
 } from "../shared/storage"
+import { mergeAudioCachedFlags } from "./audioCacheFlag"
 import {
   lemonFetchAllTracks,
   lemonLibraryStatus,
@@ -44,6 +45,7 @@ function toCached(track: LemonTrack): CachedLibraryTrack {
     artistId: track.artistId,
     ...(track.filePath ? { filePath: track.filePath } : {}),
     ...(track.lyric ? { lyric: track.lyric } : {}),
+    ...(track.audioCachedAt && track.audioCachedAt > 0 ? { audioCachedAt: track.audioCachedAt } : {}),
   }
 }
 
@@ -75,6 +77,7 @@ function lemonHydrate(t: CachedLibraryTrack): LemonTrack {
     coverArtId: t.coverArtId, albumId: t.albumId, artistId: t.artistId,
     filePath: t.filePath ?? "",
     ...(t.lyric ? { lyric: t.lyric } : {}),
+    ...(t.audioCachedAt && t.audioCachedAt > 0 ? { audioCachedAt: t.audioCachedAt } : {}),
   }
 }
 
@@ -105,6 +108,9 @@ export async function fullLemonScan(config: LemonConfig): Promise<LemonLoadResul
     syncedAt: Date.now(),
     revision: status.revision,
   }
+  // Merge flags written by a download since this snapshot was built; a background refresh must
+  // never overwrite a just-recorded "本地" flag with its older view of the catalogue.
+  mergeAudioCachedFlags(cache, "lemon")
   writeLemonLibrary(cache)
   console.log(
     "Folia lemon library: full index scan " + tracks.length + " songs in " + (Date.now() - started) + "ms"
@@ -166,7 +172,16 @@ export async function refreshLemonLibrary(config: LemonConfig): Promise<LemonLoa
   for (const track of previous?.tracks ?? []) {
     if (!freshById.has(track.id) || seen.has(track.id)) continue
     seen.add(track.id)
-    merged.push(freshById.get(track.id) ?? track)
+    const fresh = freshById.get(track.id)
+    if (fresh == null) {
+      merged.push(track)
+    } else if (track.audioCachedAt && track.audioCachedAt > 0) {
+      // Carry the persisted cache flag onto the freshly indexed row so a background refresh
+      // never drops the "本地" badge for a song that is still cached on disk.
+      merged.push({ ...fresh, audioCachedAt: track.audioCachedAt })
+    } else {
+      merged.push(fresh)
+    }
   }
   let added = 0
   for (const track of fresh) {
@@ -185,6 +200,9 @@ export async function refreshLemonLibrary(config: LemonConfig): Promise<LemonLoa
     syncedAt: Date.now(),
     revision: freshResult.status.revision,
   }
+  // Merge flags written by a download since this snapshot was built; a background refresh must
+  // never overwrite a just-recorded "本地" flag with its older view of the catalogue.
+  mergeAudioCachedFlags(cache, "lemon")
   writeLemonLibrary(cache)
   console.log(
     "Folia lemon library: refresh " + merged.length + " songs (added=" + added + " removed=" + removed

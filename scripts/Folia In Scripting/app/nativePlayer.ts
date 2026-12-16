@@ -10,6 +10,7 @@
  *   the queue, lyrics and visual presentation, this module only owns real audio output.
  */
 import { cacheGet, cachePut } from "./cacheStore"
+import { markAudioCached } from "./audioCacheFlag"
 import { currentCacheUsage, recordPageCacheUsage } from "./cacheStats"
 import { artworkPath, readQueue, writeQueue } from "../shared/storage"
 import type { CacheUsage, PlaybackState, QueueSnapshot, TransportAction } from "../shared/types"
@@ -188,6 +189,22 @@ let lastLoadedSrc = ""
 let metaDuration = 0
 /** Mirrors Settings.mediaCacheEnabled; cache writes follow the user's switch. */
 let mediaCacheEnabled = true
+
+/**
+ * When a cache-backed local file is being loaded, keep the network source so an AVPlayer decode
+ * failure (bad/generic MIME, torn blob, unsupported container) can transparently retry the stream
+ * instead of leaving the song silent. `onReadyToPlay` clears it once the source resolves; the
+ * fallback is consumed at most once so a failing stream cannot loop back into itself.
+ */
+type CacheFallback = {
+  id: string
+  src: string
+  headers?: Record<string, string>
+  position: number
+  autoplay: boolean
+  duration: number
+}
+let cacheFallback: CacheFallback | null = null
 
 /**
  * Decoded cover cache. `publishNativeNowPlaying` runs on every 500 ms state tick; decoding a
@@ -461,6 +478,10 @@ export function cacheAudioTrack(
         if (data == null) throw new Error("empty audio data")
         cachePut("audio_" + key, "blob", data.toBase64String(), mime)
       })
+      // Back on the caller's (main) thread: persist the "本地" flag into the library JSON. This
+      // touches Storage and refreshes the queue snapshot (a React state update), so it must run
+      // on the main thread; the heavy base64 encode + disk write above already ran off-main.
+      markAudioCached(key)
       console.log("Folia cache: saved audio for " + key + " (" + loaded + " bytes)")
       return true
     } catch (error) {
@@ -606,6 +627,10 @@ function ensurePlayer(): AVPlayer {
   if (player != null) return player
   const next = new AVPlayer()
   next.onReadyToPlay = () => {
+    // The current source resolved — a cache-backed local file decoded fine, so no fallback needed.
+    cacheFallback = null
+    const wasLocal = lastLoadedSrc.indexOf("/") === 0 && lastLoadedSrc.indexOf("file://") !== 0
+    console.log("Folia cache play: READY source=" + (wasLocal ? "CACHE" : "NETWORK"))
     if (pendingPosition > 0) {
       try { next.currentTime = pendingPosition } catch (error) { console.log("Folia native player: restore position failed", String(error)) }
       pendingPosition = 0
@@ -614,7 +639,19 @@ function ensurePlayer(): AVPlayer {
   }
   next.onTimeControlStatusChanged = () => emit("state")
   next.onEnded = () => emit("ended")
-  next.onError = (message: string) => emit("error", { message })
+  next.onError = (message: string) => {
+    // A cached local file can pass setSource() yet fail to build an AVPlayerItem asynchronously
+    // (extension/MIME mismatch, torn bytes). Retry the network stream once instead of leaving
+    // the song silent. Consumed at most once; the retried stream has no fallback attached.
+    const fb = cacheFallback
+    if (fb != null) {
+      cacheFallback = null
+      console.log("Folia cache play: local file failed (" + message + "), falling back to stream for " + fb.id)
+      loadSource(fb.src, meta, fb.position, fb.headers, fb.autoplay, fb.duration)
+      return
+    }
+    emit("error", { message })
+  }
   player = next
   return next
 }
@@ -709,17 +746,29 @@ function loadSource(
   headers?: Record<string, string>,
   autoplay = true,
   duration = 0,
+  fallback?: Omit<CacheFallback, "id">,
 ): void {
   const active = ensurePlayer()
   meta = nextMeta
+  cacheFallback = fallback ? { id: nextMeta.id, ...fallback } : null
   metaDuration = Number.isFinite(duration) && duration > 0 ? duration : 0
   lastLoadedSrc = src
   pendingPosition = Number.isFinite(position) && position > 0 ? position : 0
   void ensureSession().then(() => {
+    const local = src.indexOf("file://") !== 0 && src.indexOf("/") === 0
     const ok = headers && Object.keys(headers).length > 0
       ? active.setSource(src, { headers })
       : active.setSource(src)
+    console.log("Folia native player: setSource " + (ok ? "OK" : "FAIL") + " local=" + local + " src=" + src)
     if (!ok) {
+      // Synchronous rejection of a cache-backed local file: retry the stream immediately.
+      const fb = cacheFallback
+      if (fb != null) {
+        cacheFallback = null
+        console.log("Folia cache play: setSource failed, falling back to stream for " + fb.id)
+        loadSource(fb.src, meta, fb.position, fb.headers, fb.autoplay, fb.duration)
+        return
+      }
       emit("error", { message: "无法加载音源" })
       return
     }
@@ -742,6 +791,71 @@ function loadSource(
 }
 
 /**
+ * Map a cached track's recorded MIME type to a file extension AVPlayer can sniff.
+ *
+ * `AVPlayer.setSource(filePath, { headers })` has NO mime option — on a local file iOS infers the
+ * container purely from the extension. Writing the base64 blob to an extension-less temp file is
+ * exactly why a cached song "loads" (setSource returns true) yet never sounds: the AVPlayerItem
+ * cannot build and `onError` fires asynchronously with no visible log. A conservative extension —
+ * narrowed further by the original stream URL when the MIME is generic — makes those same bytes
+ * playable offline.
+ */
+function audioExtensionFor(mime: string, srcHint?: string): string {
+  const normalized = String(mime || "").split(";")[0].trim().toLowerCase()
+  const direct: Record<string, string> = {
+    "audio/mpeg": ".mp3",
+    "audio/mp3": ".mp3",
+    "audio/mpeg3": ".mp3",
+    "audio/x-mp3": ".mp3",
+    "audio/x-mpeg-3": ".mp3",
+    "audio/mp4": ".m4a",
+    "audio/m4a": ".m4a",
+    "audio/x-m4a": ".m4a",
+    "audio/aac": ".m4a",
+    "audio/x-aac": ".m4a",
+    "audio/aacp": ".m4a",
+    "audio/mp4a-latm": ".m4a",
+    "audio/alac": ".m4a",
+    "audio/x-alac": ".m4a",
+    "audio/flac": ".flac",
+    "audio/x-flac": ".flac",
+    "application/flac": ".flac",
+    "application/x-flac": ".flac",
+    "audio/wav": ".wav",
+    "audio/wave": ".wav",
+    "audio/x-wav": ".wav",
+    "audio/vnd.wave": ".wav",
+    "audio/ogg": ".ogg",
+    "application/ogg": ".ogg",
+    "audio/opus": ".ogg",
+    "audio/aiff": ".aiff",
+    "audio/x-aiff": ".aiff",
+  }
+  const exact = direct[normalized]
+  if (exact != null) return exact
+  // Generic MIME (e.g. application/octet-stream): keywords first, then the source URL path.
+  if (normalized.indexOf("mpeg") >= 0 || normalized.indexOf("mp3") >= 0) return ".mp3"
+  if (normalized.indexOf("mp4") >= 0 || normalized.indexOf("m4a") >= 0 || normalized.indexOf("aac") >= 0) return ".m4a"
+  if (normalized.indexOf("flac") >= 0) return ".flac"
+  if (normalized.indexOf("wav") >= 0) return ".wav"
+  if (normalized.indexOf("ogg") >= 0 || normalized.indexOf("opus") >= 0) return ".ogg"
+  if (srcHint) {
+    try {
+      const path = String(srcHint).split("?")[0].split("#")[0]
+      const slash = path.lastIndexOf("/")
+      const dot = path.lastIndexOf(".")
+      if (dot > slash) {
+        const ext = path.slice(dot).toLowerCase()
+        if (/^\.(mp3|m4a|aac|flac|wav|ogg|opus|aiff|aif|caf)$/.test(ext)) return ext
+      }
+    } catch {
+      // A bad srcHint only costs the extension hint; never break cache playback over it.
+    }
+  }
+  return ".mp3"
+}
+
+/**
  * Resolve a playable local file for a track from the app-owned audio cache.
  *
  * The cache is written by `cacheAudioTrack` under `audio_<id>` (raw id, matching the native queue
@@ -752,23 +866,37 @@ function loadSource(
  * Returns null (caller falls back to the network `src`) on a miss, when caching is disabled, or on
  * any read/decode/write failure: a torn or oversized cache entry must never break playback.
  */
-function cachedAudioFileFor(id: string): string | null {
+function cachedAudioFileFor(id: string, srcHint?: string): string | null {
   if (!mediaCacheEnabled) return null
   const raw = typeof id === "string" ? id : ""
   // The page addresses Navidrome songs as `navidrome:<id>`; the cache key is the raw id.
   const bare = raw.indexOf("navidrome:") === 0 ? raw.slice("navidrome:".length) : raw
   if (!bare) return null
+  const key = "audio_" + bare
   try {
-    const entry = cacheGet("audio_" + bare)
-    if (!entry.found || entry.kind !== "blob" || !entry.base64) return null
+    const entry = cacheGet(key)
+    if (!entry.found || entry.kind !== "blob" || !entry.base64) {
+      console.log("Folia cache play: MISS " + key + " (found=" + entry.found + ", kind=" + (entry.found ? entry.kind : "none") + ")")
+      return null
+    }
     const data = Data.fromBase64String(entry.base64)
-    if (data == null) return null
+    if (data == null) {
+      console.log("Folia cache play: DECODE FAILED " + key)
+      return null
+    }
+    // AVPlayer sniffs a local file's container from its extension; an extension-less temp file
+    // sets fine but never decodes. Always append one derived from the cached MIME / source URL.
+    const ext = audioExtensionFor(entry.mime, srcHint)
     const safeName = bare.replace(/[^a-zA-Z0-9._-]/g, "_")
-    const filePath = FileManager.temporaryDirectory + "/folia-cache-" + safeName
+    const filePath = FileManager.temporaryDirectory + "/folia-cache-" + safeName + ext
     FileManager.writeAsDataSync(filePath, data)
+    console.log(
+      "Folia cache play: HIT " + key + " mime=" + entry.mime + " ext=" + ext +
+      " bytes=" + entry.base64.length + " path=" + filePath,
+    )
     return filePath
   } catch (error) {
-    console.log("Folia native player: cached audio open failed " + String(error))
+    console.log("Folia cache play: OPEN FAILED " + key + " " + String(error))
     return null
   }
 }
@@ -939,12 +1067,17 @@ export function handleNativeCommand(raw: any): void {
     case "load": {
       const id = typeof command.id === "string" ? command.id : ""
       const src = typeof command.src === "string" ? command.src : ""
-      // A cached song plays straight from the app-owned cache (offline-capable). The local file
-      // needs no HTTP headers; fall back to the network source on a miss or any cache failure.
-      const cachedFile = cachedAudioFileFor(id)
+      const position = Number(command.position) || 0
+      const autoplay = command.autoplay !== false
+      const duration = Number(command.duration) || 0
+      // A cached song plays straight from the app-owned cache (offline-capable). Pass the stream
+      // URL as a hint so a generic MIME still gets the right temp-file extension. The local file
+      // needs no HTTP headers; on a miss or any cache failure we fall back to the network stream.
+      const cachedFile = cachedAudioFileFor(id, src)
       const playSrc = cachedFile ?? src
       // The cached file is a complete track, so an empty network src is fine on a cache hit.
       if (!playSrc) { emit("error", { message: "音源地址为空" }); return }
+      console.log("Folia cache play: load id=" + id + " source=" + (cachedFile ? "CACHE" : "NETWORK"))
       // Keep the app queue's highlighted row on whatever the native engine really loaded, so the
       // page and the now-playing log always describe the same song.
       try { queueController?.syncLoaded?.(id) } catch (error) { console.log("Folia native player: queue sync failed " + String(error)) }
@@ -954,7 +1087,11 @@ export function handleNativeCommand(raw: any): void {
         artist: command.artist ?? "",
         album: command.album ?? "",
         artwork: command.artwork ?? "",
-      }, Number(command.position) || 0, cachedFile ? undefined : command.headers, command.autoplay !== false, Number(command.duration) || 0)
+      }, position, cachedFile ? undefined : command.headers, autoplay, duration,
+        // Keep the stream as a one-shot escape hatch if the local file decodes to nothing.
+        cachedFile && src
+          ? { src, headers: command.headers, position, autoplay, duration }
+          : undefined)
       break
     }
     case "loadLocalStart": {
@@ -1340,6 +1477,7 @@ export function disposeNativePlayer(): void {
   metaDuration = 0
   localChunks = null
   localMeta = null
+  cacheFallback = null
   // A later activate()/boot must re-establish the session from scratch rather than trusting a
   // stale ready flag; drop any in-flight activation as well.
   sessionReady = false

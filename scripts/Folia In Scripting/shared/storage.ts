@@ -301,6 +301,14 @@ export type CachedLibraryTrack = {
    * Persisted so the Subsonic mirror can serve getLyrics offline without guessing by title.
    */
   lyric?: string
+  /**
+   * Wall-clock time (ms) when this track's audio was cached into the app-owned media cache,
+   * or absent/0 when it is not cached. Persisted in the library JSON so the queue sheet can
+   * show the "本地" badge from the catalogue snapshot alone — no per-open media_cache scan.
+   * Must survive every incremental/full library refresh, and be cleared when the underlying
+   * audio entry is deleted/cleared/pruned (see app/audioCacheFlag.ts).
+   */
+  audioCachedAt?: number
 }
 
 export type NavidromeLibraryCache = {
@@ -344,6 +352,9 @@ export function normalizeNavidromeLibrary(raw: any): NavidromeLibraryCache | nul
       artistId: str(t.artistId),
       ...(typeof t.filePath === "string" ? { filePath: t.filePath } : {}),
       ...(typeof t.lyric === "string" && t.lyric.trim() ? { lyric: t.lyric } : {}),
+      ...(Number.isFinite(t.audioCachedAt) && Number(t.audioCachedAt) > 0
+        ? { audioCachedAt: Math.trunc(Number(t.audioCachedAt)) }
+        : {}),
     })
   }
   return {
@@ -404,6 +415,9 @@ export function readLemonLibrary(): NavidromeLibraryCache | null {
       artistId: str(t.artistId),
       ...(typeof t.filePath === "string" ? { filePath: t.filePath } : {}),
       ...(typeof t.lyric === "string" && t.lyric.trim() ? { lyric: t.lyric } : {}),
+      ...(Number.isFinite(t.audioCachedAt) && Number(t.audioCachedAt) > 0
+        ? { audioCachedAt: Math.trunc(Number(t.audioCachedAt)) }
+        : {}),
     })
   }
   return {
@@ -448,6 +462,9 @@ export function writeQueue(raw: any): QueueSnapshot | null {
       ...(typeof t.streamUrl === "string" ? { streamUrl: t.streamUrl } : {}),
       ...(typeof t.coverArtUrl === "string" ? { coverArtUrl: t.coverArtUrl } : {}),
       ...(typeof t.navidromeId === "string" ? { navidromeId: t.navidromeId } : {}),
+      ...(Number.isFinite(t.audioCachedAt) && Number(t.audioCachedAt) > 0
+        ? { audioCachedAt: Math.trunc(Number(t.audioCachedAt)) }
+        : {}),
     }))
   const snapshot: QueueSnapshot = {
     tracks,

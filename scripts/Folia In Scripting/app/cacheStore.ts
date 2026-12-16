@@ -31,20 +31,46 @@ export type CacheMutationEvent =
   | { kind: "clearCategory"; category: CacheCategory }
   | { kind: "clearAll" }
 
-let mutationListener: ((event: CacheMutationEvent) => void) | null = null
+type CacheMutationListener = (event: CacheMutationEvent) => void
+
+/**
+ * cacheStats owns the single "primary" listener (registered at module load). A second,
+ * independent subscriber set lets other app modules — notably audioCacheFlag, which keeps the
+ * persisted "本地" badge in sync with audio deletions/clears/prunes — observe the same mutations
+ * without displacing the stats listener. Both channels are best-effort: a failing subscriber
+ * never breaks the underlying cache write.
+ */
+let mutationListener: CacheMutationListener | null = null
+const mutationListeners = new Set<CacheMutationListener>()
 
 /** Registered by cacheStats at module load. Null clears the listener on teardown. */
-export function setCacheMutationListener(listener: ((event: CacheMutationEvent) => void) | null): void {
+export function setCacheMutationListener(listener: CacheMutationListener | null): void {
   mutationListener = listener
 }
 
+/** Subscribe to mutations with an unsubscribe handle; safe before any cache is written. */
+export function addCacheMutationListener(listener: CacheMutationListener): () => void {
+  mutationListeners.add(listener)
+  return () => {
+    mutationListeners.delete(listener)
+  }
+}
+
 function notifyMutation(event: CacheMutationEvent): void {
-  if (mutationListener == null) return
-  try {
-    mutationListener(event)
-  } catch (error) {
-    // Stats are auxiliary: a stats failure must never break the underlying cache write.
-    console.log("Folia cache: mutation notify failed " + String(error))
+  if (mutationListener != null) {
+    try {
+      mutationListener(event)
+    } catch (error) {
+      // Stats are auxiliary: a stats failure must never break the underlying cache write.
+      console.log("Folia cache: mutation notify failed " + String(error))
+    }
+  }
+  for (const listener of mutationListeners) {
+    try {
+      listener(event)
+    } catch (error) {
+      console.log("Folia cache: mutation subscriber failed " + String(error))
+    }
   }
 }
 
@@ -265,6 +291,43 @@ export function listEntries(): StoredEntry[] {
       } catch {
         // Skip a torn or foreign file; never let one bad file break the whole cache.
       }
+    }
+  }
+  return out
+}
+
+export type AudioCacheStamp = { id: string; timestamp: number }
+
+/**
+ * One-shot scan of media_cache for historical audio entries, used ONLY to backfill the
+ * `audioCachedAt` flag after an upgrade (older installs have the blobs but no flag in the
+ * library JSON). Normal operation relies on the persisted flag and never scans. Call off-main.
+ */
+export function listAudioCacheStamps(): AudioCacheStamp[] {
+  ensureCacheStore()
+  const out: AudioCacheStamp[] = []
+  let names: string[]
+  try {
+    names = FileManager.readDirectorySync(tableDir("media_cache"))
+  } catch (error) {
+    console.log("Folia cache: audio stamp readdir failed " + String(error))
+    return out
+  }
+  for (const name of names) {
+    if (!name.endsWith(".json")) continue
+    try {
+      const parsed = parseEntry(JSON.parse(FileManager.readAsStringSync(Path.join(tableDir("media_cache"), name), "utf8")))
+      if (parsed != null && parsed.key.indexOf("audio_") === 0) {
+        const bare = parsed.key.slice("audio_".length)
+        if (bare) {
+          out.push({
+            id: bare.indexOf("navidrome:") === 0 ? bare.slice("navidrome:".length) : bare,
+            timestamp: parsed.timestamp,
+          })
+        }
+      }
+    } catch {
+      // Skip a torn or foreign file; never let one bad file break the migration scan.
     }
   }
   return out
