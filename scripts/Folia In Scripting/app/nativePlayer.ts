@@ -9,11 +9,11 @@
  * - State is pushed back into the page through `window.__foliaNativeState(...)`; the page owns
  *   the queue, lyrics and visual presentation, this module only owns real audio output.
  */
-import { cacheGet, cachePut } from "./cacheStore"
+import { cacheGet, cachePutAsync } from "./cacheStore"
 import { markAudioCached } from "./audioCacheFlag"
 import { currentCacheUsage, recordPageCacheUsage } from "./cacheStats"
 import { artworkPath, readQueue, writeQueue } from "../shared/storage"
-import type { CacheUsage, PlaybackState, QueueSnapshot, TransportAction } from "../shared/types"
+import type { CacheUsage, PlaybackState, QueueSnapshot, QueueTrack, ResumeSnapshot, TransportAction } from "../shared/types"
 
 type SendState = (payload: Record<string, unknown>) => void
 type SendQueue = (snapshot: QueueSnapshot) => void
@@ -36,8 +36,10 @@ export type NativeQueueController = {
   replay?: () => void
   /** Play a song by its stable source id, resolved inside the app-owned queue. The page only
    *  knows a song's identity, never the queue's position: its own list can be a different
-   *  Navidrome view (album / playlist / search) whose indices do not line up with the app's. */
-  playById?: (id: string) => void
+   *  Navidrome view (album / playlist / search) whose indices do not line up with the app's.
+   *  `position` / `autoplay` are used by boot-time resume to restart at the saved second without
+   *  forcing sound; normal page taps leave them at defaults (0 / true) and behave as before. */
+  playById?: (id: string, options?: { position?: number; autoplay?: boolean }) => void
   /** Keep the queue's highlighted row on the song the native engine actually loaded. */
   syncLoaded?: (id: string) => void
 }
@@ -152,7 +154,7 @@ type SimpleCommand =
   | { cmd: "next" }
   | { cmd: "prev" }
   | { cmd: "playIndex"; index: number }
-  | { cmd: "playById"; id: string }
+  | { cmd: "playById"; id: string; position?: number; autoplay?: boolean }
 
 type QueueCommand = { cmd: "queue"; tracks: unknown; currentId?: string; at?: number }
 
@@ -466,11 +468,12 @@ export function cacheAudioTrack(
 
       const mime = String(response.headers.get("content-type") ?? "audio/mpeg")
       // The stream above is already async, but everything after the last await — merging chunks,
-      // base64-encoding the bytes, JSON-serializing them in cachePut and the sync disk write —
-      // would otherwise run on the JS main thread. For a multi-MB track that is a visible stall.
-      // Run the whole encode-and-persist transaction on a background thread; the promise result
-      // switches back automatically. sync FileManager I/O is safe (and preferred) off-main.
-      await Thread.runInBackground(() => {
+      // base64-encoding the bytes, JSON-serializing them and the disk write — would otherwise run
+      // on the JS main thread. For a multi-MB track that is a visible stall. Run the whole
+      // encode-and-persist transaction on a background thread; the promise result switches back
+      // automatically. cachePutAsync uses FileManager's Promise I/O so no synchronous disk call
+      // runs on that background thread.
+      await Thread.runInBackground(async () => {
         const merged = new Uint8Array(loaded)
         let offset = 0
         for (const chunk of chunks) {
@@ -479,7 +482,7 @@ export function cacheAudioTrack(
         }
         const data = Data.fromUint8Array(merged)
         if (data == null) throw new Error("empty audio data")
-        cachePut("audio_" + key, "blob", data.toBase64String(), mime)
+        await cachePutAsync("audio_" + key, "blob", data.toBase64String(), mime)
       })
       // Back on the caller's (main) thread: persist the "本地" flag into the library JSON. This
       // touches Storage and refreshes the queue snapshot (a React state update), so it must run
@@ -756,7 +759,13 @@ function loadSource(
   cacheFallback = fallback ? { id: nextMeta.id, ...fallback } : null
   metaDuration = Number.isFinite(duration) && duration > 0 ? duration : 0
   lastLoadedSrc = src
-  pendingPosition = Number.isFinite(position) && position > 0 ? position : 0
+  // Clamp the restore target too: a snapshot whose duration was stale (or a hand-crafted load
+  // command) must not seek past the end of the new stream. duration may still be 0 while a
+  // network stream resolves, so cap the unknown-length case as well.
+  const bounded = duration > 0 && position > duration ? duration : position
+  pendingPosition = Number.isFinite(bounded) && bounded > 0
+    ? Math.min(bounded, 24 * 60 * 60)
+    : 0
   void ensureSession().then(() => {
     const local = src.indexOf("file://") !== 0 && src.indexOf("/") === 0
     const ok = headers && Object.keys(headers).length > 0
@@ -1187,7 +1196,10 @@ export function handleNativeCommand(raw: any): void {
       const queue = queueController
       if (queue != null && typeof queue.playById === "function") {
         try {
-          queue.playById(String(command.id ?? ""))
+          queue.playById(String(command.id ?? ""), {
+            position: Number(command.position) || 0,
+            autoplay: command.autoplay !== false,
+          })
         } catch (error) {
           console.log("Folia native player: command playById failed " + String(error))
         }
@@ -1328,6 +1340,11 @@ export function configureNativePlayer(
           duration: Number(payload.duration) || 0,
           canNext: true,
           canPrev: true,
+          // Keep the stable song key from emit() so the engine can persist a resume record that
+          // identifies the track by id, not by a (possibly duplicated) title.
+          ...(typeof payload.trackId === "string" && payload.trackId
+            ? { trackId: payload.trackId }
+            : {}),
           at: Number(payload.at) || Date.now(),
         })
       } catch (error) {
@@ -1410,10 +1427,35 @@ export function transportNativeQueue(direction: "next" | "prev"): boolean {
  * the lock-panel controller / lyrics show the wrong or no track. `sendState` forwards non-state
  * events straight to `window.__foliaNativeState` in the page, where the bridge consumes it.
  */
+/**
+ * A cover URL the WebView can always load, regardless of the upstream auth state.
+ *
+ * The library snapshots carry REMOTE cover URLs (Navidrome `getCoverArt` / Lemon `tag/cover`) with
+ * an access token baked into the query. Handing those straight to the page means every <img> is a
+ * cross-origin request with a token that can expire or be rotated by a background refresh, so a
+ * cover silently turns into a broken image. Re-point the mirrored queue at the app's OWN HTTP
+ * mirror instead: it is same-origin with the page, and `handleMirrorEndpoint` re-reads the current
+ * config/token on every request, so the picture stays valid for the whole session. The native
+ * engine keeps the original remote URL for its own AVPlayer/Now-Playing cache (widget still needs
+ * a real URL) — only the page-facing copy is rewritten here.
+ */
+function pageCoverUrl(track: QueueTrack): string {
+  const id = track.navidromeId || track.id
+  // Preserve "this song has no cover": don't mint a mirror URL that would just 404 and cost a
+  // request. The page renders its Disc placeholder for an empty artwork instead.
+  if (!id || (!track.artwork && !track.coverArtUrl)) return ""
+  return "/api/mirror/rest/getCoverArt?id=" + encodeURIComponent(id) + "&size=600"
+}
+
 export function pushAppQueueState(snapshot: QueueSnapshot, currentIndex: number): void {
+  const pageTracks = snapshot.tracks.map((track) => {
+    const cover = pageCoverUrl(track)
+    if (!cover) return track
+    return { ...track, artwork: cover, coverArtUrl: cover }
+  })
   lastAppQueuePush = {
     event: "appQueue",
-    tracks: snapshot.tracks,
+    tracks: pageTracks,
     currentId: snapshot.currentId,
     currentIndex,
     at: snapshot.at,
@@ -1450,17 +1492,50 @@ export function playQueueIndex(index: number): void {
  * bare `123`), never a position: its own list may be a different Navidrome view whose indices do
  * not line up with the app queue. The app-owned queue resolves the id and drives AVPlayer itself.
  */
-export function playQueueById(id: string): void {
+export function playQueueById(
+  id: string,
+  options?: { position?: number; autoplay?: boolean },
+): boolean {
   const queue = queueController
   if (queue != null && typeof queue.playById === "function") {
     try {
-      queue.playById(String(id ?? ""))
-      return
+      queue.playById(String(id ?? ""), options)
+      return true
     } catch (error) {
       console.log("Folia native player: app queue playById failed", String(error))
+      return false
     }
   }
   console.log("Folia native player: playById ignored, no app-owned queue")
+  return false
+}
+
+/**
+ * Restore the last song from a persisted resume record. This is the single native-side entry the
+ * engine calls during boot: it restores the play mode, clamps the saved second once more (the
+ * storage layer already normalises, but the queue may have a different duration after a refresh),
+ * and hands the id to the active app-owned queue.
+ *
+ * Returns true only when a queue actually accepted the request, so the caller can log / clear a
+ * one-shot restore flag and avoid retrying forever when the library is disabled.
+ */
+export function resumePlayback(snapshot: ResumeSnapshot): boolean {
+  if (!enabled) return false
+  if (snapshot.playMode != null) setPlayMode(snapshot.playMode)
+  const duration = Number.isFinite(snapshot.duration) && snapshot.duration > 0 ? snapshot.duration : 0
+  const rawPosition = Number.isFinite(snapshot.position) && snapshot.position > 0 ? snapshot.position : 0
+  const position = duration > 0 ? Math.min(rawPosition, duration) : Math.min(rawPosition, 24 * 60 * 60)
+  const bare = snapshot.id.indexOf("navidrome:") === 0
+    ? snapshot.id.slice("navidrome:".length)
+    : snapshot.id
+  const accepted = playQueueById(bare, { position, autoplay: snapshot.playing })
+  if (accepted) {
+    console.log(
+      "Folia native player: resume " + bare + " at " + position.toFixed(1) + "/" +
+      duration.toFixed(1) + " autoplay=" + snapshot.playing + " source=" + snapshot.source,
+    )
+  }
+  return accepted
 }
 
 /** Release native audio resources. Called on script shutdown. */

@@ -226,6 +226,164 @@ function entryPath(table: CacheTable, key: string): string {
   return Path.join(tableDir(table), hash + ".json")
 }
 
+// --- Metadata sidecar -------------------------------------------------------------------------
+// Audio blobs embed a multi-MB base64 string in their JSON. Reading such a file with
+// readAsString builds a single enormous Swift String via String.init(contentsOf:encoding:),
+// which on 2026-12-16 crashed the app with swift_abortAllocationFailure (un-catchable SIGABRT)
+// during cold-start statistics rebuild. Every write now also emits a tiny .meta.json holding
+// only key/table/kind/mime/timestamp/size (NO data). All scan/statistics paths read ONLY the
+// sidecar, so they never materialise the blob. Legacy blobs with no sidecar are handled by
+// readMetaSafe* below using a bounded head/tail slice instead of the whole file.
+
+type EntryMeta = {
+  key: string
+  table: CacheTable
+  kind: "json" | "blob"
+  mime?: string
+  timestamp: number
+  size: number
+}
+
+/** Files larger than this are treated as legacy blob-in-json and read via bounded slices. */
+const META_INLINE_LIMIT = 512 * 1024
+/** Head/tail window used to extract metadata from a legacy blob file without loading its data. */
+const META_SLICE = 1024
+
+function metaPathFor(dataPath: string): string {
+  return dataPath.replace(/\.json$/, ".meta.json")
+}
+
+/** Remove an entry's sidecar together with its data file. Best effort — a stale sidecar is
+ * harmless (scans validate it), so a failure here must never fail the actual cache delete. */
+function removeMetaSidecarSync(dataPath: string): void {
+  try {
+    const metaPath = metaPathFor(dataPath)
+    if (FileManager.existsSync(metaPath)) FileManager.removeSync(metaPath)
+  } catch (error) {
+    console.log("Folia cache: meta sidecar remove failed " + String(error))
+  }
+}
+
+async function removeMetaSidecarAsync(dataPath: string): Promise<void> {
+  try {
+    const metaPath = metaPathFor(dataPath)
+    if (await FileManager.exists(metaPath)) await FileManager.remove(metaPath)
+  } catch (error) {
+    console.log("Folia cache: meta sidecar remove failed " + String(error))
+  }
+}
+
+function metaOf(entry: StoredEntry): EntryMeta {
+  return {
+    key: entry.key,
+    table: entry.table,
+    kind: entry.kind,
+    ...(entry.mime ? { mime: entry.mime } : {}),
+    timestamp: entry.timestamp,
+    size: entry.size,
+  }
+}
+
+/** Turn a parsed sidecar / legacy extraction into the StoredEntry shape scans expect (no data). */
+function metaToEntry(m: EntryMeta): StoredEntry {
+  return {
+    key: m.key,
+    table: m.table,
+    kind: m.kind,
+    data: null,
+    ...(m.mime ? { mime: m.mime } : {}),
+    timestamp: m.timestamp,
+    size: m.size,
+  }
+}
+
+/** Reuse parseEntry's validation for sidecar JSON (which has no data field). */
+function parseMeta(raw: unknown): EntryMeta | null {
+  const p = parseEntry(raw)
+  return p == null ? null : metaOf(p)
+}
+
+/**
+ * Extract metadata from a legacy blob-in-json file by decoding only a 1KB head + 1KB tail.
+ * base64 contains no quotes or field names, so these simple field regexes are safe. This avoids
+ * ever constructing a Swift String of the whole multi-MB payload.
+ */
+function legacyMetaFromData(data: Data): EntryMeta | null {
+  const bytes = data.toUint8Array()
+  if (bytes == null || bytes.length === 0) return null
+  const head = Data.fromUint8Array(bytes.slice(0, META_SLICE))?.toRawString("utf8") ?? ""
+  const tail = Data.fromUint8Array(bytes.slice(Math.max(0, bytes.length - META_SLICE)))?.toRawString("utf8") ?? ""
+  const pick = (re: RegExp): string | null => {
+    const m = re.exec(head) ?? re.exec(tail)
+    return m != null ? m[1] : null
+  }
+  const key = pick(/"key"\s*:\s*"((?:[^"\\]|\\.)*)"/)
+  const tableRaw = pick(/"table"\s*:\s*"([^"]*)"/)
+  const kindRaw = pick(/"kind"\s*:\s*"([^"]*)"/)
+  const mime = pick(/"mime"\s*:\s*"([^"]*)"/)
+  const tsRaw = pick(/"timestamp"\s*:\s*(\d+)/)
+  const sizeRaw = pick(/"size"\s*:\s*(\d+)/)
+  if (key == null || tableRaw == null || CACHE_TABLES.indexOf(tableRaw as CacheTable) < 0) return null
+  const timestamp = tsRaw != null ? Number(tsRaw) : 0
+  const size = sizeRaw != null ? Number(sizeRaw) : 0
+  return {
+    key,
+    table: tableRaw as CacheTable,
+    kind: kindRaw === "blob" || kindRaw === "json"
+      ? kindRaw
+      : typeof mime === "string" ? "blob" : "json",
+    ...(mime ? { mime } : {}),
+    timestamp: Number.isFinite(timestamp) ? timestamp : 0,
+    size: Number.isFinite(size) ? size : 0,
+  }
+}
+
+/** Sync safe metadata read: sidecar first, then bounded slice for oversized legacy files. */
+function readMetaSafeSync(dataPath: string): EntryMeta | null {
+  const metaPath = metaPathFor(dataPath)
+  try {
+    if (FileManager.existsSync(metaPath)) {
+      const parsed = parseMeta(JSON.parse(FileManager.readAsStringSync(metaPath, "utf8")))
+      if (parsed != null) return parsed
+    }
+  } catch {
+    // sidecar torn/missing — fall through to the data file
+  }
+  try {
+    const stat = FileManager.statSync(dataPath)
+    if (stat.size > META_INLINE_LIMIT) {
+      const data = FileManager.readAsDataSync(dataPath)
+      return data == null ? null : legacyMetaFromData(data)
+    }
+    return parseMeta(JSON.parse(FileManager.readAsStringSync(dataPath, "utf8")))
+  } catch {
+    return null
+  }
+}
+
+/** Async safe metadata read; the Promise variant of readMetaSafeSync. */
+async function readMetaSafeAsync(dataPath: string): Promise<EntryMeta | null> {
+  const metaPath = metaPathFor(dataPath)
+  try {
+    if (await FileManager.exists(metaPath)) {
+      const parsed = parseMeta(JSON.parse(await FileManager.readAsString(metaPath, "utf8")))
+      if (parsed != null) return parsed
+    }
+  } catch {
+    // sidecar torn/missing — fall through to the data file
+  }
+  try {
+    const stat = await FileManager.stat(dataPath)
+    if (stat.size > META_INLINE_LIMIT) {
+      const data = await FileManager.readAsData(dataPath)
+      return data == null ? null : legacyMetaFromData(data)
+    }
+    return parseMeta(JSON.parse(await FileManager.readAsString(dataPath, "utf8")))
+  } catch {
+    return null
+  }
+}
+
 let initialized = false
 /**
  * Create the cache directories once. Every call is guarded: a permission change, a file that
@@ -260,7 +418,16 @@ function writeEntry(entry: StoredEntry): boolean {
     const serialized = JSON.stringify(entry)
     const data = Data.fromRawString(serialized, "utf8")
     if (data == null) return false
-    FileManager.writeAsDataSync(entryPath(entry.table, entry.key), data)
+    const path = entryPath(entry.table, entry.key)
+    FileManager.writeAsDataSync(path, data)
+    // Keep a lightweight sidecar so scans never re-read a multi-MB blob. Sidecar failure is
+    // non-fatal: scans fall back to a bounded slice of the data file.
+    try {
+      const metaData = Data.fromRawString(JSON.stringify(metaOf(entry)), "utf8")
+      if (metaData != null) FileManager.writeAsDataSync(metaPathFor(path), metaData)
+    } catch (error) {
+      console.log("Folia cache: meta sidecar write failed " + String(error))
+    }
     return true
   } catch (error) {
     // A failed cache write must never break playback or the UI that triggered it.
@@ -284,10 +451,11 @@ export function listEntries(): StoredEntry[] {
       continue
     }
     for (const name of names) {
-      if (!name.endsWith(".json")) continue
+      // Never treat metadata sidecars as entries (they also end in .json).
+      if (!name.endsWith(".json") || name.endsWith(".meta.json")) continue
       try {
-        const parsed = parseEntry(JSON.parse(FileManager.readAsStringSync(Path.join(tableDir(table), name), "utf8")))
-        if (parsed != null) out.push(parsed)
+        const meta = readMetaSafeSync(Path.join(tableDir(table), name))
+        if (meta != null) out.push(metaToEntry(meta))
       } catch {
         // Skip a torn or foreign file; never let one bad file break the whole cache.
       }
@@ -314,15 +482,15 @@ export function listAudioCacheStamps(): AudioCacheStamp[] {
     return out
   }
   for (const name of names) {
-    if (!name.endsWith(".json")) continue
+    if (!name.endsWith(".json") || name.endsWith(".meta.json")) continue
     try {
-      const parsed = parseEntry(JSON.parse(FileManager.readAsStringSync(Path.join(tableDir("media_cache"), name), "utf8")))
-      if (parsed != null && parsed.key.indexOf("audio_") === 0) {
-        const bare = parsed.key.slice("audio_".length)
+      const meta = readMetaSafeSync(Path.join(tableDir("media_cache"), name))
+      if (meta != null && meta.key.indexOf("audio_") === 0) {
+        const bare = meta.key.slice("audio_".length)
         if (bare) {
           out.push({
             id: bare.indexOf("navidrome:") === 0 ? bare.slice("navidrome:".length) : bare,
-            timestamp: parsed.timestamp,
+            timestamp: meta.timestamp,
           })
         }
       }
@@ -386,6 +554,7 @@ function removeEntryFile(key: string): boolean {
     const path = entryPath(tableOf(key), key)
     if (!FileManager.existsSync(path)) return false
     FileManager.removeSync(path)
+    removeMetaSidecarSync(path)
     return true
   } catch {
     return false
@@ -565,4 +734,285 @@ export function pruneCache(): number {
   }
   if (removedKeys.length > 0) notifyMutation({ kind: "delete", keys: removedKeys })
   return removed
+}
+
+// --- Async FileManager variants ----------------------------------------------------------------
+// These mirror the synchronous functions above but use FileManager's Promise-based APIs
+// (createDirectory / exists / readAsString / readDirectory / writeAsData / remove). They exist for
+// callers that run inside Thread.runInBackground: on that path the synchronous variants would do
+// blocking I/O on the background thread. The pure helpers (entryPath / parseEntry / tableOf /
+// categoryOfKey / estimateSize) are shared, so both variants stay byte-for-byte consistent.
+//
+// The synchronous functions above are intentionally kept: cachedAudioFileFor() (nativePlayer's
+// playback path) and localServer startup call them from the main thread. Do not remove them.
+
+export async function ensureCacheStoreAsync(): Promise<void> {
+  if (initialized) return
+  initialized = true
+  for (const table of CACHE_TABLES) {
+    try {
+      await FileManager.createDirectory(tableDir(table), true)
+    } catch (error) {
+      console.log("Folia cache: mkdir failed " + table + " " + String(error))
+    }
+  }
+}
+
+async function readEntryAsync(table: CacheTable, key: string): Promise<StoredEntry | null> {
+  try {
+    const path = entryPath(table, key)
+    if (!(await FileManager.exists(path))) return null
+    return parseEntry(JSON.parse(await FileManager.readAsString(path, "utf8")))
+  } catch {
+    return null
+  }
+}
+
+async function writeEntryAsync(entry: StoredEntry): Promise<boolean> {
+  try {
+    const serialized = JSON.stringify(entry)
+    const data = Data.fromRawString(serialized, "utf8")
+    if (data == null) return false
+    const path = entryPath(entry.table, entry.key)
+    await FileManager.writeAsData(path, data)
+    // Mirror the synchronous writer: keep a lightweight sidecar so background scans never
+    // have to read the multi-MB base64 blob back into a Swift String. Failure is non-fatal.
+    try {
+      const metaData = Data.fromRawString(JSON.stringify(metaOf(entry)), "utf8")
+      if (metaData != null) await FileManager.writeAsData(metaPathFor(path), metaData)
+    } catch (error) {
+      console.log("Folia cache: meta sidecar write failed " + String(error))
+    }
+    return true
+  } catch (error) {
+    console.log("Folia cache: write failed " + String(error))
+    return false
+  }
+}
+
+/** Async twin of listEntries(); use inside Thread.runInBackground. */
+export async function listEntriesAsync(): Promise<StoredEntry[]> {
+  await ensureCacheStoreAsync()
+  const out: StoredEntry[] = []
+  for (const table of CACHE_TABLES) {
+    let names: string[]
+    try {
+      names = await FileManager.readDirectory(tableDir(table))
+    } catch (error) {
+      console.log("Folia cache: readdir failed " + table + " " + String(error))
+      continue
+    }
+    for (const name of names) {
+      // Sidecars also end in .json — never count them as entries.
+      if (!name.endsWith(".json") || name.endsWith(".meta.json")) continue
+      try {
+        const meta = await readMetaSafeAsync(Path.join(tableDir(table), name))
+        if (meta != null) out.push(metaToEntry(meta))
+      } catch {
+        // Skip a torn or foreign file; never let one bad file break the whole cache.
+      }
+    }
+  }
+  return out
+}
+
+/** Async twin of listAudioCacheStamps(); use inside Thread.runInBackground. */
+export async function listAudioCacheStampsAsync(): Promise<AudioCacheStamp[]> {
+  await ensureCacheStoreAsync()
+  const out: AudioCacheStamp[] = []
+  let names: string[]
+  try {
+    names = await FileManager.readDirectory(tableDir("media_cache"))
+  } catch (error) {
+    console.log("Folia cache: audio stamp readdir failed " + String(error))
+    return out
+  }
+  for (const name of names) {
+    if (!name.endsWith(".json") || name.endsWith(".meta.json")) continue
+    try {
+      const meta = await readMetaSafeAsync(Path.join(tableDir("media_cache"), name))
+      if (meta != null && meta.key.indexOf("audio_") === 0) {
+        const bare = meta.key.slice("audio_".length)
+        if (bare) {
+          out.push({
+            id: bare.indexOf("navidrome:") === 0 ? bare.slice("navidrome:".length) : bare,
+            timestamp: meta.timestamp,
+          })
+        }
+      }
+    } catch {
+      // Skip a torn or foreign file; never let one bad file break the migration scan.
+    }
+  }
+  return out
+}
+
+export async function cacheGetAsync(key: string): Promise<CacheGetResult> {
+  const entry = await readEntryAsync(tableOf(key), key)
+  if (entry == null) return { found: false }
+  if (entry.kind === "blob") {
+    return {
+      found: true,
+      kind: "blob",
+      base64: String(entry.data ?? ""),
+      mime: entry.mime || "application/octet-stream",
+      timestamp: entry.timestamp,
+    }
+  }
+  return { found: true, kind: "json", data: entry.data, timestamp: entry.timestamp }
+}
+
+export async function cachePutAsync(
+  key: string,
+  kind: "json" | "blob",
+  data: unknown,
+  mime?: string,
+): Promise<void> {
+  const safeKey = typeof key === "string" ? key : ""
+  try {
+    await ensureCacheStoreAsync()
+    let size = 0
+    try {
+      size = typeof data === "string" ? data.length : (JSON.stringify(data)?.length ?? 0)
+    } catch {
+      size = 0
+    }
+    const timestamp = Date.now()
+    const written = await writeEntryAsync({
+      key: safeKey, table: tableOf(safeKey), kind, data, mime, timestamp, size,
+    })
+    if (written) {
+      notifyMutation({
+        kind: "put",
+        key: safeKey,
+        size,
+        timestamp,
+        category: categoryOfKey(safeKey),
+        entryKind: kind,
+        ...(mime ? { mime } : {}),
+      })
+    }
+    if (safeKey.startsWith("audio_")) await pruneCacheAsync()
+  } catch (error) {
+    console.log("Folia cache: put failed " + String(error))
+  }
+}
+
+/** Delete one entry file without emitting a delta — used by bulk clear/prune which emit one event. */
+async function removeEntryFileAsync(key: string): Promise<boolean> {
+  try {
+    const path = entryPath(tableOf(key), key)
+    if (!(await FileManager.exists(path))) return false
+    await FileManager.remove(path)
+    await removeMetaSidecarAsync(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function cacheDeleteAsync(key: string): Promise<boolean> {
+  const removed = await removeEntryFileAsync(key)
+  if (removed) notifyMutation({ kind: "delete", keys: [key] })
+  return removed
+}
+
+export async function cacheKeysAsync(prefixes: string[]): Promise<string[]> {
+  try {
+    const entries = await listEntriesAsync()
+    if (prefixes.length === 0) return entries.map((e) => e.key)
+    return entries
+      .filter((e) => prefixes.some((p) => e.key.startsWith(p)))
+      .map((e) => e.key)
+  } catch (error) {
+    console.log("Folia cache: keys scan failed " + String(error))
+    return []
+  }
+}
+
+export async function cacheClearAsync(category: CacheCategory): Promise<number> {
+  let removed = 0
+  try {
+    for (const entry of await listEntriesAsync()) {
+      if (categoryOfKey(entry.key) !== category) continue
+      if (await removeEntryFileAsync(entry.key)) removed += 1
+    }
+  } catch (error) {
+    console.log("Folia cache: clear failed " + String(error))
+  }
+  if (removed > 0) notifyMutation({ kind: "clearCategory", category })
+  return removed
+}
+
+export async function cacheClearAllAsync(): Promise<number> {
+  let removed = 0
+  try {
+    for (const entry of await listEntriesAsync()) {
+      if (await removeEntryFileAsync(entry.key)) removed += 1
+    }
+  } catch (error) {
+    console.log("Folia cache: clearAll failed " + String(error))
+  }
+  if (removed > 0) notifyMutation({ kind: "clearAll" })
+  return removed
+}
+
+export async function setCacheLimitGbAsync(gb: number): Promise<void> {
+  try {
+    Storage.set(LIMIT_KEY, Number.isFinite(gb) && gb >= 0 ? gb : 0)
+  } catch (error) {
+    console.log("Folia cache: set limit failed " + String(error))
+  }
+  await pruneCacheAsync()
+}
+
+/** Async twin of pruneCache(); use inside Thread.runInBackground. */
+export async function pruneCacheAsync(): Promise<number> {
+  const ceiling = getCacheLimitGb() * 1024 * 1024 * 1024
+  if (ceiling <= 0) return 0
+  let total = 0
+  const media: StoredEntry[] = []
+  try {
+    for (const entry of await listEntriesAsync()) {
+      if (categoryOfKey(entry.key) !== "media") continue
+      total += entry.size
+      media.push(entry)
+    }
+  } catch (error) {
+    console.log("Folia cache: prune scan failed " + String(error))
+    return 0
+  }
+  if (total <= ceiling) return 0
+  media.sort((a, b) => a.timestamp - b.timestamp)
+  let removed = 0
+  const removedKeys: string[] = []
+  for (const entry of media) {
+    if (total <= ceiling) break
+    if (await removeEntryFileAsync(entry.key)) {
+      total -= entry.size
+      removed += 1
+      removedKeys.push(entry.key)
+    }
+  }
+  if (removedKeys.length > 0) notifyMutation({ kind: "delete", keys: removedKeys })
+  return removed
+}
+
+// --- Cross-module scan serialization ----------------------------------------------------------
+// On cold start two modules used to launch independent background threads that both walked the
+// cache directories: cacheStats' forced rebuild and audioCacheFlag's one-shot backfill. Sidecars
+// mean neither path reads the multi-MB blobs any more, but serialising them at the single
+// main-thread dispatch point still bounds peak file I/O and Swift-side allocations. Every work
+// item still runs inside Thread.runInBackground; call from the main thread so the chain stays
+// there (Thread resolves its promise on the calling thread).
+let scanChain: Promise<unknown> = Promise.resolve()
+
+export function scheduleCacheScan<T>(work: () => Promise<T>): Promise<T> {
+  const launch = (): Promise<T> =>
+    typeof Thread !== "undefined" && typeof (Thread as any).runInBackground === "function"
+      ? (Thread as any).runInBackground(work) as Promise<T>
+      : Promise.resolve().then(work)
+  const job = scanChain.then(launch, launch)
+  scanChain = job.catch(() => {})
+  return job
 }

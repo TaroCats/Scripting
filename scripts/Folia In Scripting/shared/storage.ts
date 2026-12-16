@@ -9,6 +9,7 @@ import {
   type PendingCommand,
   type PlaybackState,
   type QueueSnapshot,
+  type ResumeSnapshot,
   type Settings,
   type TransportAction,
 } from "./types"
@@ -22,6 +23,12 @@ export const KEY_ARTWORK = "folia.artwork"
 export const KEY_SESSION = "folia.session"
 /** A widget command queued while the player script was not running. */
 export const KEY_PENDING_ACTION = "folia.pendingAction"
+/**
+ * Boot-time playback resume record. Private to the app (the widget only reads the display-only
+ * `KEY_PLAYBACK` snapshot); resume needs the song identity + source, which must not leak into a
+ * widget that cannot resolve a queue.
+ */
+export const KEY_RESUME = "folia.resume"
 const KEY_SETTINGS = "folia.settings"
 
 const ARTWORK_FILE_NAME = "folia-artwork.jpg"
@@ -218,6 +225,101 @@ export function writePlayback(state: PlaybackState | null): void {
     return
   }
   Storage.set(KEY_PLAYBACK, state, { shared: true })
+}
+
+/* ------------------------------------------------------------------ *
+ * Boot-time playback resume.
+ *
+ * The display snapshot above (KEY_PLAYBACK) is enough for the widget but not for resuming: it has
+ * no song id and no library source, so the app could not decide which queue to restore from. This
+ * record keeps that context plus a bounded position. Every read/write is defensive because a
+ * torn Storage write or an old-schema record must never abort boot — the worst case is "start
+ * fresh with no song restored", never a crash loop.
+ * ------------------------------------------------------------------ */
+
+/** A record older than a month is noise: silently resuming a song heard weeks ago is wrong. */
+const MAX_RESUME_AGE_MS = 30 * 24 * 60 * 60 * 1000
+/** Sanity ceiling when the saved duration is unknown (0), so a corrupt value cannot seek to Infinity. */
+const MAX_RESUME_POSITION = 24 * 60 * 60
+
+/** Validate/normalise an untrusted resume record. Returns null on any structural problem. */
+export function normalizeResumeSnapshot(raw: any): ResumeSnapshot | null {
+  if (!raw || typeof raw !== "object") return null
+  const id = typeof raw.id === "string" ? raw.id.trim() : ""
+  if (!id) return null
+  const source = raw.source === "lemon" ? "lemon" : raw.source === "navidrome" ? "navidrome" : ""
+  if (!source) return null
+  const durationRaw = Number(raw.duration)
+  const duration = Number.isFinite(durationRaw) && durationRaw > 0 ? durationRaw : 0
+  const positionRaw = Number(raw.position)
+  const position = Number.isFinite(positionRaw) && positionRaw > 0 ? positionRaw : 0
+  const savedAtRaw = Number(raw.savedAt)
+  // A clock jump or torn write can leave a timestamp far in the future; treat it as unknown so
+  // the freshness check below still behaves sensibly.
+  const savedAt = Number.isFinite(savedAtRaw) && savedAtRaw > 0 && savedAtRaw <= Date.now() + 60000
+    ? savedAtRaw
+    : Date.now()
+  const str = (v: unknown): string => (typeof v === "string" ? v : "")
+  const mode = raw.playMode
+  return {
+    id,
+    source,
+    title: str(raw.title),
+    artist: str(raw.artist),
+    album: str(raw.album),
+    artwork: str(raw.artwork),
+    position: duration > 0
+      ? Math.min(position, duration)
+      : Math.min(position, MAX_RESUME_POSITION),
+    duration,
+    playing: raw.playing === true,
+    savedAt,
+    ...(mode === "sequential" || mode === "shuffle" || mode === "repeatOne"
+      ? { playMode: mode }
+      : {}),
+  }
+}
+
+export function readResumeSnapshot(): ResumeSnapshot | null {
+  let raw: any = null
+  try {
+    raw = Storage.get<any>(KEY_RESUME)
+  } catch (error) {
+    console.log("Folia resume: read failed " + String(error))
+    return null
+  }
+  const snapshot = normalizeResumeSnapshot(raw)
+  if (snapshot == null) return null
+  if (Date.now() - snapshot.savedAt > MAX_RESUME_AGE_MS) {
+    clearResumeSnapshot()
+    return null
+  }
+  return snapshot
+}
+
+/** Store one normalised record. Returns the record actually written, or null on failure. */
+export function writeResumeSnapshot(raw: ResumeSnapshot | null): ResumeSnapshot | null {
+  if (raw == null) {
+    clearResumeSnapshot()
+    return null
+  }
+  const snapshot = normalizeResumeSnapshot(raw)
+  if (snapshot == null) return null
+  try {
+    Storage.set(KEY_RESUME, snapshot)
+  } catch (error) {
+    // Called from the 500 ms state tick; a full/locked container must not tear down playback.
+    console.log("Folia resume: write failed " + String(error))
+  }
+  return snapshot
+}
+
+export function clearResumeSnapshot(): void {
+  try {
+    Storage.remove(KEY_RESUME)
+  } catch (error) {
+    console.log("Folia resume: clear failed " + String(error))
+  }
 }
 
 const KEY_CACHE_USAGE = "folia.cacheUsage"
@@ -497,6 +599,9 @@ export function normalizePlayback(raw: any): PlaybackState | null {
     duration,
     canNext: raw.canNext === true,
     canPrev: raw.canPrev === true,
+    // Preserve the song identity emitted by the native engine so boot-time resume can match the
+    // last song against the app-owned queue. Legacy pages omit it; the field stays optional.
+    ...(typeof raw.trackId === "string" && raw.trackId ? { trackId: raw.trackId } : {}),
     at: Number.isFinite(raw.at) ? Number(raw.at) : Date.now(),
   }
 }

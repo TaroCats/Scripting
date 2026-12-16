@@ -9,6 +9,7 @@
  */
 import type { QueueSnapshot, QueueTrack, Settings } from "../shared/types"
 import { addAudioCacheFlagListener, backfillAudioCachedFlags, withAudioCachedFlags } from "./audioCacheFlag"
+import { scheduleCacheScan } from "./cacheStore"
 import {
   fetchTrackById,
   getStreamUrl,
@@ -116,7 +117,7 @@ addAudioCacheFlagListener(() => {
 })
 
 /** Load a resolved track into the native AVPlayer and refresh the highlighted row. */
-function playAt(index: number): void {
+function playAt(index: number, position = 0, autoplay = true): void {
   if (index < 0 || index >= tracks.length) return
   const track = tracks[index]
   const src = track.streamUrl || (config ? getStreamUrl(config, track.id) : "")
@@ -135,7 +136,10 @@ function playAt(index: number): void {
     artist: track.artist,
     album: track.album,
     artwork: track.artwork,
-    position: 0,
+    // Boot resume passes the saved second and autoplay=false when the app was paused; ordinary
+    // taps/skips keep the defaults (0 / true).
+    position,
+    autoplay,
     duration: track.duration,
   })
   pushQueue()
@@ -165,11 +169,13 @@ const controller: NativeQueueController = {
   // different Navidrome view (album / playlist / search) whose indices do not line up with ours.
   // Resolve the id against OUR queue and play that exact song. If it is not in the queue yet,
   // fetch it by id here (the page never resolves streams) and append it before playing.
-  playById: (id) => {
+  playById: (id, options) => {
     const bare = id.indexOf("navidrome:") === 0 ? id.slice("navidrome:".length) : id
+    const position = options?.position ?? 0
+    const autoplay = options?.autoplay !== false
     const at = tracks.findIndex(track => track.id === bare)
     if (at >= 0) {
-      playAt(at)
+      playAt(at, position, autoplay)
       return
     }
     const cfg = config
@@ -190,7 +196,7 @@ const controller: NativeQueueController = {
         // new row; an in-place push would leave the cached list stale and hide this track.
         tracks = [...tracks, track]
         rememberExtraTrack(cfg, track)
-        playAt(tracks.length - 1)
+        playAt(tracks.length - 1, position, autoplay)
       } catch (error) {
         console.log("Folia navidrome queue: playById failed " + String(error))
       }
@@ -247,7 +253,7 @@ export async function loadNavidromeLibrary(
     // One-time migration: pre-upgrade installs have audio blobs in media_cache but no
     // audioCachedAt flag on the library rows. Backfill it off-main so their "本地" badge returns;
     // after this the sheet relies on the persisted flag only and never scans the directory.
-    void Thread.runInBackground(() => backfillAudioCachedFlags("navidrome"))
+    void scheduleCacheScan(() => backfillAudioCachedFlags("navidrome"))
       .catch((error) => console.log("Folia navidrome queue: flag backfill failed " + String(error)))
     void refreshInBackground(cfg)
     return tracks.length
@@ -274,7 +280,7 @@ export async function loadNavidromeLibrary(
   pushQueue()
   console.log("Folia navidrome queue: full scan loaded " + tracks.length + " songs into the native queue")
   // Even on a fresh full scan, pre-upgrade audio blobs may still be on disk; backfill their flags.
-  void Thread.runInBackground(() => backfillAudioCachedFlags("navidrome"))
+  void scheduleCacheScan(() => backfillAudioCachedFlags("navidrome"))
     .catch((error) => console.log("Folia navidrome queue: flag backfill failed " + String(error)))
   return tracks.length
 }

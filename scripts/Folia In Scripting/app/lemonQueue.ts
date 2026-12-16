@@ -13,6 +13,7 @@
  */
 import type { QueueSnapshot, QueueTrack, Settings } from "../shared/types"
 import { addAudioCacheFlagListener, backfillAudioCachedFlags, withAudioCachedFlags } from "./audioCacheFlag"
+import { scheduleCacheScan } from "./cacheStore"
 import {
   lemonCoverUrl,
   lemonFallbackStreamUrl,
@@ -137,7 +138,7 @@ addAudioCacheFlagListener(() => {
 })
 
 /** Resolve the real stream URL (a short-lived ticket) and load it into the native AVPlayer. */
-async function playAt(index: number): Promise<void> {
+async function playAt(index: number, position = 0, autoplay = true): Promise<void> {
   if (index < 0 || index >= tracks.length) return
   const track = tracks[index]
   const cfg = config
@@ -160,7 +161,11 @@ async function playAt(index: number): Promise<void> {
     artist: track.artist,
     album: track.album,
     artwork: track.artwork,
-    position: 0,
+    // Boot resume passes the saved second and (when the app was paused) autoplay=false so the
+    // song is restored visibly but stays silent until the user presses play. Normal skips use
+    // the defaults (0 / true) and are unchanged.
+    position,
+    autoplay,
     duration: track.duration,
   })
   pushQueue()
@@ -172,8 +177,8 @@ async function playAt(index: number): Promise<void> {
  * rejection is exactly the kind of stray error that tears down the JS runtime mid-command.
  * Contain it here so next/prev, index taps, repeat-one and playById are all safe.
  */
-function safePlayAt(index: number): void {
-  void playAt(index).catch((error) => {
+function safePlayAt(index: number, position = 0, autoplay = true): void {
+  void playAt(index, position, autoplay).catch((error) => {
     console.log("Folia lemon queue: play failed " + String(error))
   })
 }
@@ -200,13 +205,15 @@ const controller: NativeQueueController = {
   // The page sends a stable trackId, never a queue position: its own list may be a different view
   // whose indices do not line up with ours. Resolve against OUR queue; if it is not there yet,
   // look it up in the index and append before playing.
-  playById: (id) => {
+  playById: (id, options) => {
     // The page may send either a bare trackId or the canonical `navidrome:<id>` song key (the
     // shared Web route uses that prefix for every app-owned queue). Normalise before matching.
     const bare = id.indexOf("navidrome:") === 0 ? id.slice("navidrome:".length) : id
+    const position = options?.position ?? 0
+    const autoplay = options?.autoplay !== false
     const at = tracks.findIndex((track) => track.id === bare)
     if (at >= 0) {
-      safePlayAt(at)
+      safePlayAt(at, position, autoplay)
       return
     }
     const cfg = config
@@ -217,7 +224,7 @@ const controller: NativeQueueController = {
       // Replace the array so the snapshot's reference-based cache invalidates and re-maps the
       // new row; an in-place push would leave the cached list stale and hide this track.
       tracks = [...tracks, track]
-      safePlayAt(tracks.length - 1)
+      safePlayAt(tracks.length - 1, position, autoplay)
     })().catch((error) => {
       console.log("Folia lemon queue: playById lookup failed " + String(error))
     })
@@ -272,7 +279,7 @@ export async function loadLemonLibrary(
     console.log("Folia lemon queue: restored " + tracks.length + " songs from cache (synced " + cached.cache.syncedAt + ", revision " + String(cached.cache.revision ?? "-") + ")")
     // One-time migration for pre-upgrade installs (audio blobs exist, flag does not). Off-main so
     // it cannot compete with first paint; the sheet then relies on the persisted flag only.
-    void Thread.runInBackground(() => backfillAudioCachedFlags("lemon"))
+    void scheduleCacheScan(() => backfillAudioCachedFlags("lemon"))
       .catch((error) => console.log("Folia lemon queue: flag backfill failed " + String(error)))
     // Start the revision check HERE, from loadLemonLibrary's synchronous main-flow context — the
     // exact pattern navidromeQueue uses (and which never throws). The refresh is fire-and-forget:
@@ -308,7 +315,7 @@ export async function loadLemonLibrary(
   setNativeQueueController(controller)
   pushQueue()
   console.log("Folia lemon queue: full index scan loaded " + tracks.length + " songs into the native queue")
-  void Thread.runInBackground(() => backfillAudioCachedFlags("lemon"))
+  void scheduleCacheScan(() => backfillAudioCachedFlags("lemon"))
     .catch((error) => console.log("Folia lemon queue: flag backfill failed " + String(error)))
   return tracks.length
 }

@@ -27,7 +27,7 @@ import {
   writeNavidromeLibrary,
   type NavidromeLibraryCache,
 } from "../shared/storage"
-import { addCacheMutationListener, listAudioCacheStamps, type CacheMutationEvent } from "./cacheStore"
+import { addCacheMutationListener, listAudioCacheStampsAsync, type CacheMutationEvent } from "./cacheStore"
 
 export type LibrarySource = "navidrome" | "lemon"
 
@@ -147,16 +147,16 @@ const BACKFILL_PREFIX = "folia.audioFlagBackfilled."
  * backends must migrate that backend too); after this runs, normal operation never scans again.
  * Best-effort: any failure is logged and simply retried on the next launch.
  */
-export function backfillAudioCachedFlags(source: LibrarySource): void {
+export async function backfillAudioCachedFlags(source: LibrarySource): Promise<void> {
   const markKey = BACKFILL_PREFIX + source
   try {
     if (Storage.get<boolean>(markKey) === true) return
   } catch {
     // A failed marker read must not skip migration; fall through and scan.
   }
-  let stamps: ReturnType<typeof listAudioCacheStamps>
+  let stamps: Awaited<ReturnType<typeof listAudioCacheStampsAsync>>
   try {
-    stamps = listAudioCacheStamps()
+    stamps = await listAudioCacheStampsAsync()
   } catch (error) {
     console.log("Folia audio flag: backfill scan failed " + String(error))
     return

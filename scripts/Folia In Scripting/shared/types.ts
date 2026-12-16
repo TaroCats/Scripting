@@ -18,8 +18,40 @@ export type PlaybackState = {
   canNext?: boolean;
   /** The page registered a `previoustrack` media-session handler. */
   canPrev?: boolean;
+  /**
+   * Stable song key pushed by the native engine (`navidrome:<id>` / bare Lemon trackId).
+   * Carried through the state pipeline so boot-time resume can identify the last song instead of
+   * trying to guess it from the (non-unique) title. Optional for legacy/legacy-page states.
+   */
+  trackId?: string;
   /** Wall-clock time (ms) when this sample was taken. */
   at: number;
+};
+
+/**
+ * Persisted playback resume record. Written by the app on state changes (and on shutdown),
+ * read once at boot to restore the last song at its saved position. Kept separate from
+ * `PlaybackState`: the widget only needs the display fields, while resume needs the song's
+ * identity and the owning library source so the right app-owned queue can be restored.
+ */
+export type ResumeSnapshot = {
+  /** Bare source id (no `navidrome:` prefix), resolved against the selected app-owned queue. */
+  id: string;
+  /** Which app-owned queue owns this song; a mismatch with current settings skips the restore. */
+  source: "navidrome" | "lemon";
+  title: string;
+  artist: string;
+  album: string;
+  artwork: string;
+  /** Seconds into the song, clamped to [0, duration] at write and at read time. */
+  position: number;
+  duration: number;
+  /** Audio was sounding when saved: resume auto-plays, otherwise it loads paused. */
+  playing: boolean;
+  /** Wall-clock time (ms) of this write; stale records are rejected at boot. */
+  savedAt: number;
+  /** Play mode at save time, restored on boot so shuffle / repeat-one survive a restart. */
+  playMode?: "sequential" | "shuffle" | "repeatOne";
 };
 
 export type DeviceHingeContext = {

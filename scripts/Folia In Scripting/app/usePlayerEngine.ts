@@ -7,16 +7,19 @@
 import { useEffect, useRef, useState, Widget } from "scripting"
 import {
   clearPendingCommands,
+  clearResumeSnapshot,
   KEY_SESSION,
   loadSettings,
   normalizePlayback,
   readPendingCommands,
   readPlayback,
   readQueue,
+  readResumeSnapshot,
   withScheme,
   writeArtwork,
   writePlayback,
   writeQueue,
+  writeResumeSnapshot,
 } from "../shared/storage"
 import type { CacheCategory, CacheUsage, PlaybackState, QueueSnapshot, Settings, TransportAction, WebPreferences } from "../shared/types"
 import { buildWebPreferencesScript } from "../shared/webPreferences"
@@ -31,7 +34,7 @@ import {
 } from "./cacheStats"
 import { lemonPing } from "./lemonClient"
 import { startLocalServer, type LocalServer } from "./localServer"
-import { configureNativePlayer, disposeNativePlayer, handleNativeCommand, nativeTransportReady, playQueueIndex, refreshNativeNowPlaying, sendCacheCommand, setCacheUsageSink, setMediaCacheEnabled, setNativeMixWithOthers, setQueueSink, transportNativeQueue, transportNativeToggle } from "./nativePlayer"
+import { configureNativePlayer, disposeNativePlayer, getPlayMode, handleNativeCommand, nativeTransportReady, playQueueIndex, refreshNativeNowPlaying, resumePlayback, sendCacheCommand, setCacheUsageSink, setMediaCacheEnabled, setNativeMixWithOthers, setQueueSink, transportNativeQueue, transportNativeToggle } from "./nativePlayer"
 import { ping as navidromePing } from "./navidromeClient"
 import { deactivateLemonQueue, loadLemonLibrary } from "./lemonQueue"
 import { deactivateNavidromeQueue, loadNavidromeLibrary } from "./navidromeQueue"
@@ -92,6 +95,20 @@ export function usePlayerEngine(settings: Settings) {
     last: null as PlaybackState | null,
     artworkUrl: "",
   })
+  /**
+   * Boot-time resume is one-shot: the first app-owned queue sink (emitted right after the
+   * controller is installed) restores the saved song. A later page/settings reload re-runs
+   * syncMusicLibrary but must NOT restore a second time.
+   */
+  const resumeArmed = useRef(true)
+  /**
+   * Suppress resume writes while a silent restore settles. The "loaded" frame a new source emits
+   * reports position 0 before onReadyToPlay applies the saved seek; persisting that frame would
+   * destroy the exact progress we just restored.
+   */
+  const resumeGuardUntil = useRef(0)
+  /** Last library source installed, used to invalidate a resume record across a backend switch. */
+  const lastLibrarySource = useRef<"navidrome" | "lemon" | null>(null)
 
   if (controllerRef.current == null) controllerRef.current = createController()
   const controller = controllerRef.current
@@ -154,6 +171,75 @@ export function usePlayerEngine(settings: Settings) {
     })
   }
 
+  /**
+   * Persist the boot-resume record from one app-owned state sample. Kept separate from
+   * writePlayback(): the widget display snapshot needs no id/source, while resume does.
+   * Corrupt/partial samples (no trackId, or a stale restored frame) are skipped rather than
+   * overwriting a good record with an empty one.
+   */
+  const persistResume = (state: PlaybackState, at: number): void => {
+    if (at < resumeGuardUntil.current) return
+    const key = typeof state.trackId === "string" ? state.trackId : ""
+    if (!key) return
+    const id = key.indexOf("navidrome:") === 0 ? key.slice("navidrome:".length) : key
+    if (!id) return
+    writeResumeSnapshot({
+      id,
+      source: settingsRef.current.musicLibraryType,
+      title: state.title,
+      artist: state.artist,
+      album: state.album,
+      artwork: state.artwork,
+      position: state.position,
+      duration: state.duration,
+      playing: state.playing,
+      savedAt: at,
+      playMode: getPlayMode(),
+    })
+  }
+
+  /**
+   * Called by the first app-owned queue sink at boot, i.e. synchronously after the selected
+   * controller is installed and the cached library is pushed. Triggering resume from here (not
+   * from the WebView `onFinish` callback) keeps the first fetch on the main JS execution queue —
+   * the exact constraint behind the "Timer requires its active script..." stall.
+   */
+  const restoreFromQueueSink = (source: "navidrome" | "lemon") => {
+    if (!resumeArmed.current) return
+    resumeArmed.current = false
+    const snapshot = readResumeSnapshot()
+    if (snapshot == null) return
+    if (snapshot.source !== source) {
+      console.log("Folia resume: skipped, saved source " + snapshot.source + " != current " + source)
+      return
+    }
+    // Guard the settle window: a Lemon ticket resolve plus AVPlayer ready can take several
+    // seconds, and a "loaded" frame reports position 0 until onReadyToPlay applies the seek.
+    resumeGuardUntil.current = Date.now() + 15000
+    if (!resumePlayback(snapshot)) {
+      console.log("Folia resume: no queue accepted the saved song " + snapshot.id)
+    }
+  }
+
+  /**
+   * Absolute URL of the app's own Subsonic mirror for the current track's cover. The native
+   * cover cache (UIImage.fromURL) runs in the app process and cannot refresh the short-lived
+   * token in Lemon's raw cover link or attach Navidrome's auth headers. The mirror re-reads live
+   * credentials on every request and proxies the bytes, so the lock-screen / control-bar cover
+   * stays valid. Returns "" when there is no stable track id (raw URL stays the fallback).
+   */
+  const nativeCoverDownloadUrl = (state: PlaybackState): string => {
+    const server = localServerRef.current
+    const rawId = typeof state.trackId === "string" ? state.trackId : ""
+    if (server == null || !rawId) return ""
+    // emit() prefixes bare ids with "navidrome:" for the page's song key; strip it so both
+    // Navidrome numeric ids and Lemon index ids reach getCoverArt in their native form.
+    const id = rawId.indexOf("navidrome:") === 0 ? rawId.slice("navidrome:".length) : rawId
+    if (!id) return ""
+    return server.url.replace(/\/+$/, "") + "/api/mirror/rest/getCoverArt?id=" +
+      encodeURIComponent(id) + "&size=600"
+  }
+
   const handleState = (raw: any) => {
     const state = normalizePlayback(raw)
     if (state == null) return
@@ -179,13 +265,22 @@ export function usePlayerEngine(settings: Settings) {
     if (changed || nowMs - m.publishAt > 5000) {
       m.publishAt = nowMs
       writePlayback(state)
+      // Persist on every track / play-pause change and at the same 5 s cadence as the display
+      // snapshot. No extra timer is added to the 500 ms state path.
+      persistResume(state, nowMs)
     }
     // The native engine owns the Now Playing panel and cover art; there is no Web Audio route
     // any more, so the page must never publish a competing (cover-less) entry here.
-    if (state.artwork !== m.artworkUrl) {
-      m.artworkUrl = state.artwork
-      // Cache the cover for the native Now Playing panel without republishing a page entry.
-      void refreshArtwork(state.artwork, state, false)
+    // Download through the local mirror (live token / auth) while keeping the raw artwork URL as
+    // the cache identity — NativeControls matches `coverInfo.url === state.artwork`, so changing
+    // the identity would hide the cover even though the file exists. When the raw URL is empty
+    // but we still have a track id, fall back to the mirror URL as both identity and source so
+    // the lock-screen panel is not left blank on a cold start with a not-yet-ready token.
+    const coverDownload = nativeCoverDownloadUrl(state)
+    const coverIdentity = state.artwork || coverDownload
+    if (coverIdentity !== m.artworkUrl) {
+      m.artworkUrl = coverIdentity
+      void refreshArtwork(coverIdentity, state, false, coverDownload || undefined)
     }
     if (state.playing !== m.playing) {
       m.playing = state.playing
@@ -330,6 +425,14 @@ export function usePlayerEngine(settings: Settings) {
   const syncMusicLibrary = () => {
     try {
       const s = settingsRef.current
+      const restoreSource = s.musicLibraryType
+      if (lastLibrarySource.current != null && lastLibrarySource.current !== restoreSource) {
+        // A saved id only means something in the queue that produced it. Switching Navidrome ↔
+        // Lemon would otherwise resolve it against the wrong library (or trigger a bogus lookup),
+        // so invalidate the record. The first boot has no previous source and is left intact.
+        clearResumeSnapshot()
+      }
+      lastLibrarySource.current = restoreSource
       const sink = (snapshot: QueueSnapshot) => {
         try {
           writeQueue(snapshot)
@@ -337,6 +440,10 @@ export function usePlayerEngine(settings: Settings) {
         } catch (error) {
           console.log("Folia: queue sink failed " + String(error))
         }
+        // A sink call always follows setNativeQueueController() in both loaders, so this is the
+        // earliest safe point to restore: the first fetch of a resume is issued on the main JS
+        // execution queue from the boot flow, never from a WebView callback.
+        restoreFromQueueSink(restoreSource)
       }
       if (s.musicLibraryType === "lemon") {
         deactivateNavidromeQueue()
@@ -534,7 +641,12 @@ export function usePlayerEngine(settings: Settings) {
       sessionRef.current = null
     }
     Storage.remove(KEY_SESSION, { shared: true })
-    writePlayback(meta.current.last)
+    // Keep both the widget display snapshot and the boot-resume record at the final progress.
+    // A record still inside the restore settle window is intentionally left untouched (its last
+    // good value is the one we want to resume from next launch).
+    const last = meta.current.last
+    writePlayback(last)
+    if (last != null) persistResume(last, Date.now())
     flushAppLog()
     publishNowPlaying(null)
     clearRemoteCommands()
@@ -554,6 +666,9 @@ export function usePlayerEngine(settings: Settings) {
 
   const clearDisplay = () => {
     writePlayback(null)
+    // Explicit "clear now playing" must also forget the resume point, otherwise the song would
+    // silently come back on the next launch.
+    clearResumeSnapshot()
     writeArtwork(null)
     publishNowPlaying(null)
     Widget.reloadAll()

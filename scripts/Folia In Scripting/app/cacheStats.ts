@@ -30,8 +30,9 @@ import { Path } from "scripting"
 import type { CacheCategory, CacheUsage } from "../shared/types"
 import {
   categoryOfKey,
-  ensureCacheStore,
-  listEntries,
+  ensureCacheStoreAsync,
+  listEntriesAsync,
+  scheduleCacheScan,
   setCacheMutationListener,
   type CacheMutationEvent,
 } from "./cacheStore"
@@ -139,12 +140,12 @@ function statsPath(): string {
   return Path.join(FileManager.documentsDirectory, "folia-cache", "_stats.json")
 }
 
-/** Called only from a background thread — every FileManager call here is the sync variant. */
-function readSnapshot(): StatsSnapshot | null {
+/** Called only from a background thread — every FileManager call uses the async variant. */
+async function readSnapshot(): Promise<StatsSnapshot | null> {
   try {
     const path = statsPath()
-    if (!FileManager.existsSync(path)) return null
-    return normalizeSnapshot(JSON.parse(FileManager.readAsStringSync(path, "utf8")))
+    if (!(await FileManager.exists(path))) return null
+    return normalizeSnapshot(JSON.parse(await FileManager.readAsString(path, "utf8")))
   } catch (error) {
     console.log("Folia cache stats: read failed " + String(error))
     return null
@@ -152,16 +153,16 @@ function readSnapshot(): StatsSnapshot | null {
 }
 
 /** Atomic-ish write: temp file -> remove old -> rename. A torn write is detected by normalize. */
-function writeSnapshot(snap: StatsSnapshot): void {
+async function writeSnapshot(snap: StatsSnapshot): Promise<void> {
   const finalPath = statsPath()
   const tempPath = finalPath + ".tmp"
   try {
-    FileManager.writeAsStringSync(tempPath, JSON.stringify(snap), "utf8")
-    if (FileManager.existsSync(finalPath)) FileManager.removeSync(finalPath)
-    FileManager.renameSync(tempPath, finalPath)
+    await FileManager.writeAsString(tempPath, JSON.stringify(snap), "utf8")
+    if (await FileManager.exists(finalPath)) await FileManager.remove(finalPath)
+    await FileManager.rename(tempPath, finalPath)
   } catch (error) {
     try {
-      if (FileManager.existsSync(tempPath)) FileManager.removeSync(tempPath)
+      if (await FileManager.exists(tempPath)) await FileManager.remove(tempPath)
     } catch {
       // best effort cleanup
     }
@@ -170,7 +171,7 @@ function writeSnapshot(snap: StatsSnapshot): void {
 }
 
 /** The ONLY full directory scan. Background thread only; cold start / corruption / explicit refresh. */
-function rebuildSnapshot(): StatsSnapshot {
+async function rebuildSnapshot(): Promise<StatsSnapshot> {
   const snap: StatsSnapshot = {
     version: STATS_VERSION,
     updatedAt: Date.now(),
@@ -178,7 +179,7 @@ function rebuildSnapshot(): StatsSnapshot {
     index: {},
   }
   try {
-    for (const entry of listEntries()) {
+    for (const entry of await listEntriesAsync()) {
       const category = categoryOfKey(entry.key)
       if (category == null) continue
       snap.index[entry.key] = {
@@ -243,13 +244,9 @@ function applyEvent(snap: StatsSnapshot, event: CacheMutationEvent): void {
 }
 
 // --- Threading helpers -----------------------------------------------------------------------
+// Background work goes through cacheStore.scheduleCacheScan so the stats rebuild and the
+// one-shot audio-flag backfill never walk the cache directories on two threads at once.
 // Guarded so the module also works in contexts without Thread (e.g. tests / older runtimes).
-function runInBackground<T>(work: () => T): Promise<T> {
-  if (typeof Thread !== "undefined" && typeof (Thread as any).runInBackground === "function") {
-    return (Thread as any).runInBackground(work) as Promise<T>
-  }
-  return Promise.resolve().then(work)
-}
 
 function runOnMain(work: () => void): void {
   if (typeof Thread !== "undefined" && typeof (Thread as any).runInMain === "function") {
@@ -311,13 +308,13 @@ async function drainBatch(): Promise<void> {
   pendingEnsure = false
   pendingRebuild = false
   try {
-    const next = await runInBackground(() => {
-      ensureCacheStore()
-      let snap: StatsSnapshot | null = rebuild ? null : readSnapshot()
-      if (snap == null) snap = rebuildSnapshot()
+    const next = await scheduleCacheScan(async () => {
+      await ensureCacheStoreAsync()
+      let snap: StatsSnapshot | null = rebuild ? null : await readSnapshot()
+      if (snap == null) snap = await rebuildSnapshot()
       for (const event of events) applyEvent(snap, event)
       snap.updatedAt = Date.now()
-      writeSnapshot(snap)
+      await writeSnapshot(snap)
       return cloneSnapshot(snap)
     })
     publish(next)

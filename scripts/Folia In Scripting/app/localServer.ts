@@ -19,22 +19,23 @@ import type { CacheCategory } from "../shared/types"
 import { currentCacheUsage, ensureCacheStats } from "./cacheStats"
 import { handleMirrorEndpoint } from "./libraryMirror"
 import {
-  cacheClear,
-  cacheClearAll,
-  cacheDelete,
-  cacheGet,
-  cacheKeys,
-  cachePut,
+  cacheClearAsync,
+  cacheClearAllAsync,
+  cacheDeleteAsync,
+  cacheGetAsync,
+  cacheKeysAsync,
+  cachePutAsync,
   ensureCacheStore,
-  setCacheLimitGb,
+  setCacheLimitGbAsync,
 } from "./cacheStore"
 
 /**
- * Cache endpoints mutate the store and read stats. The store uses synchronous
- * FileManager I/O, so run every one of those operations on a background thread:
- * an async HTTP handler alone does NOT move sync work off the main thread.
+ * Cache endpoints mutate the store on a background thread. The async cache APIs use
+ * FileManager's Promise-based I/O (which itself hops off the main thread), and runInBackground
+ * keeps the surrounding CPU work off-main too. An async HTTP handler alone does NOT move work
+ * off the main thread, so the offMain hop is still required.
  */
-function offMain<T>(work: () => T): Promise<T> {
+function offMain<T>(work: () => T | Promise<T>): Promise<T> {
   if (typeof Thread !== "undefined" && typeof (Thread as any).runInBackground === "function") {
     return (Thread as any).runInBackground(work) as Promise<T>
   }
@@ -208,7 +209,7 @@ export function startLocalServer(): LocalServer {
   server.registerAsyncHandler("/api/cache/get", async (req: HttpRequest) => {
     const key = req.queryParams.find((q) => q.key === "key")?.value ?? ""
     if (!key) return jsonResponse(400, JSON.stringify({ error: "missing key" }))
-    const result = await offMain(() => cacheGet(key))
+    const result = await offMain(() => cacheGetAsync(key))
     return jsonResponse(200, JSON.stringify(result))
   })
   server.registerAsyncHandler("/api/cache/usage", async () =>
@@ -220,19 +221,19 @@ export function startLocalServer(): LocalServer {
     const key = String(body.key)
     const data = body.data
     const mime = body.mime ? String(body.mime) : undefined
-    await offMain(() => cachePut(key, kind, data, mime))
+    await offMain(() => cachePutAsync(key, kind, data, mime))
     return jsonResponse(200, JSON.stringify({ ok: true }))
   })
   server.registerAsyncHandler("/api/cache/delete", async (req: HttpRequest) => {
     const body = readCacheBody(req)
     const key = body.key ? String(body.key) : ""
-    const removed = key ? await offMain(() => cacheDelete(key)) : false
+    const removed = key ? await offMain(() => cacheDeleteAsync(key)) : false
     return jsonResponse(200, JSON.stringify({ ok: true, removed }))
   })
   server.registerAsyncHandler("/api/cache/keys", async (req: HttpRequest) => {
     const body = readCacheBody(req)
     const prefixes = Array.isArray(body.prefixes) ? body.prefixes.map(String) : []
-    const keys = await offMain(() => cacheKeys(prefixes))
+    const keys = await offMain(() => cacheKeysAsync(prefixes))
     return jsonResponse(200, JSON.stringify({ keys }))
   })
   server.registerAsyncHandler("/api/cache/clear", async (req: HttpRequest) => {
@@ -240,19 +241,19 @@ export function startLocalServer(): LocalServer {
     if (!cacheCategories.includes(category)) {
       return jsonResponse(400, JSON.stringify({ error: "unknown category" }))
     }
-    const removed = await offMain(() => cacheClear(category as CacheCategory))
+    const removed = await offMain(() => cacheClearAsync(category as CacheCategory))
     // Flush the queued delta so the returned usage already reflects the clear.
     await ensureCacheStats()
     return jsonResponse(200, JSON.stringify({ ok: true, removed, usage: currentCacheUsage() }))
   })
   server.registerAsyncHandler("/api/cache/clearAll", async () => {
-    const removed = await offMain(() => cacheClearAll())
+    const removed = await offMain(() => cacheClearAllAsync())
     await ensureCacheStats()
     return jsonResponse(200, JSON.stringify({ ok: true, removed, usage: currentCacheUsage() }))
   })
   server.registerAsyncHandler("/api/cache/limit", async (req: HttpRequest) => {
     const gb = Number(readCacheBody(req).gb)
-    await offMain(() => setCacheLimitGb(Number.isFinite(gb) && gb >= 0 ? gb : 0))
+    await offMain(() => setCacheLimitGbAsync(Number.isFinite(gb) && gb >= 0 ? gb : 0))
     await ensureCacheStats()
     return jsonResponse(200, JSON.stringify({ ok: true, usage: currentCacheUsage() }))
   })
