@@ -363,10 +363,30 @@ function safePlayerAction(label: string, action: () => void): void {
   }
 }
 
+/**
+ * The single cover identity shared by the control bar, the page and the artwork cache.
+ *
+ * A restored queue row can carry no artwork URL (the cached library only stores metadata), so
+ * `meta.artwork` is empty on the first resume frame. The engine then used to emit an empty
+ * artwork to NativeControls while `handleState` cached the cover under the mirror URL — the
+ * strict `coverInfo.url === state.artwork` check failed and the control bar stayed on its
+ * placeholder until a WebView reload re-pushed the mirror cover from the page. Mint the same
+ * mirror identity here so all three consumers compare one value from the very first frame.
+ */
+function playbackArtworkIdentity(): string {
+  if (meta.artwork) return meta.artwork
+  if (!meta.id) return ""
+  const id = meta.id.indexOf("navidrome:") === 0 ? meta.id.slice("navidrome:".length) : meta.id
+  if (!id) return ""
+  return "/api/mirror/rest/getCoverArt?id=" + encodeURIComponent(id) + "&size=600"
+}
+
 function currentPlaybackState(): PlaybackState {
   // Owns the audio even when AVPlayer momentarily refuses to hand back its properties: the
   // title/meta are set from the load command, so the panel and clock can still be published.
-  if (player == null || (!meta.title && !meta.artist)) return { ...EMPTY_STATE, at: Date.now() }
+  if (player == null || (!meta.title && !meta.artist)) {
+    return { ...EMPTY_STATE, artwork: playbackArtworkIdentity(), at: Date.now() }
+  }
   // AVPlayer reports 0 until a network stream resolves its metadata. Keep the length the queue
   // already knows so the page's progress bar is not stuck at 00:00 during that window.
   const duration = safePlayerNumber(() => player!.duration) || metaDuration
@@ -385,7 +405,7 @@ function currentPlaybackState(): PlaybackState {
     title: meta.title,
     artist: meta.artist,
     album: meta.album,
-    artwork: meta.artwork,
+    artwork: playbackArtworkIdentity(),
     playing,
     position,
     duration,
@@ -524,7 +544,7 @@ function emit(state: "state" | "ready" | "ended" | "error" | "loaded", extra?: R
     playback = currentPlaybackState()
   } catch (error) {
     console.log("Folia native player: state snapshot failed", String(error))
-    playback = { ...EMPTY_STATE, title: meta.title, artist: meta.artist, album: meta.album, artwork: meta.artwork, at: Date.now() }
+    playback = { ...EMPTY_STATE, title: meta.title, artist: meta.artist, album: meta.album, artwork: playbackArtworkIdentity(), at: Date.now() }
   }
   try {
     publishNativeNowPlaying(playback)

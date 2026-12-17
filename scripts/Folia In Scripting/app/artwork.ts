@@ -9,6 +9,10 @@ import { pickAccent } from "../theme"
 import { publishNowPlaying } from "./nowPlaying"
 
 let artworkInFlight: string | null = null
+// resume / rapid track changes can start two downloads with different identities. Without a
+// generation check the slower, STALE one writes its ArtworkInfo last and NativeControls'
+// `coverInfo.url === state.artwork` check fails until something else forces a refresh.
+let artworkGeneration = 0
 
 export async function refreshArtwork(
   url: string,
@@ -20,6 +24,7 @@ export async function refreshArtwork(
   const cached = readArtwork()
   if (cached != null && cached.url === url && artworkExists()) return
   if (artworkInFlight === url) return
+  const generation = ++artworkGeneration
   artworkInFlight = url
   try {
     // `url` is the identity stored in ArtworkInfo (and matched by NativeControls). The actual
@@ -37,6 +42,10 @@ export async function refreshArtwork(
       console.log("Folia: artwork download failed (mirror + direct)")
       return
     }
+    // A newer identity was requested while this download was in flight — discard the stale
+    // bytes BEFORE touching the shared artwork file (two tracks write the same path), otherwise
+    // the loser's image would stay on disk under the winner's ArtworkInfo identity.
+    if (generation !== artworkGeneration) return
     const thumb = image.preparingThumbnail({ width: 600, height: 600 }) ?? image
     const data = thumb.toJPEGData(0.85)
     if (data == null) return
@@ -53,6 +62,10 @@ export async function refreshArtwork(
     const color = pickAccent(
       image.dominantColors(6).map((entry) => ({ hex: entry.color.hex, fraction: entry.fraction })),
     )
+    // A newer identity was requested while this download was in flight — discard the stale
+    // bytes instead of writing an ArtworkInfo the control bar will reject.
+    if (generation !== artworkGeneration) return
+    if (generation !== artworkGeneration) return
     const info: ArtworkInfo = { url, filePath: artworkPath(), color, at: Date.now() }
     writeArtwork(info)
     console.log("Folia: artwork cached via " + (source === url ? "direct" : "mirror"))
