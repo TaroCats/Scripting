@@ -923,11 +923,29 @@ type ButtonRole = 'destructive' | 'cancel' | 'close' | 'confirm';
 type ButtonProps = ({
     title: string;
     systemImage?: string;
+    image?: never;
+    label?: never;
+    children?: never;
+} | {
+    title: string;
+    /** Absolute path to a local image file. */
+    image: string;
+    systemImage?: never;
+    label?: never;
+    children?: never;
+} | {
+    /** A custom button label, as an alternative to children. */
+    label: VirtualNode;
+    title?: never;
+    systemImage?: never;
+    image?: never;
     children?: never;
 } | {
     children: (VirtualNode | boolean | undefined | null | (VirtualNode | undefined | null | boolean)[])[] | VirtualNode;
     title?: never;
     systemImage?: never;
+    image?: never;
+    label?: never;
 }) & {
     /**
      * A value that describes the purpose of a button.
@@ -6900,17 +6918,19 @@ type ContentAvailableViewWithTitleProps = {
      */
     title: string;
     /**
-     * A system icon image.
-     */
-    systemImage: string;
-    /**
      * The content that describes the interface.
      */
     description?: string;
-} & {
     label?: never;
     actions?: never;
-};
+} & ({
+    systemImage: string;
+    image?: never;
+} | {
+    /** Absolute path to a local image file. */
+    image: string;
+    systemImage?: never;
+});
 type ContentAvailableViewWithLabelProps = {
     /**
      * The label that describes the view.
@@ -6927,6 +6947,7 @@ type ContentAvailableViewWithLabelProps = {
 } & {
     title?: never;
     systemImage?: never;
+    image?: never;
 };
 type ContentAvailableViewProps = ContentAvailableViewWithTitleProps | ContentAvailableViewWithLabelProps;
 /**
@@ -6970,14 +6991,23 @@ type ControlGroupProps = {
      * The name of the image resource to lookup.
      */
     systemImage?: string;
+    image?: never;
+} | {
+    title: string;
+    /** Absolute path to a local image file. */
+    image: string;
+    systemImage?: never;
+    label?: never;
 } | {
     /**
      * A view that describes the purpose of the group.
      */
     label: VirtualNode;
+    image?: never;
 } | {
     title?: never;
     systemImage?: never;
+    image?: never;
     label?: never;
 });
 /**
@@ -7923,9 +7953,23 @@ type LabelProps = {
      * A system icon image name.
      */
     systemImage: string;
+    image?: never;
+    icon?: never;
+} | {
+    title: string;
+    /** Absolute path to a local image file. */
+    image: string;
+    systemImage?: never;
+    icon?: never;
+} | {
+    title: string | VirtualNode;
+    /** A custom view displayed alongside the title. */
+    icon: VirtualNode;
+    systemImage?: never;
+    image?: never;
 };
 /**
- * Create a label with a system icon image and a title.
+ * Create a label with a title and a system symbol, local image, or custom icon.
  *
  */
 declare const Label: FunctionComponent<LabelProps>;
@@ -8445,9 +8489,9 @@ type MapProps = {
  * ```
  */
 declare const Map: FunctionComponent<MapProps>;
-type MarkerCommonProps = {
-    /** Marker tint color. Accepts the same color strings as other views. */
-    tint?: string;
+type MarkerLabelProps = {
+    /** Defaults to the item's name, or an empty title for a coordinate. */
+    title?: string;
     /**
      * SF Symbol name shown on the marker. Mutually exclusive with `monogram`.
      * If neither is set, MapKit uses its default pin glyph (or, when the marker
@@ -8459,6 +8503,26 @@ type MarkerCommonProps = {
      * with `systemImage`.
      */
     monogram?: string;
+    image?: never;
+    label?: never;
+} | {
+    title?: string;
+    /** Absolute path to a local image file for the marker glyph. */
+    image: string;
+    label?: never;
+    systemImage?: never;
+    monogram?: never;
+} | {
+    /** A label for the native pin. Use Annotation for arbitrary map content. */
+    label: VirtualNode;
+    title?: never;
+    image?: never;
+    systemImage?: never;
+    monogram?: never;
+};
+type MarkerCommonProps = MarkerLabelProps & {
+    /** Marker tint color. Accepts the same color strings as other views. */
+    tint?: string;
     /**
      * Stable identifier used by `<Map selection>` to track which marker is
      * selected. Tapping a tagged marker writes `{ type: "marker", tag }` into
@@ -8479,8 +8543,6 @@ type MarkerCommonProps = {
  */
 type MarkerByCoordinateProps = MarkerCommonProps & {
     coordinate: MapCoordinate;
-    /** Marker label. Empty string and `undefined` both render no label. */
-    title?: string;
     /** Mutually exclusive with `coordinate`; use the `item` form instead. */
     item?: never;
 };
@@ -8488,17 +8550,11 @@ type MarkerByCoordinateProps = MarkerCommonProps & {
  * Marker constructed from a `MapItem` (search result, directions endpoint,
  * etc.). MapKit auto-fills the title from `item.name`, the coordinate from
  * `item.coordinate`, and — unless overridden by `systemImage` / `monogram` /
- * a custom `title` — picks a default glyph based on
+ * `image` / `label` / a custom `title` — picks a default glyph based on
  * `item.pointOfInterestCategory`.
  */
 type MarkerByItemProps = MarkerCommonProps & {
     item: MapItem;
-    /**
-     * Optional title override. Defaults to `item.name`. Passing this disables
-     * MapKit's auto-glyph selection (the marker reverts to the default pin
-     * unless `systemImage` / `monogram` is also provided).
-     */
-    title?: string;
     /** Mutually exclusive with `item`; use the `coordinate` form instead. */
     coordinate?: never;
 };
@@ -8704,6 +8760,13 @@ type MenuProps = {
      * The name of the image resource to lookup.
      */
     systemImage?: string;
+    image?: never;
+    label?: never;
+} | {
+    title: string;
+    /** Absolute path to a local image file. */
+    image: string;
+    systemImage?: never;
     label?: never;
 } | {
     /**
@@ -8712,6 +8775,7 @@ type MenuProps = {
     label: VirtualNode;
     title?: never;
     systemImage?: never;
+    image?: never;
 });
 /**
  * A control for presenting a menu of actions.
@@ -8923,11 +8987,19 @@ type PickerProps<T extends PickerValue> = {
      * The name of the image resource to lookup.
      */
     systemImage?: string;
+    image?: never;
+} | {
+    title: string;
+    /** Absolute path to a local image file. */
+    image: string;
+    systemImage?: never;
+    label?: never;
 } | {
     /**
      * A view that describes the purpose of selecting an option.
      */
     label: VirtualNode;
+    image?: never;
 }) & ({
     value: T;
     onChanged: (value: T) => void;
@@ -9560,8 +9632,6 @@ declare const SVG: FunctionComponent<SVGProps>;
  */
 type TabRole = 'search' | 'prominent';
 type TabProps = {
-    title: string;
-    systemImage: string;
     value?: number | string;
     role?: TabRole;
     tabPlacement?: TabPlacement;
@@ -9575,10 +9645,27 @@ type TabProps = {
     draggable?: string;
     dropDestination?: (items: string[]) => void;
     children: VirtualNode;
-};
+} & ({
+    title: string;
+    systemImage: string;
+    image?: never;
+    label?: never;
+} | {
+    title: string;
+    /** Absolute path to a local image file. */
+    image: string;
+    systemImage?: never;
+    label?: never;
+} | {
+    /** A custom tab label. The tab's children remain its page content. */
+    label: VirtualNode;
+    title?: never;
+    systemImage?: never;
+    image?: never;
+});
 /**
  * A view that represents a tab in a tab view.
- * @available iOS 18.0+
+ * @available iOS 18.0+, macOS 15.0+
  */
 declare const Tab: FunctionComponent<TabProps>;
 
@@ -9791,6 +9878,22 @@ type ToggleProps = ({
      * The name of the image resource to lookup.
      */
     systemImage?: string;
+    image?: never;
+    label?: never;
+    children?: never;
+} | {
+    title: string;
+    /** Absolute path to a local image file. */
+    image: string;
+    systemImage?: never;
+    label?: never;
+    children?: never;
+} | {
+    /** A custom toggle label, as an alternative to children. */
+    label: VirtualNode;
+    title?: never;
+    systemImage?: never;
+    image?: never;
     children?: never;
 } | {
     /**
@@ -9799,9 +9902,13 @@ type ToggleProps = ({
     children: (VirtualNode | boolean | undefined | null | (VirtualNode | undefined | null | boolean)[])[] | VirtualNode;
     title?: never;
     systemImage?: never;
+    image?: never;
+    label?: never;
 } | {
     title?: never;
     systemImage?: never;
+    image?: never;
+    label?: never;
     children?: never;
 });
 /**
@@ -11539,7 +11646,7 @@ declare class LiveActivity<T> {
     static removeActivityUpdateListener(listener: LiveActivityActivityUpdateListener): void;
     private static _activityUpdateListener;
     /**
-     * Get the current state of the target Live Activity in its life cycle.
+     * Get the current state of the target Live Activity. Returns null on macOS.
      */
     static getActivityState(activityId: string): Promise<LiveActivityState | null>;
     /** Wait for ActivityKit to confirm removal of a known activity owned by this script. */
@@ -11547,15 +11654,15 @@ declare class LiveActivity<T> {
         timeoutMs?: number;
     }): Promise<LiveActivityDismissalResult>;
     /**
-     * An array of the Scripting app’s current Live Activities.
+     * An array of the Scripting app’s current Live Activities. Empty on macOS.
      */
     static getAllActivities(): Promise<LiveActivityDetail[]>;
     /**
-     * An array of the Scripting app’s current Live Activities IDs.
+     * An array of the Scripting app’s current Live Activities IDs. Empty on macOS.
      */
     static getAllActivitiesIds(): Promise<string[]>;
     /**
-     * Ends all active Live Activities.
+     * Ends all active Live Activities. On macOS, resolves to true without taking any action.
      * @param options
      * @returns A boolean value that indicates whether the action was successfull.
      */
@@ -13025,6 +13132,17 @@ declare namespace Widget {
      * ```
      */
     function present(node: VirtualNode, reloadPolicy?: WidgetReloadPolicy): void;
+    /**
+     * Submit known states in a single iOS widget run. Supply at least one entry
+     * with valid dates in strictly increasing order. Start with the current state.
+     * WidgetKit schedules transitions. The reload policy defaults to atEnd.
+     * Previews and single-entry hosts show only the current entry.
+     * Call either present or presentTimeline once per run.
+     */
+    function presentTimeline(entries: Array<{
+        date: Date;
+        node: VirtualNode;
+    }>, reloadPolicy?: WidgetReloadPolicy): void;
     /**
      * Previews the widget with the specified parameters. This method allows you to preview how the widget will look with different parameters. Call this method in the main Scripting App (Script.env is "index", "home_screen", or "camera_control"). It is not available in widget or intent extension environments.
      * @param options The options for previewing the widget.

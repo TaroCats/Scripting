@@ -304,18 +304,6 @@ export function QueueView(props: QueueViewProps) {
                 action={toggleSearch}
               />
               <QueueIconButton
-                systemName="shuffle"
-                label="随机播放"
-                active={shuffleOn}
-                action={() => changeMode(shuffleOn ? "sequential" : "shuffle")}
-              />
-              <QueueIconButton
-                systemName="repeat.1"
-                label="单曲循环"
-                active={repeatOneOn}
-                action={() => changeMode(repeatOneOn ? "sequential" : "repeatOne")}
-              />
-              <QueueIconButton
                 systemName="xmark"
                 label="关闭"
                 action={props.onDone}

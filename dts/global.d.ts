@@ -1633,7 +1633,7 @@ declare global {
     const batteryLevel: number
 
     /**
-     * iOS and iPadOS only. A boolean value that indicates whether the proximity sensor is close to the user.
+     * Whether the proximity sensor is close to the user. Always false on macOS.
      */
     const proximityState: boolean
 
@@ -1704,13 +1704,13 @@ declare global {
     const isWakeLockEnabled: Promise<boolean>
 
     /**
-     * iOS and iPadOS only. The user configured interface orientations. You can reset the `supportedInterfaceOrientations` to this value.
+     * The user configured interface orientations. Empty on macOS. You can reset the `supportedInterfaceOrientations` to this value.
      */
     const userConfiguredInterfaceOrientations: InterfaceOrientation[]
 
     /**
      * The supported interface orientations for the app.
-     * Currently, this property is only available on iPhone.
+     * On macOS, reads return an empty array and assignments have no effect.
      */
     var supportedInterfaceOrientations: InterfaceOrientation[]
 
@@ -1746,24 +1746,24 @@ declare global {
     function removeBatteryLevelListener(callback?: (level: number) => void): void
 
     /**
-     * iOS and iPadOS only. Add an orientation change listener. You should call this method first to begin the orientation observation.
+     * Add an orientation change listener. Ignored on macOS. You should call this method first to begin the orientation observation.
      * This only works when your device has disabled the orientation lock.
      * @param callback The callback function to be called when the orientation changes.
      */
     function addOrientationListener(callback: (orientation: Orientation) => void): void
     /**
-     * iOS and iPadOS only. Remove an orientation change listener. If callback is not specified, all orientation change listeners will be removed and the orientation observation will be stopped.
+     * Remove an orientation change listener. Ignored on macOS. If callback is not specified, all orientation change listeners will be removed and the orientation observation will be stopped.
      * This only works when your device has disabled the orientation lock.
      * @param callback The callback function to be removed.
      */
     function removeOrientationListener(callback?: (orientation: Orientation) => void): void
     /**
-     * iOS and iPadOS only. Add a proximity state listener.
+     * Add a proximity state listener. Ignored on macOS.
      * @param callback The callback function to be called when the proximity state changes.
      */
     function addProximityStateListener(callback: (state: boolean) => void): void
     /**
-     * iOS and iPadOS only. Remove a proximity state listener.
+     * Remove a proximity state listener. Ignored on macOS.
      * @param callback The callback function to be removed. If callback is not specified, all proximity state listeners will be removed.
      */
     function removeProximityStateListener(callback?: (state: boolean) => void): void
@@ -2312,11 +2312,11 @@ declare global {
      */
     readonly scale: number
     /**
-     * The orientation of the image. Available on iOS and iPadOS.
+     * The orientation of the image. On macOS, the displayed image is already oriented and returns "up".
      */
     readonly imageOrientation: "up" | "down" | "left" | "right" | "upMirrored" | "downMirrored" | "leftMirrored" | "rightMirrored" | "unknown"
     /**
-     * Whether the image is a SFSymbol image. Available on iOS and iPadOS.
+     * Whether the image is an SF Symbol. On macOS, rasterized images return false.
      */
     readonly isSymbolImage: boolean
     /**
@@ -2337,7 +2337,7 @@ declare global {
       right: number
     }
     /**
-     * Whether the image is flipped for right-to-left layout direction. Available on iOS and iPadOS.
+     * Whether the image is flipped for right-to-left layout direction. False on macOS.
      */
     readonly flipsForRightToLeftLayoutDirection: boolean
 
@@ -7490,7 +7490,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
    */
   /** Media routing in the foreground main App; globals are provided by the native host. */
   type ExternalDisplayState = "waiting" | "presenting" | "suspended" | "disposed"
-  /** Non-interactive external display scenes on iOS and iPadOS. Mac scripts can present a window using Navigation.present(). */
+  /** Non-interactive image presentation. On macOS, uses the first independent screen other than the script windowâ€™s screen. */
   namespace ExternalDisplay {
     /** Registers external-display content for a visible UI owned by this main App script.
      * Resolves without waiting for a display. A competing owner rejects. User connects AirPlay
@@ -7540,7 +7540,11 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
 
   type AudioSessionRouteSharingPolicy = "default" | "longFormAudio" | "longFormVideo" | "independent" | "unknown"
 
-  /** iOS only. The native macOS app does not expose AVAudioSession. */
+  /**
+   * On macOS, session configuration, activation and listener calls have no effect.
+   * Volume, nominal sample rate and device lists use Core Audio. Routing and sample rate changes,
+   * category, mode and isOtherAudioPlaying reject. The session policies below apply to iOS.
+   */
   namespace SharedAudioSession {
     /** Current process-wide policy. independent is system-managed. Main App only. */
     const routeSharingPolicy: Promise<AudioSessionRouteSharingPolicy>
@@ -8000,8 +8004,8 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     const currentLanguageCode: Promise<string>
 
     /**
-     * A Boolean value that specifies whether the app manages the audio session.
-     * If you set this value to false, the system creates a separate audio session to automatically manage speech, interruptions, and mixing and ducking the speech with other audio sources.
+     * On macOS, always false and assignments have no effect. On iOS, specifies whether the app manages the audio session.
+     * On iOS, if you set this value to false, the system creates a separate audio session to automatically manage speech, interruptions, and mixing and ducking the speech with other audio sources.
      */
     var usesApplicationAudioSession: boolean
     /**
@@ -8734,7 +8738,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     magneticField?: { field: DeviceMotionVector; accuracy: 'low' | 'medium' | 'high' }
   }
 
-  /** Fused motion from the iPhone or iPad while a script runs in the foreground app. */
+  /** Fused motion on iPhone and iPad. On macOS, available is false, latest() returns null and starting updates rejects. */
   namespace DeviceMotion {
     /** Hardware availability, supported reference frames, and Scripting's request limit in Hz. */
     function getCapabilities(): {
@@ -12727,7 +12731,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   }
 
   /**
-   * iOS only. Check, hide, and observe the software keyboard.
+   * On iOS, check, hide, and observe the software keyboard. On macOS, visible is false and calls have no effect.
    */
   namespace Keyboard {
     /**
@@ -14202,7 +14206,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   }
 
   /**
-   * iOS only. Presents the system in-app mail composer.
+   * On macOS, isAvailable is false and present() rejects. On iOS, presents the mail composer.
    * @deprecated
    * Use MailUI instead.
    */
@@ -14241,7 +14245,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   }
 
   /**
-   * iOS only. Presents the system in-app mail composer.
+   * On macOS, isAvailable is false and present() rejects. On iOS, presents the mail composer.
    */
   namespace MailUI {
     const isAvailable: boolean
@@ -14278,7 +14282,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
   }
 
   /**
-   * iOS only. Presents the system in-app message composer.
+   * On macOS, all capability flags are false and present() rejects. On iOS, presents the message composer.
    */
   namespace MessageUI {
     /**
@@ -14756,7 +14760,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     customWords?: string[]
   }
 
-  /** iOS only. The native macOS SDK does not provide the ARSession used here. */
+  /** On macOS, capability checks report no tracking support. Creating a session or requesting a skeleton throws. */
   namespace ARKit {
     type BodySkeletonKind = "body3D" | "body2D";
 
@@ -17920,7 +17924,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     readonly unit: HealthUnit
   }
 
-  /** Available on iPhone and on iPad with iPadOS 17 or later. The Health namespace is unavailable on macOS. */
+  /** Available on iPhone and on iPad with iPadOS 17 or later. On macOS, isHealthDataAvailable is false and data operations reject. */
   namespace Health {
     /**
      * Indicates whether health data is available on the device.
@@ -18995,7 +18999,7 @@ type BluetoothBackgroundCapabilities = {
   limitations: string[]
 }
 
-/** Background restoration for iOS and iPadOS. On Mac, foreground scripts can use the Bluetooth API. */
+/** On macOS, supported is false, list() is empty, get() returns null, and background registration rejects. */
 namespace BluetoothBackground {
   function getCapabilities(): Promise<BluetoothBackgroundCapabilities>
   function register(options: BluetoothBackgroundRegistration): Promise<BluetoothBackgroundTaskInfo>
@@ -19435,7 +19439,9 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
   }
 
   /**
-   * Requests background resources for a script running in the iOS main app.
+   * On macOS, calls always succeed without requesting background resources.
+   * isActive resolves to false and getState() reports an idle state.
+   * On iOS, requests background resources for a script running in the main app.
    * Use in index, home_screen, or camera_control. Release the request when the work finishes.
    * The system can suspend or terminate the app and network connections can fail independently.
    */
@@ -19462,13 +19468,14 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
     /** Whether App-wide background audio is active. */
     const isActive: Promise<boolean>
     /**
-     * Requests the selected mode. The default is "audio".
+     * On macOS, always resolves to true without taking any action.
+     * On iOS, requests the selected mode. The default is "audio".
      * With location permission, the location request can outlast this script's Location listeners.
      * When no regular location requests are active, keep-alive requests coarse location accuracy.
      * "audioAndLocation" requires both resources. A failed switch preserves the previous request.
      */
     function keepAlive(mode?: Mode): Promise<boolean>
-    /** Releases this script's request. */
+    /** Releases this script's request on iOS. Resolves immediately on macOS. */
     function stopKeepAlive(): Promise<void>
   }
 
@@ -21530,7 +21537,7 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
     dispose(): void
   }
 
-  /** Requires iOS 26 or later. Unavailable in the native Mac app. */
+  /** Requires iOS 26 or later. On macOS, isAvailable is false and alarm operations reject. */
   namespace AlarmManager {
     type AlarmState = "scheduled" | "countdown" | "paused" | "alerting"
     type SecondaryButtonBehavior = "countdown" | "custom"
@@ -21664,7 +21671,11 @@ If the length of the value parameter exceeds the length of the `maximumUpdateVal
     function removeAlarmUpdateListener(listener?: AlarmUpdateListener): void
   }
 
-  /** iPhone and iPad only. */
+  /**
+   * Read-only queries on iPhone, iPad and in the Mac main app. Requires Scripting PRO and music library access.
+   * On Mac, IDs are decimal strings from the local library, playbackStoreID is omitted and playlists contain songs only.
+   * SystemMusicPlayer is unavailable on Mac.
+   */
   namespace MediaLibrary {
     type Item = {
       title: string
