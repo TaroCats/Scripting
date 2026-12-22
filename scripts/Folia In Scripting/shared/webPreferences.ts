@@ -4,7 +4,9 @@
  * Pure data + string generation only (no platform APIs), so it can live in shared/ and be
  * imported by both the app settings sheet and any host extension. The app is the single source
  * of truth: values are edited natively, persisted in `Settings.web`, and pushed into the
- * WKWebView by `applyWebPreferences()` before a reload. The page only reads these keys on mount.
+ * WKWebView by `applyWebPreferences()` before a reload. The 可视化 / 播放页设置 subset
+ * (LIVE_WEB_PREFERENCE_FIELDS) instead goes through the page's live bridge
+ * (window.__foliaApplyWebPreference) and needs no reload. The other keys are read on mount.
  * Keep every localStorage key byte-for-byte identical to the Web store that reads it, otherwise a
  * value lands in a key nobody reads.
  */
@@ -175,6 +177,42 @@ export function normalizeWebPreferences(raw: any): WebPreferences {
     out.lyricRenderQuality = DEFAULT_WEB_PREFERENCES.lyricRenderQuality;
   }
   return out as WebPreferences;
+}
+
+/**
+ * The 可视化 / 播放页设置 fields the Web page applies through window.__foliaApplyWebPreference.
+ * They must take effect immediately, without writing localStorage and reloading the WebView.
+ */
+export const LIVE_WEB_PREFERENCE_FIELDS: readonly (keyof WebPreferences)[] = [
+  "visualizerOpacity",
+  "visualizerFrameRate",
+  "lyricRenderQuality",
+  "visualizerMode",
+  "visualizerBackgroundMode",
+  "transparentPlayerBackground",
+  "lyricsFontScale",
+  "subtitleFontScale",
+  "lyricTimelineOffsetMs",
+  "showSubtitleTranslation",
+]
+
+const LIVE_WEB_PREFERENCE_FIELD_SET = new Set<keyof WebPreferences>(LIVE_WEB_PREFERENCE_FIELDS)
+
+export function isLiveWebPreference(field: keyof WebPreferences): boolean {
+  return LIVE_WEB_PREFERENCE_FIELD_SET.has(field)
+}
+
+/**
+ * evaluateJavaScript body that asks the running page's live bridge to apply one preference.
+ * Returns true when the page's store accepted it; false when the bridge is unavailable.
+ */
+export function buildWebPreferenceLiveScript(field: keyof WebPreferences, value: unknown): string {
+  return (
+    "return (function(){var apply=window.__foliaApplyWebPreference;" +
+    "if(typeof apply!=='function')return false;" +
+    "try{return apply(" + JSON.stringify(String(field)) + "," + JSON.stringify(value) + ")===true}" +
+    "catch(e){return false}})()"
+  )
 }
 
 /**

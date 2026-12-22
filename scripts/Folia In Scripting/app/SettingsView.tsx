@@ -122,8 +122,12 @@ export type SettingsViewProps = {
   onClose: () => void
   onDone: () => void
   onReload: () => void
-  /** Persist a native-owned preference and inject it into the page immediately (then reload). */
-  onWebPreference: (web: WebPreferences) => void
+  /**
+   * Persist a native-owned preference and apply it. 可视化 / 播放页设置 pass the changed field
+   * so the page can apply it through its exposed function without reloading; the rest use the
+   * localStorage injection + reload path.
+   */
+  onWebPreference: (web: WebPreferences, changedField?: keyof WebPreferences) => void
   /** Test the currently edited library connection; resolves with a result message. */
   onTestConnection: (settings: Settings) => Promise<{ ok: boolean; message: string }>
   /** Clear everything the Folia page persists in the WebView (localStorage / Cache / IndexedDB). */
@@ -243,7 +247,7 @@ export function SettingsView(props: SettingsViewProps) {
   // and no dirty type can reach the WebView injection script.
   const web = normalizeWebPreferences(s.web)
   const setWeb = <K extends keyof WebPreferences>(key: K, value: WebPreferences[K]) => {
-    props.onWebPreference(normalizeWebPreferences({ ...web, [key]: value }))
+    props.onWebPreference(normalizeWebPreferences({ ...web, [key]: value }), key)
   }
   // Local, uncommitted connection edits. Initialised from persisted settings on mount; the sheet
   // is recreated whenever it is opened, so a discarded edit never leaks back in later.
@@ -618,11 +622,23 @@ export function SettingsView(props: SettingsViewProps) {
           }
         />
 
-        <Section title="界面">
+        <Section
+          header={<Text font="footnote" foregroundStyle="secondaryLabel">界面</Text>}
+          footer={
+            <Text font="footnote" foregroundStyle="secondaryLabel">
+              关闭“保持竖屏”后，画面会随设备方向旋转。
+            </Text>
+          }
+        >
           <Toggle
             title="全屏铺满（含刘海）"
             value={s.edgeToEdge}
             onChanged={(value) => props.onSettings({ ...s, edgeToEdge: value })}
+          />
+          <Toggle
+            title="保持竖屏"
+            value={s.keepPortrait}
+            onChanged={(value) => props.onSettings({ ...s, keepPortrait: value })}
           />
           {props.hingeStatus === "partiallyOpen" ? (
             <HStack spacing={6}>

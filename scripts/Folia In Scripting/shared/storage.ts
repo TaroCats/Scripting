@@ -131,6 +131,7 @@ export const DEFAULT_SETTINGS: Settings = {
   url: "",
   keepAwake: true,
   edgeToEdge: true,
+  keepPortrait: false,
   nativePlayback: true,
   mixWithOthers: false,
   // Existing installs upgrade to the original Navidrome backend; lemon is strictly opt-in.
@@ -164,6 +165,8 @@ export function loadSettings(): Settings {
     url: typeof raw.url === "string" ? raw.url : DEFAULT_SETTINGS.url,
     keepAwake: typeof raw.keepAwake === "boolean" ? raw.keepAwake : DEFAULT_SETTINGS.keepAwake,
     edgeToEdge: typeof raw.edgeToEdge === "boolean" ? raw.edgeToEdge : DEFAULT_SETTINGS.edgeToEdge,
+    keepPortrait:
+      typeof raw.keepPortrait === "boolean" ? raw.keepPortrait : DEFAULT_SETTINGS.keepPortrait,
     // Native playback is now always on; the settings toggle was removed. Ignore any
     // stale stored `false` so existing installs are upgraded to the native route.
     nativePlayback: true,

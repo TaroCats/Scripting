@@ -22,7 +22,7 @@ import {
   writeResumeSnapshot,
 } from "../shared/storage"
 import type { CacheCategory, CacheUsage, PlaybackState, QueueSnapshot, Settings, TransportAction, WebPreferences } from "../shared/types"
-import { buildWebPreferencesScript } from "../shared/webPreferences"
+import { buildWebPreferenceLiveScript, buildWebPreferencesScript, isLiveWebPreference } from "../shared/webPreferences"
 import { flushAppLog } from "./appLog"
 import { refreshArtwork } from "./artwork"
 import {
@@ -787,9 +787,10 @@ export function usePlayerEngine(settings: Settings) {
   }
 
   /**
-   * Push the app-owned interface preferences into the page's localStorage. The app is the
-   * source of truth; the Web stores only read these keys when the bundle mounts. A preference
-   * change must be followed by reload() so the new values take effect in the running page.
+   * Push the app-owned interface preferences into the page's localStorage (fields without a
+   * live bridge). The app is the source of truth; the Web stores only read these keys when
+   * the bundle mounts. A preference change must be followed by reload() so the new values
+   * take effect in the running page. 可视化 / 播放页设置 use setWebPreference instead.
    */
   const applyWebPreferences = async (preferences: WebPreferences): Promise<void> => {
     if (closed.current) return
@@ -808,6 +809,31 @@ export function usePlayerEngine(settings: Settings) {
   const setWebPreferenceAndReload = async (preferences: WebPreferences): Promise<void> => {
     await applyWebPreferences(preferences)
     reload()
+  }
+
+  /**
+   * Native settings sheet entry point for the live 可视化 / 播放页设置 fields: use the page's
+   * exposed function so the change applies in-place without a reload. Falls back to the normal
+   * localStorage injection + reload when the page has not installed the bridge.
+   */
+  const setWebPreference = async (
+    preferences: WebPreferences,
+    changedField?: keyof WebPreferences,
+  ): Promise<void> => {
+    if (changedField && isLiveWebPreference(changedField)) {
+      if (closed.current) return
+      settingsRef.current = { ...settingsRef.current, web: preferences }
+      try {
+        const applied = await controller.evaluateJavaScript<boolean>(
+          buildWebPreferenceLiveScript(changedField, preferences[changedField]),
+        )
+        console.log("Folia: web preference applied live " + String(changedField) + " -> " + String(applied))
+        if (applied === true) return
+      } catch (error) {
+        console.log("Folia: web preference live failed " + String(error))
+      }
+    }
+    await setWebPreferenceAndReload(preferences)
   }
 
   const setWakeLock = (enabled: boolean) => {
@@ -841,6 +867,7 @@ export function usePlayerEngine(settings: Settings) {
     open,
     reload,
     setWebPreferenceAndReload,
+    setWebPreference,
     testConnection,
     clearWebViewCache,
     cleanupWebAssets,

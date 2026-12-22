@@ -68,6 +68,8 @@ export type Settings = {
   keepAwake: boolean;
   /** Let the page paint under the notch and home indicator (true full screen). */
   edgeToEdge: boolean;
+  /** Pin the app to portrait instead of following the device's rotation. */
+  keepPortrait: boolean;
   /** Route real audio output through Scripting's native AVPlayer instead of the page's Web Audio. */
   nativePlayback: boolean;
   /**

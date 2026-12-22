@@ -1,5 +1,5 @@
 /** Player screen: owns UI-only state and wires the settings sheet to the player engine. */
-import { NavigationStack, VStack, useMemo, useRef, useState } from "scripting"
+import { Device, NavigationStack, VStack, useEffect, useMemo, useRef, useState } from "scripting"
 import type { DeviceHingeContext, Settings } from "../shared/types"
 import { appLogCount, appLogText, clearAppLog } from "./appLog"
 import { PlayerSurface } from "./PlayerChrome"
@@ -40,6 +40,15 @@ export function PlayerView(props: {
   const [logRefresh, setLogRefresh] = useState(0)
   const logCount = useMemo(() => appLogCount(), [logRefresh])
 
+  // Follow the device's physical orientation unless the user pins the app to portrait.
+  useEffect(() => {
+    Device.supportedInterfaceOrientations = props.settings.keepPortrait ? ["portrait"] : ["all"]
+  }, [props.settings.keepPortrait])
+  // Hand the orientation back to the user's system setting when the player screen goes away.
+  useEffect(() => () => {
+    Device.supportedInterfaceOrientations = Device.userConfiguredInterfaceOrientations
+  }, [])
+
   const closeApp = async () => {
     // Flush the page's playback history while the WebView is still mounted. The closing
     // placeholder unmounts it in a moment, after which evaluateJavaScript hits a dead view.
@@ -56,9 +65,9 @@ export function PlayerView(props: {
     onClose: closeApp,
     onDone: () => setSheet("none"),
     onReload: () => engine.reload(),
-    onWebPreference: (web) => {
+    onWebPreference: (web, changedField) => {
       props.onSettings({ ...props.settings, web })
-      void engine.setWebPreferenceAndReload(web)
+      void engine.setWebPreference(web, changedField)
     },
     onTestConnection: (settings) => engine.testConnection(settings),
     onClearWebViewCache: () => { void engine.clearWebViewCache() },
@@ -105,7 +114,7 @@ export function PlayerView(props: {
         onClose={() => actions.current.onClose()}
         onDone={() => actions.current.onDone()}
         onReload={() => actions.current.onReload()}
-        onWebPreference={(web) => actions.current.onWebPreference(web)}
+        onWebPreference={(web, changedField) => actions.current.onWebPreference(web, changedField)}
         onTestConnection={(settings) => actions.current.onTestConnection(settings)}
         onClearWebViewCache={() => actions.current.onClearWebViewCache()}
         onCleanupWebAssets={() => actions.current.onCleanupWebAssets()}
