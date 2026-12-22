@@ -3627,7 +3627,53 @@ type SafeAreaProps = {
     };
 };
 
+type WidgetAnimationRange<T> = {
+    from: T;
+    to: T;
+};
+type WidgetAnimationPoint = {
+    x: number;
+    y: number;
+};
 type WidgetProps = {
+    /**
+     * Loops one visual effect in the iOS widget preview and supported Home Screen widgets.
+     * Duration is in seconds per leg. Rotation uses degrees, offset uses points,
+     * scale is a multiplier and opacity ranges from 0 to 1. Defaults to forward
+     * repetition. Set autoreverses to true to play back and forth.
+     * Keep interactive targets stationary and animate their contents. Reduce
+     * Motion and unsupported hosts show the original view. Home Screen playback
+     * is experimental on iOS 18, 26, and 27. A preview does not guarantee system playback.
+     * @example
+     * <Image systemName="arrow.clockwise" widgetAnimation={{
+     *   rotation: { from: 0, to: 360 }, duration: 2, repeat: "forever"
+     * }} />
+     */
+    widgetAnimation?: {
+        duration: number;
+        repeat?: "forever";
+        autoreverses?: boolean;
+    } & ({
+        offset: WidgetAnimationRange<WidgetAnimationPoint>;
+        scale?: never;
+        rotation?: never;
+        opacity?: never;
+    } | {
+        scale: WidgetAnimationRange<number>;
+        offset?: never;
+        rotation?: never;
+        opacity?: never;
+    } | {
+        rotation: WidgetAnimationRange<number>;
+        offset?: never;
+        scale?: never;
+        opacity?: never;
+    } | {
+        opacity: WidgetAnimationRange<number>;
+        offset?: never;
+        scale?: never;
+        rotation?: never;
+    });
     /**
      * The URL to open in the containing app when the user clicks the widget. Widgets support one `widgetURL` modifier in their view hierarchy. If multiple views have widgetURL modifiers, the behavior is undefined. If you want to add URL for multiple views, use `Link` view to wrap them.
      */
@@ -5704,6 +5750,7 @@ declare class ViewModifiers {
     textSelection(value?: CommonViewProps["textSelection"]): this;
     textCase(value: CommonViewProps["textCase"]): this;
     widgetURL(value: CommonViewProps["widgetURL"]): this;
+    widgetAnimation(value: CommonViewProps["widgetAnimation"]): this;
     widgetAccentable(value?: CommonViewProps["widgetAccentable"]): this;
     widgetBackground(value: CommonViewProps["widgetBackground"]): this;
     swingAnimation(value: CommonViewProps["swingAnimation"]): this;
@@ -8904,6 +8951,15 @@ declare const NavigationSplitView: FunctionComponent<NavigationSplitViewProps>;
 
 type NavigationStackProps = {
     path?: Observable<string[]>;
+    /** Mac app only. Opt in to a two-finger swipe right from the stack's left edge. */
+    backGesture?: {
+        /** Defaults to true when backGesture is supplied. */
+        enabled?: boolean;
+        /** Called once after a recognized swipe pops a page or is cancelled. */
+        onEnded?: (event: {
+            completed: boolean;
+        }) => void;
+    };
     children: (VirtualNode | boolean | undefined | null | (VirtualNode | undefined | null | boolean)[])[] | VirtualNode;
 };
 /**

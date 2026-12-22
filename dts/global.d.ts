@@ -1109,7 +1109,7 @@ declare global {
 
   interface ScreenCaptureOptions {
     scope?: ScreenCaptureScope
-    /** Device controls are iOS/iPadOS only. On Mac, omit these fields or leave them false. */
+    /** iOS/iPadOS picker controls. Mac validates and ignores both hints without enabling either device. */
     picker?: { showsMicrophoneControl?: boolean; showsCameraControl?: boolean }
     configuration?: ScreenCaptureConfiguration
     signal?: import("scripting").AbortSignal
@@ -1490,11 +1490,11 @@ declare global {
     const hasDynamicIsland: boolean
     /** Native pixel dimensions in the display's fixed orientation and the logical and native scale factors. */
     const nativeScreen: NativeScreen | null
-    /** iOS and iPadOS only. Current main-screen brightness from 0 to 1, or null without a supported foreground window. */
+    /** Main-screen brightness from 0 to 1 on iOS and iPadOS. Returns null on macOS or without a supported foreground window. */
     const brightness: number | null
-    /** iOS and iPadOS only. Sets main-screen brightness from 0 to 1. Throws for invalid levels and returns false when unavailable. */
+    /** Sets main-screen brightness from 0 to 1 on iOS and iPadOS. Throws for invalid levels. Returns false on macOS or when unavailable. */
     function setBrightness(level: number): boolean
-    /** iOS and iPadOS only. Observes brightness changes in a supported foreground window. Returns a cancellation function. */
+    /** Observes brightness changes in a supported iOS or iPadOS window. On macOS, returns a no-op cancellation function. */
     function onBrightnessChanged(listener: (level: number) => void): () => void
     /** Display refresh-rate limit in frames per second, or null on a background thread. */
     const maximumFramesPerSecond: number | null
@@ -1540,9 +1540,9 @@ declare global {
       readonly frame: GeometryRect
       readonly isActive: boolean
     }
-    /** iOS and iPadOS only. Whether the current scene is being continuously captured. Null when unavailable. */
+    /** Whether the current iOS or iPadOS scene is being continuously captured. Returns null on macOS or when unavailable. */
     const isScreenCaptured: boolean | null
-    /** iOS and iPadOS only. Observes distinct capture changes, including null when unavailable. Read isScreenCaptured for the initial value. */
+    /** Observes distinct capture changes on iOS and iPadOS, including null when unavailable. Read isScreenCaptured for the initial value. On macOS, returns a no-op cancellation function. */
     function onScreenCaptureChanged(listener: (isCaptured: boolean | null) => void): () => void
 
     /** System default-path information, not a probe of Internet or server reachability. */
@@ -6560,7 +6560,7 @@ declare global {
     addScriptMessageHandler<P = any, R = any>(name: string, handler: (params: P, info?: WebViewMessageInfo) => R | Promise<R>, options?: WebViewMessageOptions): Promise<void>
     /**
      * Present the WebView, returns a Promise that is resolved after the WebView is dismissed. If this WebViewController is used for the WebView view, this operation will be failure. And if this controller is presented, it can no longer use for WebView view.
-     * @param fullscreen Set to true for full-screen presentation on iPhone or iPad. On Mac, omit this option or pass false to present a sheet in the script window.
+     * @param fullscreen Set to true for full-screen presentation on iPhone or iPad. On Mac, the WebView appears as a sheet even when this option is true.
      * @param navigationTitle Set the navigation title.
      */
     present(options?: {
