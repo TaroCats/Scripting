@@ -23,8 +23,7 @@
  *    missing/corrupt/version-mismatched, or when the user explicitly refreshes.
  *    Repeated refreshes while one is in flight are coalesced into a single job.
  *
- * The seven exported fields (six byte buckets + mediaCount) are unchanged —
- * they mirror the web build's cacheUsage.ts so the UI keeps the same口径.
+ * The exported fields are four byte buckets (source / lyrics / cover / media) plus mediaCount.
  */
 import { Path } from "scripting"
 import type { CacheCategory, CacheUsage } from "../shared/types"
@@ -38,10 +37,10 @@ import {
 } from "./cacheStore"
 
 /** Bump when the persisted shape changes; a mismatch forces one full rebuild. */
-const STATS_VERSION = 1
+const STATS_VERSION = 2
 
 const CATEGORIES: CacheCategory[] = [
-  "playlist", "lyrics", "cover", "media", "analysis", "volumeBalance",
+  "source", "lyrics", "cover", "media",
 ]
 
 type StatEntry = {
@@ -71,13 +70,13 @@ export type CacheEntryInfo = {
 
 function emptyUsage(): CacheUsage {
   return {
-    playlist: 0, lyrics: 0, cover: 0, media: 0, analysis: 0, volumeBalance: 0, mediaCount: 0,
+    source: 0, lyrics: 0, cover: 0, media: 0, mediaCount: 0,
   }
 }
 
 function emptyGroups(): Record<CacheCategory, CacheEntryInfo[]> {
   return {
-    playlist: [], lyrics: [], cover: [], media: [], analysis: [], volumeBalance: [],
+    source: [], lyrics: [], cover: [], media: [],
   }
 }
 

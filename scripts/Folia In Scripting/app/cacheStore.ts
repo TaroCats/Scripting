@@ -74,6 +74,17 @@ function notifyMutation(event: CacheMutationEvent): void {
   }
 }
 
+/**
+ * Deliver a mutation event from the thread that owns the cache stats.
+ *
+ * Async cache writes run inside Thread.runInBackground; module state there is not
+ * guaranteed to be the main thread's listener set, so callers re-emit the returned
+ * events on the main thread after awaiting the background work.
+ */
+export function emitCacheMutation(event: CacheMutationEvent): void {
+  notifyMutation(event)
+}
+
 type StoredEntry = {
   key: string
   table: CacheTable
@@ -101,7 +112,11 @@ function isAnalysisKey(key: string): boolean {
   )
 }
 
-/** Same prefix rules as the web cacheUsage.ts; the app now owns categorisation. */
+/**
+ * The app settings sheet exposes four buckets: online source data (provider snapshots,
+ * playlists, playlists tracks/details), lyrics, covers and cached audio. Analysis and
+ * volume-balance keys are no longer surfaced as user cache categories.
+ */
 export function categoryOfKey(key: string): CacheCategory | null {
   // A torn/legacy JSON file can yield a non-string key. Guard before any String method —
   // this function runs during SettingsView render, so a TypeError here crashes the sheet.
@@ -109,12 +124,10 @@ export function categoryOfKey(key: string): CacheCategory | null {
   if (
     USER_CACHE_KEYS.has(key) ||
     key.startsWith("playlist_") ||
-    (key.startsWith("online_provider_") && key.includes("_playlist"))
-  ) return "playlist"
+    key.startsWith("online_provider_")
+  ) return "source"
   if (key.startsWith("lyric_")) return "lyrics"
   if (key.startsWith("cover_")) return "cover"
-  if (isAnalysisKey(key)) return "analysis"
-  if (key.startsWith("volume_balance_")) return "volumeBalance"
   if (key.startsWith("audio_") || key.startsWith("replayGain_") || key.startsWith("audioLevel_")) return "media"
   return null
 }
@@ -202,7 +215,7 @@ function parseEntry(raw: unknown): StoredEntry | null {
 /** Fresh zeroed usage snapshot — never let a failed scan leave a category undefined. */
 function emptyCacheUsage(): CacheUsage {
   return {
-    playlist: 0, lyrics: 0, cover: 0, media: 0, analysis: 0, volumeBalance: 0, mediaCount: 0,
+    source: 0, lyrics: 0, cover: 0, media: 0, mediaCount: 0,
   }
 }
 
@@ -627,16 +640,16 @@ export function cacheEntries(category: CacheCategory): CacheEntryInfo[] {
 }
 
 /**
- * All six categories in a single directory pass. Opening the settings sheet previously called
- * cacheEntries() once per category — six full scans of the cache directories — which stalled
+ * All four categories in a single directory pass. Opening the settings sheet previously called
+ * cacheEntries() once per category — several full scans of the cache directories — which stalled
  * typing whenever the sheet re-rendered. Callers should memoise the result per cache refresh.
  *
- * CRITICAL: always return all six buckets, even on a scan failure. SettingsView indexes this
+ * CRITICAL: always return all four buckets, even on a scan failure. SettingsView indexes this
  * result directly (`cacheDetailEntries[category]`); a missing bucket makes CacheDetailView call
  * reduce() on undefined and crashes the app the moment the user taps a cache row.
  */
 export function allCacheEntries(): Record<CacheCategory, CacheEntryInfo[]> {
-  const buckets: CacheCategory[] = ["playlist", "lyrics", "cover", "media", "analysis", "volumeBalance"]
+  const buckets: CacheCategory[] = ["source", "lyrics", "cover", "media"]
   const grouped = {} as Record<CacheCategory, CacheEntryInfo[]>
   for (const category of buckets) grouped[category] = []
   try {
@@ -862,13 +875,30 @@ export async function cacheGetAsync(key: string): Promise<CacheGetResult> {
   return { found: true, kind: "json", data: entry.data, timestamp: entry.timestamp }
 }
 
+/**
+ * Existence check that reads only the lightweight meta sidecar. Cover relay/warm requests
+ * must not decode multi-MB base64 blobs just to decide whether an entry already exists.
+ */
+export async function cacheHasAsync(key: string): Promise<boolean> {
+  try {
+    const path = entryPath(tableOf(key), key)
+    const meta = await readMetaSafeAsync(path)
+    if (meta != null) return true
+    return await FileManager.exists(path)
+  } catch {
+    return false
+  }
+}
+
 export async function cachePutAsync(
   key: string,
   kind: "json" | "blob",
   data: unknown,
   mime?: string,
-): Promise<void> {
+  notify = true,
+): Promise<CacheMutationEvent[]> {
   const safeKey = typeof key === "string" ? key : ""
+  const events: CacheMutationEvent[] = []
   try {
     await ensureCacheStoreAsync()
     let size = 0
@@ -882,7 +912,7 @@ export async function cachePutAsync(
       key: safeKey, table: tableOf(safeKey), kind, data, mime, timestamp, size,
     })
     if (written) {
-      notifyMutation({
+      const event: CacheMutationEvent = {
         kind: "put",
         key: safeKey,
         size,
@@ -890,12 +920,18 @@ export async function cachePutAsync(
         category: categoryOfKey(safeKey),
         entryKind: kind,
         ...(mime ? { mime } : {}),
-      })
+      }
+      events.push(event)
+      if (notify) notifyMutation(event)
     }
-    if (safeKey.startsWith("audio_")) await pruneCacheAsync()
+    if (safeKey.startsWith("audio_")) {
+      const pruneEvent = await pruneCacheAsync(notify)
+      if (pruneEvent) events.push(pruneEvent)
+    }
   } catch (error) {
     console.log("Folia cache: put failed " + String(error))
   }
+  return events
 }
 
 /** Delete one entry file without emitting a delta — used by bulk clear/prune which emit one event. */
@@ -911,9 +947,9 @@ async function removeEntryFileAsync(key: string): Promise<boolean> {
   }
 }
 
-export async function cacheDeleteAsync(key: string): Promise<boolean> {
+export async function cacheDeleteAsync(key: string, notify = true): Promise<boolean> {
   const removed = await removeEntryFileAsync(key)
-  if (removed) notifyMutation({ kind: "delete", keys: [key] })
+  if (removed && notify) notifyMutation({ kind: "delete", keys: [key] })
   return removed
 }
 
@@ -930,7 +966,7 @@ export async function cacheKeysAsync(prefixes: string[]): Promise<string[]> {
   }
 }
 
-export async function cacheClearAsync(category: CacheCategory): Promise<number> {
+export async function cacheClearAsync(category: CacheCategory, notify = true): Promise<number> {
   let removed = 0
   try {
     for (const entry of await listEntriesAsync()) {
@@ -940,11 +976,11 @@ export async function cacheClearAsync(category: CacheCategory): Promise<number> 
   } catch (error) {
     console.log("Folia cache: clear failed " + String(error))
   }
-  if (removed > 0) notifyMutation({ kind: "clearCategory", category })
+  if (removed > 0 && notify) notifyMutation({ kind: "clearCategory", category })
   return removed
 }
 
-export async function cacheClearAllAsync(): Promise<number> {
+export async function cacheClearAllAsync(notify = true): Promise<number> {
   let removed = 0
   try {
     for (const entry of await listEntriesAsync()) {
@@ -953,23 +989,23 @@ export async function cacheClearAllAsync(): Promise<number> {
   } catch (error) {
     console.log("Folia cache: clearAll failed " + String(error))
   }
-  if (removed > 0) notifyMutation({ kind: "clearAll" })
+  if (removed > 0 && notify) notifyMutation({ kind: "clearAll" })
   return removed
 }
 
-export async function setCacheLimitGbAsync(gb: number): Promise<void> {
+export async function setCacheLimitGbAsync(gb: number, notify = true): Promise<CacheMutationEvent | null> {
   try {
     Storage.set(LIMIT_KEY, Number.isFinite(gb) && gb >= 0 ? gb : 0)
   } catch (error) {
     console.log("Folia cache: set limit failed " + String(error))
   }
-  await pruneCacheAsync()
+  return await pruneCacheAsync(notify)
 }
 
 /** Async twin of pruneCache(); use inside Thread.runInBackground. */
-export async function pruneCacheAsync(): Promise<number> {
+export async function pruneCacheAsync(notify = true): Promise<CacheMutationEvent | null> {
   const ceiling = getCacheLimitGb() * 1024 * 1024 * 1024
-  if (ceiling <= 0) return 0
+  if (ceiling <= 0) return null
   let total = 0
   const media: StoredEntry[] = []
   try {
@@ -980,22 +1016,22 @@ export async function pruneCacheAsync(): Promise<number> {
     }
   } catch (error) {
     console.log("Folia cache: prune scan failed " + String(error))
-    return 0
+    return null
   }
-  if (total <= ceiling) return 0
+  if (total <= ceiling) return null
   media.sort((a, b) => a.timestamp - b.timestamp)
-  let removed = 0
   const removedKeys: string[] = []
   for (const entry of media) {
     if (total <= ceiling) break
     if (await removeEntryFileAsync(entry.key)) {
       total -= entry.size
-      removed += 1
       removedKeys.push(entry.key)
     }
   }
-  if (removedKeys.length > 0) notifyMutation({ kind: "delete", keys: removedKeys })
-  return removed
+  if (removedKeys.length === 0) return null
+  const event: CacheMutationEvent = { kind: "delete", keys: removedKeys }
+  if (notify) notifyMutation(event)
+  return event
 }
 
 // --- Cross-module scan serialization ----------------------------------------------------------

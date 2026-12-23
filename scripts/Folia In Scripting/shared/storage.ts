@@ -328,12 +328,10 @@ export function clearResumeSnapshot(): void {
 const KEY_CACHE_USAGE = "folia.cacheUsage"
 
 export const EMPTY_CACHE_USAGE: CacheUsage = {
-  playlist: 0,
+  source: 0,
   lyrics: 0,
   cover: 0,
   media: 0,
-  analysis: 0,
-  volumeBalance: 0,
   mediaCount: 0,
 }
 
@@ -348,12 +346,10 @@ export function readCacheUsage(): CacheUsage {
   const num = (value: unknown): number =>
     typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0
   return {
-    playlist: num(raw.playlist),
+    source: num(raw.source),
     lyrics: num(raw.lyrics),
     cover: num(raw.cover),
     media: num(raw.media),
-    analysis: num(raw.analysis),
-    volumeBalance: num(raw.volumeBalance),
     mediaCount: num(raw.mediaCount),
   }
 }
@@ -361,12 +357,10 @@ export function readCacheUsage(): CacheUsage {
 /** Store a cache-usage snapshot pushed by the page. */
 export function writeCacheUsage(raw: any): CacheUsage {
   const usage: CacheUsage = {
-    playlist: Number.isFinite(raw?.playlist) ? Number(raw.playlist) : 0,
+    source: Number.isFinite(raw?.source) ? Number(raw.source) : 0,
     lyrics: Number.isFinite(raw?.lyrics) ? Number(raw.lyrics) : 0,
     cover: Number.isFinite(raw?.cover) ? Number(raw.cover) : 0,
     media: Number.isFinite(raw?.media) ? Number(raw.media) : 0,
-    analysis: Number.isFinite(raw?.analysis) ? Number(raw.analysis) : 0,
-    volumeBalance: Number.isFinite(raw?.volumeBalance) ? Number(raw.volumeBalance) : 0,
     mediaCount: Number.isFinite(raw?.mediaCount) ? Number(raw.mediaCount) : 0,
   }
   Storage.set(KEY_CACHE_USAGE, usage)

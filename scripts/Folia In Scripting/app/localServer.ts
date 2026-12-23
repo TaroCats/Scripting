@@ -22,7 +22,9 @@ import {
   cacheClearAsync,
   cacheClearAllAsync,
   cacheDeleteAsync,
+  emitCacheMutation,
   cacheGetAsync,
+  cacheHasAsync,
   cacheKeysAsync,
   cachePutAsync,
   ensureCacheStore,
@@ -40,6 +42,78 @@ function offMain<T>(work: () => T | Promise<T>): Promise<T> {
     return (Thread as any).runInBackground(work) as Promise<T>
   }
   return Promise.resolve().then(work)
+}
+
+const isLoopbackHost = (host: string): boolean =>
+  host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]"
+
+const normalizedCoverSize = (value: string | null | undefined): string => {
+  const raw = value ?? ""
+  if (!raw) return "orig"
+  const numeric = Number(raw)
+  return Number.isFinite(numeric) && numeric > 0 ? String(Math.round(numeric)) : raw
+}
+
+/**
+ * Canonical identity for a getCoverArt URL. Page auth params change on every load (and the
+ * web's signed URLs vary by size), so they must never be part of the app cache key. The
+ * picture is identified by its source scope, cover id and requested size bucket.
+ */
+const canonicalCoverCacheBasis = (target: string): string | null => {
+  try {
+    const url = new URL(target)
+    if (!url.pathname.includes("getCoverArt")) return null
+    const id = url.searchParams.get("id") ?? ""
+    const size = normalizedCoverSize(url.searchParams.get("size"))
+    const scope = isLoopbackHost(url.hostname) && url.pathname.startsWith("/api/mirror/")
+      ? `mirror:${url.pathname}`
+      : `${url.origin}${url.pathname}`
+    return `${scope}?id=${encodeURIComponent(id)}&size=${encodeURIComponent(size)}`
+  } catch {
+    return null
+  }
+}
+
+const COVER_CACHE_KEY_PREFIX = "cover_app_v3_"
+
+const coverCacheKeyForBasis = async (basis: string): Promise<string> => offMain(() => {
+  try {
+    const raw = Data.fromRawString(`${COVER_CACHE_KEY_PREFIX}${basis}`, "utf8")
+    if (raw != null) return COVER_CACHE_KEY_PREFIX + Crypto.md5(raw).toHexString()
+  } catch {
+    // fall through to a deterministic literal fallback
+  }
+  return COVER_CACHE_KEY_PREFIX + basis.replace(/[^a-zA-Z0-9]/g, "_").slice(0, 60)
+})
+
+const decodedQueryValue = (value: string | undefined): string => {
+  const raw = value ?? ""
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
+/**
+ * Earlier builds keyed cover cache entries by the page's signed cover URL, whose auth salt
+ * changed on every page load. Those entries can never be matched again; drop every older
+ * cover_app_* generation once so the cover bucket does not keep the accumulated duplicates.
+ */
+async function cleanupLegacyCoverCache(): Promise<void> {
+  try {
+    const keys = await offMain(() => cacheKeysAsync(["cover_app_"]))
+    const legacy = keys.filter((key) => key.startsWith("cover_app_") && !key.startsWith(COVER_CACHE_KEY_PREFIX))
+    if (legacy.length === 0) return
+    const deleted: string[] = []
+    for (const key of legacy) {
+      const removed = await offMain(() => cacheDeleteAsync(key, false))
+      if (removed) deleted.push(key)
+    }
+    if (deleted.length > 0) emitCacheMutation({ kind: "delete", keys: deleted })
+  } catch (error) {
+    console.log("Folia cache: legacy cover cleanup failed " + String(error))
+  }
 }
 
 export type LocalServer = {
@@ -128,14 +202,48 @@ export function startLocalServer(): LocalServer {
         // Discard the page's placeholder auth; the app re-signs with its own credentials.
         if (!mirrorAuthKeys[q.key]) params[q.key] = q.value
       }
+      const cacheableCover = endpoint === "getCoverArt" && !!params.id
+      let coverCacheKey = ""
+      if (cacheableCover) {
+        const basis = `mirror:${req.path}?id=${encodeURIComponent(params.id)}&size=${encodeURIComponent(normalizedCoverSize(params.size))}`
+        coverCacheKey = await coverCacheKeyForBasis(basis)
+        const cached = await offMain(() => cacheGetAsync(coverCacheKey))
+        if (cached.found && cached.kind === "blob") {
+          const body = Data.fromBase64String(cached.base64)
+          if (body != null) {
+            return HttpResponse.raw(200, "OK", {
+              headers: {
+                "Content-Type": cached.mime || "image/jpeg",
+                "Access-Control-Allow-Origin": "*",
+                "Cache-Control": "private, max-age=86400",
+              },
+              body,
+            })
+          }
+        }
+      }
       try {
         const result = await handleMirrorEndpoint(endpoint, params)
         if (result.kind === "binary") {
+          if (cacheableCover && result.body != null) {
+            try {
+              const events = await offMain(() => cachePutAsync(
+                coverCacheKey,
+                "blob",
+                result.body!.toBase64String(),
+                result.contentType || "image/jpeg",
+                false,
+              ))
+              for (const event of events) emitCacheMutation(event)
+            } catch (error) {
+              console.log("Folia cache: mirror cover event failed " + String(error))
+            }
+          }
           return HttpResponse.raw(200, "OK", {
             headers: {
               "Content-Type": result.contentType,
               "Access-Control-Allow-Origin": "*",
-              "Cache-Control": "no-store",
+              "Cache-Control": cacheableCover ? "private, max-age=86400" : "no-store",
             },
             body: result.body,
           })
@@ -192,9 +300,94 @@ export function startLocalServer(): LocalServer {
     }
   })
 
+  // Cover relay + app cache: the page routes every remote cover through here on the app
+  // route. The handler only fills the app-owned cover_ cache entry and then redirects to
+  // the original URL. The browser loads the picture exactly as it did before this route
+  // existed; the bytes we fetched only have to be recorded, never re-encoded back to it.
+  server.registerAsyncHandler("/api/cover", async (req: HttpRequest) => {
+    const rawTarget = req.queryParams.find((q) => q.key === "url")?.value ?? ""
+    const target = decodedQueryValue(rawTarget)
+    if (!/^https?:\/\//i.test(target)) {
+      return jsonResponse(400, JSON.stringify({ error: "invalid url" }))
+    }
+    const size = req.queryParams.find((q) => q.key === "size")?.value ?? ""
+    const isWarm = req.queryParams.find((q) => q.key === "warm")?.value === "1"
+    const redirect = () => (isWarm ? HttpResponse.accepted() : HttpResponse.movedTemporarily(target))
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 8000)
+    try {
+      const providedKey = decodedQueryValue(req.queryParams.find((q) => q.key === "key")?.value)
+      const canonical = canonicalCoverCacheBasis(target)
+      const basis = canonical ?? (providedKey || `${size}_${target}`)
+      const key = await coverCacheKeyForBasis(basis)
+      const cached = await offMain(() => cacheHasAsync(key))
+      if (cached) return redirect()
+
+      // Navidrome/Lemon mirror covers come from this same local server. Calling fetch(target)
+      // would ask the server to handle a request while this handler is still awaiting it (a
+      // self-deadlock in the single-loop server), so resolve them in-process instead.
+      let isOwnMirror = false
+      try {
+        const u = new URL(target)
+        isOwnMirror = (u.hostname === "127.0.0.1" || u.hostname === "localhost" || u.hostname === "[::1]" || u.hostname === "::1")
+          && u.pathname.startsWith("/api/mirror/rest/")
+      } catch {
+        isOwnMirror = false
+      }
+      if (isOwnMirror) {
+        const u = new URL(target)
+        const endpoint = decodeURIComponent(u.pathname.slice("/api/mirror/rest/".length))
+        const params: Record<string, string> = {}
+        for (const [key, value] of u.searchParams) {
+          if (!mirrorAuthKeys[key]) params[key] = value
+        }
+        const result = await handleMirrorEndpoint(endpoint, params)
+        if (result.kind === "binary" && result.body != null) {
+          const contentType = result.contentType || "image/jpeg"
+          try {
+            const events = await offMain(() => cachePutAsync(key, "blob", result.body!.toBase64String(), contentType, false))
+            for (const event of events) emitCacheMutation(event)
+          } catch (error) {
+            console.log("Folia cache: cover event failed " + String(error))
+          }
+        }
+        return redirect()
+      }
+      const origin = (/^https?:\/\/[^/]+/i.exec(target) ?? [""])[0]
+      const response = await fetch(target, {
+        headers: {
+          "User-Agent": "Mozilla/5.0",
+          ...(origin ? { "Referer": origin + "/" } : {}),
+        },
+        signal: controller.signal,
+      })
+      if (response.ok) {
+        const buffer = await response.arrayBuffer()
+        if (buffer.byteLength > 0 && buffer.byteLength <= 16 * 1024 * 1024) {
+          const contentType = response.headers.get("content-type") || "image/jpeg"
+          const data = Data.fromArrayBuffer(buffer)
+          if (data != null) {
+            try {
+              const events = await offMain(() => cachePutAsync(key, "blob", data.toBase64String(), contentType, false))
+              for (const event of events) emitCacheMutation(event)
+            } catch (error) {
+              console.log("Folia cache: cover event failed " + String(error))
+            }
+          }
+        }
+      }
+      return redirect()
+    } catch (error) {
+      console.log("Folia cache: cover fallback " + String(error))
+      return redirect()
+    } finally {
+      clearTimeout(timer)
+    }
+  })
+
   // App-owned cache API. The web build reads and writes every cache entry here, so the
   // app is the single source of truth for cached bytes, usage, clearing and the GB ceiling.
-  const cacheCategories = ["playlist", "lyrics", "cover", "media", "analysis", "volumeBalance"]
+  const cacheCategories = ["source", "lyrics", "cover", "media"]
   const readCacheBody = (req: HttpRequest): Record<string, any> => {
     const body = (req as any).body
     const text = typeof body === "string" ? body : body?.toRawString?.()
@@ -221,13 +414,15 @@ export function startLocalServer(): LocalServer {
     const key = String(body.key)
     const data = body.data
     const mime = body.mime ? String(body.mime) : undefined
-    await offMain(() => cachePutAsync(key, kind, data, mime))
+    const events = await offMain(() => cachePutAsync(key, kind, data, mime, false))
+    for (const event of events) emitCacheMutation(event)
     return jsonResponse(200, JSON.stringify({ ok: true }))
   })
   server.registerAsyncHandler("/api/cache/delete", async (req: HttpRequest) => {
     const body = readCacheBody(req)
     const key = body.key ? String(body.key) : ""
-    const removed = key ? await offMain(() => cacheDeleteAsync(key)) : false
+    const removed = key ? await offMain(() => cacheDeleteAsync(key, false)) : false
+    if (removed) emitCacheMutation({ kind: "delete", keys: [key] })
     return jsonResponse(200, JSON.stringify({ ok: true, removed }))
   })
   server.registerAsyncHandler("/api/cache/keys", async (req: HttpRequest) => {
@@ -241,19 +436,22 @@ export function startLocalServer(): LocalServer {
     if (!cacheCategories.includes(category)) {
       return jsonResponse(400, JSON.stringify({ error: "unknown category" }))
     }
-    const removed = await offMain(() => cacheClearAsync(category as CacheCategory))
+    const removed = await offMain(() => cacheClearAsync(category as CacheCategory, false))
+    if (removed > 0) emitCacheMutation({ kind: "clearCategory", category: category as CacheCategory })
     // Flush the queued delta so the returned usage already reflects the clear.
     await ensureCacheStats()
     return jsonResponse(200, JSON.stringify({ ok: true, removed, usage: currentCacheUsage() }))
   })
   server.registerAsyncHandler("/api/cache/clearAll", async () => {
-    const removed = await offMain(() => cacheClearAllAsync())
+    const removed = await offMain(() => cacheClearAllAsync(false))
+    if (removed > 0) emitCacheMutation({ kind: "clearAll" })
     await ensureCacheStats()
     return jsonResponse(200, JSON.stringify({ ok: true, removed, usage: currentCacheUsage() }))
   })
   server.registerAsyncHandler("/api/cache/limit", async (req: HttpRequest) => {
     const gb = Number(readCacheBody(req).gb)
-    await offMain(() => setCacheLimitGbAsync(Number.isFinite(gb) && gb >= 0 ? gb : 0))
+    const pruneEvent = await offMain(() => setCacheLimitGbAsync(Number.isFinite(gb) && gb >= 0 ? gb : 0, false))
+    if (pruneEvent) emitCacheMutation(pruneEvent)
     await ensureCacheStats()
     return jsonResponse(200, JSON.stringify({ ok: true, usage: currentCacheUsage() }))
   })
@@ -281,6 +479,7 @@ export function startLocalServer(): LocalServer {
 
   // Prepare the app-owned cache store before the page can issue any cache request.
   ensureCacheStore()
+  void cleanupLegacyCoverCache()
 
   // Prefer the fixed port; fall back to an OS-assigned one on conflict.
   let err = server.start({ port: PREFERRED_PORT, forceIPv4: true })

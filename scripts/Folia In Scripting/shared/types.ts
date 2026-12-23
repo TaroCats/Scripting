@@ -172,20 +172,16 @@ export type QueueSnapshot = {
  * sheet can show and clear the very same buckets the web cache manager used to expose.
  */
 export type CacheCategory =
-  | "playlist"
+  | "source"
   | "lyrics"
   | "cover"
-  | "media"
-  | "analysis"
-  | "volumeBalance";
+  | "media";
 
 /** Byte sizes per cache category, plus the number of cached audio files. */
 export type CacheUsage = {
-  playlist: number;
+  source: number;
   lyrics: number;
   cover: number;
   media: number;
-  analysis: number;
-  volumeBalance: number;
   mediaCount: number;
 };

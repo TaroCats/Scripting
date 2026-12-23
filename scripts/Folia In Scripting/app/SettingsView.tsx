@@ -93,21 +93,19 @@ function CacheDetailView({ label, entries, onClear }: CacheDetailProps) {
   )
 }
 
-/** The six cache buckets Folia keeps, in the same order as the old web 缓存详情 sheet. */
+/** The four cache buckets shown in the native settings sheet. */
 const CACHE_ROWS: { category: CacheCategory; label: string }[] = [
-  { category: "playlist", label: "歌单数据" },
+  { category: "source", label: "音源缓存" },
   { category: "lyrics", label: "歌词" },
   { category: "cover", label: "封面" },
   { category: "media", label: "音频文件" },
-  { category: "analysis", label: "分析数据" },
-  { category: "volumeBalance", label: "智能平衡数据" },
 ]
 
 const CACHE_LIMITS_GB = [0, 2, 5, 10, 20, 50]
 
 /** Complete set of empty buckets. Never hand `undefined` to CacheDetailView (reduce/length). */
 const EMPTY_CACHE_ENTRIES: Record<CacheCategory, CacheEntryInfo[]> = {
-  playlist: [], lyrics: [], cover: [], media: [], analysis: [], volumeBalance: [],
+  source: [], lyrics: [], cover: [], media: [],
 }
 
 export type SettingsViewProps = {

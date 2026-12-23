@@ -374,8 +374,8 @@ export function usePlayerEngine(settings: Settings) {
 
   // --- Cache management (web build owns the bytes; native UI drives the same service) --------
   /**
-   * Ask the background stats store to re-read its JSON snapshot. Never scans the cache
-   * directories on the main thread; the refreshed usage arrives via subscribeCacheStats.
+   * Settings opens piggyback on the cheap persisted-snapshot read. Incremental cache
+   * events keep the snapshot current, so opening the sheet never forces a directory scan.
    */
   const refreshCacheUsage = () => {
     try {

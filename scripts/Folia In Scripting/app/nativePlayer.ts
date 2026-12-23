@@ -9,7 +9,7 @@
  * - State is pushed back into the page through `window.__foliaNativeState(...)`; the page owns
  *   the queue, lyrics and visual presentation, this module only owns real audio output.
  */
-import { cacheGet, cachePutAsync } from "./cacheStore"
+import { cacheGet, cachePutAsync, emitCacheMutation } from "./cacheStore"
 import { markAudioCached } from "./audioCacheFlag"
 import { currentCacheUsage, recordPageCacheUsage } from "./cacheStats"
 import { artworkPath, readQueue, writeQueue } from "../shared/storage"
@@ -493,7 +493,7 @@ export function cacheAudioTrack(
       // encode-and-persist transaction on a background thread; the promise result switches back
       // automatically. cachePutAsync uses FileManager's Promise I/O so no synchronous disk call
       // runs on that background thread.
-      await Thread.runInBackground(async () => {
+      const cacheEvents = await Thread.runInBackground(async () => {
         const merged = new Uint8Array(loaded)
         let offset = 0
         for (const chunk of chunks) {
@@ -502,8 +502,9 @@ export function cacheAudioTrack(
         }
         const data = Data.fromUint8Array(merged)
         if (data == null) throw new Error("empty audio data")
-        await cachePutAsync("audio_" + key, "blob", data.toBase64String(), mime)
+        return await cachePutAsync("audio_" + key, "blob", data.toBase64String(), mime, false)
       })
+      for (const event of cacheEvents) emitCacheMutation(event)
       // Back on the caller's (main) thread: persist the "本地" flag into the library JSON. This
       // touches Storage and refreshes the queue snapshot (a React state update), so it must run
       // on the main thread; the heavy base64 encode + disk write above already ran off-main.
