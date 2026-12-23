@@ -71,9 +71,69 @@ declare module "UIKit" {
   type NativeExports = typeof import("UIKit")
   export interface NativeClass {
     new(): NSObject
-    alloc(): Record<string, (...args: unknown[]) => NSObject>
+    alloc(): Record<string, <A extends unknown[]>(...args: A) => A extends [...unknown[], NSErrorOutput] ? NSObject | null : NSObject>
     send<T = unknown>(selector: string, ...args: unknown[]): T
   }
+  /** Reusable final argument for supported synchronous Objective-C error outputs. */
+  export interface AudioPlayerHandlers {
+    "audioPlayerDidFinishPlaying:successfully:"?: (player: F.NSObject, success: boolean) => void
+    "audioPlayerDecodeErrorDidOccur:error:"?: (player: F.NSObject, error: F.NSError | null) => void
+  }
+  export function bindDelegate<P extends string>(receiver: F.NSObject, property: string, protocol: P,
+    handlers: P extends "AVAudioPlayerDelegate" ? AudioPlayerHandlers : Record<string, (...args: any[]) => unknown>): () => void
+  export interface NativeViewMount { readonly id: string; dispose(): void }
+  export function createViewMount(viewOrLayer: F.NSObject): NativeViewMount
+  export interface ManagedCleanup { close(): Promise<void> }
+  export interface ManagedOperation extends ManagedCleanup { start(): Promise<void> }
+  export function manageCleanup(target: F.NSObject, spec: { close: "close" }): ManagedCleanup
+  export function manageCleanup(target: F.NSObject, spec: {
+    registration: {
+      add: string
+      args: readonly [F.NSObject, number, import("FFI").DispatchQueue]
+      remove: string
+      removeArgs: readonly [0, 1]
+    }
+    start: string
+    stop: string
+    completion: "error"
+    keepAlive?: readonly F.NSObject[]
+    drain: import("FFI").DispatchQueue
+  }): ManagedOperation
+  export interface ObjectScope {
+    run<T>(fn: () => T): T
+    keep<T extends F.NSObject>(object: T): T
+    dispose(): void
+  }
+  export function createObjectScope(): ObjectScope
+  export function keepObject<T extends F.NSObject>(object: T): T
+  export function objectOut(type: { className: string, ownership: "autoreleasing" }): { read(): F.NSObject | null }
+  export interface CFMethodType<M> {
+    encoding: string
+    type: import("FFI").ReferenceType<import("FFI").CFName, M>
+  }
+  export function declareMethod<R = unknown>(signature: {
+    selector: string
+    parameters?: readonly (CFMethodType<"borrowed"> | StructLayout | null)[]
+    returns?: CFMethodType<"borrowed" | "owned"> | StructLayout
+  }): (receiver: { send: Function }, ...args: unknown[]) => R
+  export interface ProtocolMethod {
+    returnLayout?: StructLayout
+    returns?: string
+    parameters?: readonly (CFMethodType<"borrowed"> | StructLayout | string | null)[]
+    delivery?: "async"
+    scope?: "callback"
+    capacity?: 1
+    overflow?: "dropOldest"
+  }
+  export function createProtocol(name: string, handlers: Record<string, (...args: any[]) => unknown>,
+    options?: Record<string, ProtocolMethod>): { object: F.NSObject, dispose(): void }
+  export interface StructLayout { encoding: string; type: import("FFI").Struct<unknown> }
+  export function defineSubclass(base: string,
+    overrides: Record<string, (self: F.NSObject, callSuper: () => boolean | void) => boolean | void>
+  ): () => { readonly object: F.NSObject; dispose(): void }
+  export interface NSErrorOutput { read(): F.NSError | null }
+  export function objectOut(type: "NSError"): NSErrorOutput
+  export function objectOut(type: "NSDictionary"): { read(): Record<string, unknown> | null }
   /** Look up an Objective-C class by runtime name. Throws if the class is unavailable. */
   export function getClass<K extends string>(name: K): K extends keyof NativeExports
     ? NativeExports[K] extends { alloc(): unknown } ? NativeExports[K] : NativeClass

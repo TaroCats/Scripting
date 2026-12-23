@@ -598,7 +598,7 @@ export function NativeControls() {
             padding={{ leading: 8, trailing: 8 }}
           >
             <BarIconButton
-              systemName="backward.fill"
+              systemName="chevron.left"
               label="上一曲"
               size={24}
               action={() => {
@@ -616,7 +616,7 @@ export function NativeControls() {
               {state.title || "No Track"}
             </Text>
             <BarIconButton
-              systemName="forward.fill"
+              systemName="chevron.right"
               label="下一曲"
               size={24}
               action={() => {
@@ -727,7 +727,7 @@ export function NativeControls() {
           }}
         />
         <BarIconButton
-          systemName="music.note.list"
+          systemName="play.house"
           label="歌词"
           size={28}
           action={() => {

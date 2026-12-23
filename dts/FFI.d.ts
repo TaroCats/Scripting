@@ -2,6 +2,7 @@
 declare module "FFI" {
   import type * as F from "Foundation"
   export type ByteComparator = (left: number, right: number) => number
+  export interface CMTimeRange { start: CMTime, duration: CMTime }
   export interface CMTime { value: number, timescale: number, flags: number, epoch: number }
   const brand: unique symbol
   export interface CFString {
@@ -104,6 +105,7 @@ declare module "FFI" {
     CGAffineTransform: F.CGAffineTransform
     NSRange: F.NSRange
     CMTime: CMTime
+    CMTimeRange: CMTimeRange
     CGRectEdge: 0 | 1 | 2 | 3
   }
   type Values = ByValue & Record<Scalar, number>
@@ -112,6 +114,9 @@ declare module "FFI" {
     readonly size: number
     readonly alignment: number
   }
+  export interface DataOutput { readonly [brand]: "dataOut" }
+  /** Final void * following an in/out uint32_t byte count. */
+  export const dataOut: DataOutput
   type ValueType = keyof Values | Struct<unknown>
   type ValueOf<T> = T extends Struct<infer S> ? S : T extends keyof Values ? Values[T] : never
   export function defineStruct<const F extends Record<string, ValueType>>(fields: F):
@@ -145,19 +150,75 @@ declare module "FFI" {
   }
   export function defineHandle<const H extends Release & { type: "pointer" | "uint32_t" }>(options: H): HandleType<H>
 
-  type CFName = "CFTypeRef" | "CFStringRef" | "CFDictionaryRef" | "CFMutableDictionaryRef"
-    | "CFArrayRef" | "CFDataRef" | "CFNumberRef"
+  export interface ResourceOutput<T> {
+    readonly [brand]: readonly ["resourceOutput", T]
+    allocate(): { readonly value: T | null }
+  }
+  /** A single uint32_t output owned on a zero int32_t status. */
+  export function handleOut<H extends { type: "uint32_t" }>(type: HandleType<H>): ResourceOutput<Handle<H> & { readonly idValue: number }>
+  export interface OpaqueCF { readonly [brand]: "opaqueCF" }
+  export function cfType(typeID: number): OpaqueCF
+  export function cfString(value: string): CFReference<"CFStringRef">
+  export function castCF<T extends CFName>(value: CFReference<CFName>, type: T): CFReference<T>
+  export function cfArrayElement<T extends CFName>(array: CFReference<"CFArrayRef" | "CFMutableArrayRef">, index: number, type: T): CFReference<T>
+  export function readCFConstant<T extends CFName>(framework: string, symbol: string, type: T): CFReference<T> | null
+  export interface TaggedPointer<T> { readonly [brand]: readonly ["tagged", T] }
+  export function taggedPointer<const M extends Record<number, ValueType>>(layouts: M): TaggedPointer<ValueOf<M[keyof M]>>
+  export type CFName = OpaqueCF | "CFBooleanRef" | "CFTypeRef" | "CFStringRef" | "CFDictionaryRef" | "CFMutableDictionaryRef"
+    | "CFArrayRef" | "CFDataRef" | "CFNumberRef" | "CFURLRef" | "CFDateRef" | "CFErrorRef"
+    | "CFSetRef" | "CFMutableDataRef" | "CFMutableArrayRef"
   export interface CFReference<K extends CFName> {
     readonly [brand]: K extends "CFStringRef" ? "string" : readonly ["cf", K]
-    toJS(): K extends "CFStringRef" ? string : K extends "CFNumberRef" ? number : unknown
+    readonly typeID: number
+    readonly length: K extends "CFArrayRef" | "CFMutableArrayRef" ? number : never
+    toJS(): K extends "CFBooleanRef" ? boolean : K extends "CFStringRef" ? string : K extends "CFNumberRef" ? number : unknown
     dispose(): void
   }
+  interface BridgedClasses {
+    CFDictionaryRef: "NSDictionary"
+    CFMutableDictionaryRef: "NSMutableDictionary" | "NSDictionary"
+    CFStringRef: "NSString"
+    CFURLRef: "NSURL"
+    CFDateRef: "NSDate"
+    CFErrorRef: "NSError"
+    CFSetRef: "NSSet"
+    CFMutableDataRef: "NSMutableData" | "NSData"
+    CFMutableArrayRef: "NSMutableArray" | "NSArray"
+    CFArrayRef: "NSArray"
+    CFNumberRef: "NSNumber"
+    CFDataRef: "NSData"
+  }
+  /** Share the instance. Dispose the returned CF reference independently. */
+  export function asCF<K extends keyof BridgedClasses>(value: Pick<F.NSObject, "send">, type: K): CFReference<K>
+  export function asObjC<K extends keyof BridgedClasses>(ref: CFReference<K>, name: BridgedClasses[K]): F.NSObject
+  export function asObjC(ref: CFString, name: "NSString"): F.NSObject
+  export const objcClass: "Class"
+  export const selector: "SEL"
+  export interface ClassProxy {
+    new(): F.NSObject
+    alloc(): Record<string, (...args: unknown[]) => F.NSObject>
+    send<T = unknown>(selector: string, ...args: unknown[]): T
+  }
   type Resource = CFName | PointerType<unknown> | HandleType<unknown>
-  type ResourceValue<T> = T extends CFName ? CFReference<T> :
+  type ResourceValue<T> = T extends ObjCType ? F.NSObject : T extends CFName ? CFReference<T> :
     T extends PointerType<infer E> ? Pointer<E> : T extends HandleType<infer H> ? Handle<H> : never
-  interface ReferenceType<T, Mode> {
+  export interface ReferenceType<T, Mode> {
     readonly [brand]: readonly ["ref", T, Mode]
   }
+  export function owned(type: ObjCType): ReferenceType<ObjCType, "owned">
+  export function borrowed(type: ObjCType): ReferenceType<ObjCType, "borrowed">
+  export interface ObjectOutput {
+    readonly [brand]: "objectOut"
+    allocate(): ObjectSlot
+  }
+  export interface ObjectSlot {
+    readonly [brand]: "objectSlot"
+    readonly value: F.NSObject | null
+  }
+  export function pointerOut<T>(type: PointerType<T>, options: { owner: number, length: number }):
+    ResourceOutput<Pick<Pointer<T>, "length" | "read" | "dispose">>
+  export function cfOut<K extends CFName>(type: ReferenceType<K, "owned" | "borrowed">): ResourceOutput<CFReference<K>>
+  export function objectOut(type: ReferenceType<ObjCType, "owned" | "borrowed">): ObjectOutput
   export function owned<const T extends CFName>(type: T): ReferenceType<T, "owned">
   export function owned<T>(type: PointerType<T>, options: Release & { count: number }): ReferenceType<PointerType<T>, "owned">
   export function borrowed<const T extends CFName>(type: T): ReferenceType<T, "borrowed">
@@ -165,10 +226,31 @@ declare module "FFI" {
   export function borrowed<H>(type: HandleType<H>, options?: { owner: number }): ReferenceType<HandleType<H>, "borrowed">
   export function consumed<const T extends Resource>(type: T): ReferenceType<T, "consumed">
 
-  type CallbackParameter = ValueType | PointerType<unknown>
+  export interface ContextType { readonly [brand]: "context" }
+  export interface CallbackContext { readonly [brand]: "callbackContext"; dispose(): void }
+  export const context: ContextType
+  export function createContext(value: unknown): CallbackContext
+  export interface RunLoopRegistration { readonly [brand]: "runLoop"; dispose(): void }
+  export function addRunLoopSource(source: CFReference<OpaqueCF>, mode?: "default" | "common"): RunLoopRegistration
+  export interface DispatchQueue { readonly [brand]: "queue"; dispose(): void }
+  export interface QueueType { readonly [brand]: "queueType" }
+  export const dispatchQueue: QueueType
+  export function mainQueue(): DispatchQueue
+  export function createSerialQueue(label: string): DispatchQueue
+  export function manageCallback(token: BoundCallback<"c", unknown, unknown>, options: {
+    source?: RunLoopRegistration
+    context?: CallbackContext
+    queue?: DispatchQueue
+    unregister: readonly { framework?: string, name: string, args: readonly CFReference<CFName>[] }[]
+  }): { close(): Promise<void> }
+
+  type CallbackParameter = ContextType | ReferenceType<CFName, "borrowed"> | ValueType | ObjCType | PointerType<unknown>
   type CallbackResult = ValueType | "void"
   type CallbackArguments<P extends readonly CallbackParameter[]> = {
-    -readonly [I in keyof P]: P[I] extends PointerType<infer T> ? Pointer<T> | null : ValueOf<P[I]>
+    -readonly [I in keyof P]: P[I] extends ObjCType ? F.NSObject | null :
+      P[I] extends ContextType ? unknown :
+      P[I] extends ReferenceType<infer E extends CFName, "borrowed"> ? CFReference<E> | null :
+      P[I] extends PointerType<infer T> ? Pointer<T> | null : ValueOf<P[I]>
   }
   type CallbackFunction<R, P extends readonly CallbackParameter[]> =
     (...args: CallbackArguments<P>) => R extends "void" ? void : ValueOf<R>
@@ -176,6 +258,11 @@ declare module "FFI" {
     readonly returns: R
     readonly parameters: P & (P["length"] extends 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 ? unknown : never)
   }
+  /** Load a system framework by its simple name, without a path or suffix. */
+  export function loadFramework(name: string): void
+  /** Objective-C encodings without self and _cmd. @? contains no Block argument types. */
+  export function methodSignature(name: string, selector: string, kind: "instance" | "class" | "protocol" | "classProtocol"):
+    { returns: string, parameters: string[] }
   export interface BoundCallback<K, R, P> {
     readonly [brand]: readonly ["bound", K, R, P]
     /** Unregister a C callback with its native owner before disposal. */
@@ -184,6 +271,7 @@ declare module "FFI" {
   export interface CallbackType<K, R, P extends readonly CallbackParameter[]> {
     readonly [brand]: readonly ["callback", K, R, P]
     bind(fn: CallbackFunction<R, P>): BoundCallback<K, R, P>
+    bind(fn: CallbackFunction<R, P>, options: R extends "void" ? { delivery: "async", objects?: "retain", scope?: "callback" } & ({ capacity?: never, overflow?: never } | { capacity: 1, overflow: "dropOldest" }) : never): BoundCallback<K, R, P>
   }
   export function callback<const R extends CallbackResult, const P extends readonly CallbackParameter[]>(
     signature: CallbackSignature<R, P>): CallbackType<"c", R, P>
@@ -191,24 +279,47 @@ declare module "FFI" {
     signature: CallbackSignature<R, P>): CallbackType<"block", R, P>
 
   type Input = Values & {
+    Class: Pick<ClassProxy, "alloc" | "send"> | Pick<F.NSObjectClass, "alloc" | "send">
+    SEL: string
+    NSString: string
     cstring: string
     CFAllocatorRef: null
     CFStringRef: CFString | CFReference<"CFStringRef">
   }
-  type Result = Values & { void: void }
-  type Parameter = CallbackType<"block" | "c", CallbackResult, readonly CallbackParameter[]>
-    | keyof Input | Struct<unknown> | Output<"int" | "double" | "CGRect">
+  type Result = Values & { void: void, Class: ClassProxy | null, SEL: string | null, NSString: string | null }
+  export interface ObjCType {
+    readonly [brand]: "objc"
+  }
+  /** Borrow an instance from the active AppKit or UIKit module for one call. */
+  export function objc(className: string): ObjCType
+  export interface ObjectInput { readonly [brand]: "objcIn" }
+  /** Last parameter of int32_t (..., uint32_t byteCount, const void *). Borrows one object by address. */
+  export function objcIn(className: string): ObjectInput
+  export interface AudioUnitInput { readonly [brand]: "audioUnit" }
+  /** Borrow an AUAudioUnitV2Bridge for AudioToolbox metering mode or parameter reads. */
+  export const audioUnit: AudioUnitInput
+  type Parameter = QueueType | ContextType | CallbackType<"block" | "c", CallbackResult, readonly CallbackParameter[]>
+    | TaggedPointer<unknown> | ObjCType | ObjectInput | AudioUnitInput | ObjectOutput | ResourceOutput<unknown> | DataOutput | keyof Input | Struct<unknown> | Output<"int" | "double" | "CGRect">
     | PointerType<unknown> | HandleType<unknown>
     | ReferenceType<CFName, "owned" | "borrowed"> | ReferenceType<HandleType<unknown>, "borrowed">
     | ReferenceType<Resource, "consumed">
-  type ReturnType = keyof Result | Struct<unknown> | HandleType<unknown> | ReferenceType<Resource, "owned" | "borrowed">
+  type ReturnType = ReferenceType<ObjCType, "owned" | "borrowed"> | keyof Result | Struct<unknown> | HandleType<unknown> | ReferenceType<Resource, "owned" | "borrowed">
   type ReturnValue<T> = T extends ReferenceType<infer E, unknown> ? ResourceValue<E> | null :
     T extends HandleType<unknown> ? ResourceValue<T> | null : T extends keyof Result ? Result[T] : ValueOf<T>
   type RefInput<E> = E extends "CFTypeRef" ? CFReference<CFName> | CFString :
     E extends "CFStringRef" ? CFString | CFReference<"CFStringRef"> :
+    E extends "CFArrayRef" ? CFReference<"CFArrayRef" | "CFMutableArrayRef"> :
+    E extends "CFDataRef" ? CFReference<"CFDataRef" | "CFMutableDataRef"> :
     E extends "CFDictionaryRef" ? CFReference<"CFDictionaryRef" | "CFMutableDictionaryRef"> : ResourceValue<E>
   type Argument<T> = T extends CallbackType<infer K, infer R, infer P> ?
     CallbackFunction<R, P> | BoundCallback<K, R, P> | null :
+    T extends QueueType ? DispatchQueue | null :
+    T extends ContextType ? CallbackContext | null :
+    T extends TaggedPointer<infer V> ? Pointer<V> :
+    T extends DataOutput ? Pointer<unknown> | { readonly value: CFReference<CFName> | null } :
+    T extends ResourceOutput<infer R> ? { readonly value: R | null } :
+    T extends ObjectOutput ? ObjectSlot :
+    T extends ObjCType | ObjectInput | AudioUnitInput ? Pick<F.NSObject, "send"> :
     T extends Output<infer K> ? Slot<K> :
     T extends ReferenceType<infer E, infer M> ? (M extends "consumed" ? ResourceValue<E> : RefInput<E> | null) :
     T extends PointerType<unknown> | HandleType<unknown> ? ResourceValue<T> | null :

@@ -845,6 +845,82 @@ declare global {
     dispose(): Promise<void>
   }
 
+  /** Per-process audio control in the Mac website edition, macOS 14.2+. Check typeof AppVolume on other hosts. */
+  namespace AppVolume {
+    type ScriptAccess = "notDetermined" | "allowed" | "denied"
+
+    interface Capabilities {
+      readonly isSupported: boolean
+      readonly unavailableReason: "unsupportedOS" | "unsupportedContext" | null
+      readonly scriptAccess: ScriptAccess | null
+      readonly canRequestScriptAccess: boolean
+    }
+
+    /** An original snapshot from getProcesses(). Use the object itself, not a PID or a copy. */
+    interface Process {
+      readonly objectID: number
+      readonly pid: number
+      readonly bundleIdentifier: string | null
+      readonly name: string | null
+      /** An active output stream may be silent. */
+      readonly isRunningOutput: boolean
+    }
+
+    interface SessionOptions {
+      /** Select distinct processes playing on the default device. Each group shares one gain. */
+      readonly processes: readonly Process[]
+      /** Linear amplitude from 0 to 1. Defaults to 1. */
+      readonly gain?: number
+      readonly muted?: boolean
+      /** Cancels creation only. Call dispose() after creation. */
+      readonly signal?: import("scripting").AbortSignal
+    }
+
+    interface Session {
+      readonly processes: readonly Process[]
+      readonly state: "active" | "closing" | "closed"
+      readonly gain: number
+      readonly muted: boolean
+      /** Resolves once after cleanup, including automatic termination. */
+      readonly closed: Promise<End>
+      /** While muted, changes the gain restored by setMuted(false). */
+      setGain(gain: number): Promise<void>
+      setMuted(muted: boolean): Promise<void>
+      /** Stops controlling the targets and restores direct playback. Safe to repeat. */
+      dispose(): Promise<void>
+    }
+
+    type End =
+      | { readonly reason: "disposed" | "scriptEnded" }
+      | { readonly reason: "targetExited" | "outputChanged" | "accessRevoked"
+            | "audioFailed" | "cleanupFailed"
+          readonly error: AppVolumeError }
+
+    type ErrorCode =
+      | "notSupported" | "invalidArgument" | "targetUnavailable" | "targetBusy"
+      | "unsupportedRoute" | "systemAudioDenied" | "noAudio" | "cancelled"
+      | "outputChanged" | "disposed" | "nativeError" | "cleanupFailed"
+      | "SCRIPT_API_ACCESS_DENIED" | "SCRIPT_PERMISSION_PERSISTENCE_FAILED"
+      | "ERR_PRO_REQUIRED"
+
+    interface AppVolumeError extends Error {
+      readonly code: ErrorCode
+      readonly operation: string
+      readonly osStatus?: number
+      readonly permission?: "appVolume"
+      readonly permissionScope?: string
+      readonly accessReason?: "denied" | "cannotPrompt" | "deniedForRun" | "revoked"
+    }
+
+    /** Checks the host and script access without prompting or capturing audio. */
+    function getCapabilities(): Promise<Capabilities>
+    function getProcesses(): Promise<readonly Process[]>
+    /** Subscribe before fetching the initial list. Call the returned function to unsubscribe. */
+    function onProcessesChanged(listener: () => void): Promise<() => void>
+    /** May prompt for system audio capture. Starts only after receiving non-silent audio. Ends with the owning script. */
+    function createSession(options: SessionOptions): Promise<Session>
+  }
+
   namespace AVAudioEngine {
     type State = 'stopped' | 'prepared' | 'running' | 'paused' | 'interrupted' | 'needsRebuild' | 'disposed'
     interface Snapshot { state: State; isRunning: boolean; graphRevision: number; renderEpoch: number; manualMode: 'offline' | 'realtime' | null; manualSampleTime: number | null; pendingOperations: number }
