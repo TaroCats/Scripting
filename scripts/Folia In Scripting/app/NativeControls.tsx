@@ -802,7 +802,7 @@ export function NativeControls() {
             frame={{
               maxWidth: deviceWidth,
               maxHeight: deviceHeight,
-              alignment: isSmallDevice ? "bottomTrailing" : "bottom",
+              alignment: "bottomTrailing",
             }}
             padding={{ bottom: 0, trailing: 10 }}
           >
