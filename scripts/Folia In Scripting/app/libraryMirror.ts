@@ -71,6 +71,57 @@ function num(value: string | undefined, fallback: number): number {
   return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : fallback
 }
 
+/** Fisher-Yates shuffle, in place. */
+function shuffleInPlace<T>(list: T[]): T[] {
+  for (let i = list.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1))
+    const tmp = list[i]
+    list[i] = list[j]
+    list[j] = tmp
+  }
+  return list
+}
+
+/**
+ * The web Bravais wall expands `album.song` into one tile per song, so both the album array
+ * and every song array decide the order the wall shows. Shuffle them in the JSON actually
+ * returned to the page, so every fresh load is not the same fixed sequence.
+ */
+function shuffleMirrorSongOrder(response: any): void {
+  if (response == null || typeof response !== "object") return
+  const walk = (node: any): void => {
+    if (node == null || typeof node !== "object") return
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item)
+      return
+    }
+    for (const key of Object.keys(node)) {
+      const value = node[key]
+      if (!Array.isArray(value)) {
+        walk(value)
+      } else if (key === "song" || key === "entry" || key === "album") {
+        node[key] = shuffleInPlace(value)
+        for (const item of node[key]) walk(item)
+      } else {
+        walk(value)
+      }
+    }
+  }
+  walk(response)
+}
+
+/** Shuffle a JSON mirror response (success or failure envelope) in place of its parsed body. */
+function shuffleMirrorResponse(result: MirrorResult): MirrorResult {
+  if (result.kind !== "json") return result
+  try {
+    const document = JSON.parse(result.body)
+    shuffleMirrorSongOrder(document && document["subsonic-response"])
+    return { kind: "json", body: JSON.stringify(document) }
+  } catch {
+    return result
+  }
+}
+
 /** Group rows by a derived key, preserving first-seen order within each group. */
 function groupBy(items: CachedLibraryTrack[], keyOf: (item: CachedLibraryTrack) => string): Map<string, CachedLibraryTrack[]> {
   const map = new Map<string, CachedLibraryTrack[]>()
@@ -144,11 +195,11 @@ export async function handleMirrorEndpoint(
   if (settings.musicLibraryType === "lemon") {
     const config = readLemonConfig(settings)
     if (config == null) return failed("柠檬音乐未配置或未启用", 50)
-    return handleLemon(config, endpoint, params)
+    return shuffleMirrorResponse(await handleLemon(config, endpoint, params))
   }
   const config = readNavidromeConfig(settings)
   if (config == null) return failed("Navidrome 未配置或未启用", 50)
-  return handleNavidrome(config, endpoint, params)
+  return shuffleMirrorResponse(await handleNavidrome(config, endpoint, params))
 }
 
 /** Navidrome mode: relay with the app's real credentials; the page's fake auth is ignored. */
@@ -333,7 +384,7 @@ async function handleLemon(
     }
     case "getRandomSongs": {
       const size = num(params.size, 100)
-      const shuffled = tracks.slice().sort(() => Math.random() - 0.5)
+      const shuffled = shuffleInPlace(tracks.slice())
       return ok({ randomSongs: { song: shuffled.slice(0, size).map(cachedToSong) } })
     }
     case "search3": {

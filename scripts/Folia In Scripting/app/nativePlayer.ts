@@ -50,6 +50,7 @@ export type NativeQueueController = {
  * of truth for 顺序 / 随机 / 单曲循环.
  * ------------------------------------------------------------------ */
 export type PlayMode = "sequential" | "shuffle" | "repeatOne"
+export type NativePageView = "home" | "player" | "lattice"
 
 const KEY_PLAY_MODE = "folia.playMode"
 const PLAY_MODES: PlayMode[] = ["sequential", "shuffle", "repeatOne"]
@@ -169,10 +170,21 @@ let cacheUsageSink: CacheUsageSink | null = null
 let playbackSink: PlaybackSink | null = null
 /** UI activity ping (tap/scroll/key from the page) — resets the control bar's auto-collapse timer. */
 let activitySink: (() => void) | null = null
+/** Current WebView page view (`player` is Folia's lyrics/player panel). */
+let pageView: NativePageView = "home"
+let pageViewSink: ((view: NativePageView) => void) | null = null
 let queueController: NativeQueueController | null = null
 let pageController: WebViewController | null = null
 let enabled = false
 let sessionReady = false
+/** Set by an AVAudioSession interruption; the next play/load must re-activate the session. */
+let sessionNeedsReactivation = false
+/** Whether the user/system intended playback when an interruption began, so `ended` can resume it. */
+let resumeAfterInterruption = false
+/** Logical play intent; unlike timeControlStatus it survives the system pausing AVPlayer on interruption. */
+let playbackRequested = false
+/** Registered AVAudioSession interruption listener (kept so dispose can remove it). */
+let interruptionListener: AudioSessionInterruptionListener | null = null
 /** In-flight session activation; concurrent loads share one promise instead of re-entering setCategory/setActive. */
 let sessionPromise: Promise<void> | null = null
 let mixWithOthers = false
@@ -363,6 +375,16 @@ function safePlayerAction(label: string, action: () => void): void {
   }
 }
 
+/** Run an AVPlayer/session operation on the main thread regardless of the callback's queue. */
+function runOnMainSafely(action: () => void): void {
+  try {
+    if (typeof Thread === "undefined" || Thread.isMainThread !== false) action()
+    else Thread.runInMain(action)
+  } catch (error) {
+    console.log("Folia native player: main dispatch failed", String(error))
+  }
+}
+
 /**
  * The single cover identity shared by the control bar, the page and the artwork cache.
  *
@@ -535,7 +557,10 @@ function cacheCompletedTrack(): void {
 
 function emit(state: "state" | "ready" | "ended" | "error" | "loaded", extra?: Record<string, unknown>): void {
   // A finished track is the app's only cache-write opportunity: the page never sees `ended`.
-  if (state === "ended") cacheCompletedTrack()
+  if (state === "ended") {
+    playbackRequested = false
+    cacheCompletedTrack()
+  }
   // Never let one failing subsystem take down the other: publishing Now Playing and pushing
   // state to the page are independent. Each is guarded so a throw in one still lets the other run.
   let playback: PlaybackState
@@ -599,11 +624,62 @@ function emit(state: "state" | "ready" | "ended" | "error" | "loaded", extra?: R
 }
 
 /**
+ * Handle AVAudioSession interruptions (phone call, WeChat voice message, Siri, another app's
+ * exclusive audio, …). iOS pauses AVPlayer when the interruption begins but never resumes it on
+ * its own: the app must re-activate the session and call play() after the interruption ends.
+ */
+function handleAudioInterruption(type: AudioSessionInterruptionType): void {
+  try {
+    if (type === "began") {
+      sessionNeedsReactivation = true
+      resumeAfterInterruption = playbackRequested || nativeIsPlaying()
+      console.log("Folia native player: audio interruption began resume=" + String(resumeAfterInterruption))
+      emit("state")
+      return
+    }
+    if (type === "ended") {
+      const shouldResume = resumeAfterInterruption
+      resumeAfterInterruption = false
+      console.log("Folia native player: audio interruption ended resume=" + String(shouldResume))
+      if (!enabled || !shouldResume || !playbackRequested) return
+      // The session was deactivated by the interruption. Re-activate it before play(), otherwise
+      // AVPlayer can report "playing" while the output route stays silent.
+      void ensureSession().then(() => {
+        if (!enabled || !playbackRequested) return
+        const active = player
+        if (active == null || nativeIsPlaying()) return
+        safePlayerAction("resume after interruption", () => active.play())
+        emit("state")
+      })
+      return
+    }
+    console.log("Folia native player: audio interruption unknown")
+  } catch (error) {
+    console.log("Folia native player: interruption handler failed", String(error))
+  }
+}
+
+function installInterruptionListener(): void {
+  if (interruptionListener != null) return
+  try {
+    const listener: AudioSessionInterruptionListener = (type) => {
+      runOnMainSafely(() => handleAudioInterruption(type))
+    }
+    SharedAudioSession.addInterruptionListener(listener)
+    interruptionListener = listener
+    console.log("Folia native player: audio interruption listener installed")
+  } catch (error) {
+    console.log("Folia native player: interruption listener failed", String(error))
+  }
+}
+
+/**
  * Ensure the shared AVAudioSession is configured and active. `force` re-applies the category on
  * an already-active session (used when the mix setting changes); it never deactivates the session.
  */
 async function ensureSession(force = false): Promise<void> {
-  if (sessionReady && !force) return
+  installInterruptionListener()
+  if (sessionReady && !force && !sessionNeedsReactivation) return
   // Rapid skips fire several loads at once. Share one in-flight activation so we never issue
   // overlapping setCategory/setActive calls (which can tear down a session that just came up).
   if (sessionPromise != null) return sessionPromise
@@ -615,6 +691,7 @@ async function ensureSession(force = false): Promise<void> {
       await SharedAudioSession.setCategory("playback", mixWithOthers ? ["mixWithOthers"] : [])
       await SharedAudioSession.setActive(true)
       sessionReady = true
+      sessionNeedsReactivation = false
       // Confirm what the session actually ended up with (async, diagnostic only).
       void SharedAudioSession.categoryOptions
         .then((opts: any) => console.log("Folia native player: session options " + JSON.stringify(opts)))
@@ -705,6 +782,7 @@ function nativeIsPlaying(): boolean {
  * has mounted its own transport buttons.
  */
 export function transportNativePlay(): void {
+  playbackRequested = true
   const active = ensurePlayer()
   void ensureSession()
   safePlayerAction("native play", () => active.play())
@@ -712,6 +790,7 @@ export function transportNativePlay(): void {
 }
 
 export function transportNativePause(): void {
+  playbackRequested = false
   safePlayerAction("native pause", () => player?.pause())
   emit("state")
 }
@@ -719,8 +798,10 @@ export function transportNativePause(): void {
 export function transportNativeToggle(): void {
   const active = ensurePlayer()
   const isPlaying = nativeIsPlaying()
+  playbackRequested = !isPlaying
   // Resuming must re-assert the session just like play(): after an interruption or a route change
-  // the session can be inactive even though sessionReady is still true. Symmetric with play().
+  // the session can be inactive even though sessionReady is still true. ensureSession() checks
+  // sessionNeedsReactivation, which the interruption listener sets.
   if (!isPlaying) void ensureSession()
   safePlayerAction("native toggle", () => { if (isPlaying) active.pause(); else active.play() })
   emit("state")
@@ -798,6 +879,7 @@ function loadSource(
   fallback?: Omit<CacheFallback, "id">,
 ): void {
   const active = ensurePlayer()
+  playbackRequested = autoplay
   meta = nextMeta
   cacheFallback = fallback ? { id: nextMeta.id, ...fallback } : null
   metaDuration = Number.isFinite(duration) && duration > 0 ? duration : 0
@@ -1062,6 +1144,15 @@ function handleNativeCommandUnsafe(raw: any): void {
     return
   }
 
+  // Page navigation state from the WebView bridge. NativeControls uses this to turn the
+  // play.house/lyrics button into a back-home button while the player/lyrics panel is open.
+  if ((raw as any).cmd === "pageView") {
+    const rawView = (raw as any).view
+    const nextView: NativePageView = rawView === "player" || rawView === "lattice" ? rawView : "home"
+    setNativePageView(nextView)
+    return
+  }
+
   // Page-pushed WebView media-state probe. evaluateJavaScript cannot return values in this
   // Scripting build, so the page posts its media-session state back over this channel instead.
   if ((raw as any).cmd === "__mediaProbe") {
@@ -1129,6 +1220,7 @@ function handleNativeCommandUnsafe(raw: any): void {
       void ensureSession()
       startPolling()
     } else {
+      playbackRequested = false
       stopPolling()
       safePlayerAction("pause", () => player?.pause())
       emit("state")
@@ -1199,6 +1291,7 @@ function handleNativeCommandUnsafe(raw: any): void {
       transportNativePause()
       break
     case "stop": {
+      playbackRequested = false
       safePlayerAction("command stop", () => player?.stop())
       emit("state")
       break
@@ -1620,6 +1713,8 @@ export function disposeNativePlayer(): void {
   sendState = null
   sendQueue = null
   playbackSink = null
+  pageViewSink = null
+  pageView = "home"
   queueController = null
   pageController = null
   enabled = false
@@ -1635,7 +1730,14 @@ export function disposeNativePlayer(): void {
   // A later activate()/boot must re-establish the session from scratch rather than trusting a
   // stale ready flag; drop any in-flight activation as well.
   sessionReady = false
+  sessionNeedsReactivation = false
+  resumeAfterInterruption = false
+  playbackRequested = false
   sessionPromise = null
+  if (interruptionListener != null) {
+    try { SharedAudioSession.removeInterruptionListener(interruptionListener) } catch (error) { console.log("Folia native player: remove interruption listener failed", String(error)) }
+    interruptionListener = null
+  }
 }
 
 export function isNativePlayerEnabled(): boolean {
@@ -1677,6 +1779,27 @@ export function subscribeActivity(sink: () => void): () => void {
   }
 }
 
+function setNativePageView(view: NativePageView): void {
+  if (pageView === view) return
+  pageView = view
+  console.log("Folia native player: page view " + view)
+  if (pageViewSink != null) {
+    try { pageViewSink(view) } catch (error) { console.log("Folia native player: page view sink failed", String(error)) }
+  }
+}
+
+export function getNativePageView(): NativePageView {
+  return pageView
+}
+
+export function subscribeNativePageView(sink: (view: NativePageView) => void): () => void {
+  pageViewSink = sink
+  try { sink(pageView) } catch (error) { console.log("Folia native player: page view sink failed", String(error)) }
+  return () => {
+    if (pageViewSink === sink) pageViewSink = null
+  }
+}
+
 /** Seek the native player directly (seconds). Shares the exact clamp used by the page and remote scrubs. */
 export function seekNative(position: number): void {
   seekTo(position)
@@ -1689,6 +1812,15 @@ export function openLyricsPanel(): void {
   void controller
     .evaluateJavaScript("window.__foliaOpenLyrics&&window.__foliaOpenLyrics()")
     .catch((error: any) => console.log("Folia native player: open lyrics failed " + String(error)))
+}
+
+/** Leave the WebView's lyrics/player page and return to Folia's home view. */
+export function returnHomeFromLyricsPanel(): void {
+  const controller = pageController
+  if (controller == null) return
+  void controller
+    .evaluateJavaScript("window.__foliaGoHome&&window.__foliaGoHome()")
+    .catch((error: any) => console.log("Folia native player: return home failed " + String(error)))
 }
 
 /**

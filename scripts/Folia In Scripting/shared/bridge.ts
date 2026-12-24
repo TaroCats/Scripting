@@ -423,6 +423,109 @@ export const BRIDGE_NATIVE = String.raw`
 `;
 
 /**
+ * Page-view bridge. Folia's own navigation state lives in `history.state.view`
+ * (`home` / `player` / `lattice`). NativeControls needs to know when the WebView is showing
+ * the player/lyrics page so its play.house button can become a back-home button. The page
+ * reports changes over the existing native channel; `__foliaGoHome` mirrors the page's
+ * `navigateBackFromPlayer` behaviour (history.back when the player was pushed, otherwise a
+ * synthetic home state for the popstate listener).
+ */
+export const BRIDGE_PAGE_VIEW = String.raw`
+  (function () {
+    if (window.__foliaPageViewInstalled) return;
+    window.__foliaPageViewInstalled = true;
+    var lastView = null;
+
+    function readView() {
+      var view = '';
+      try {
+        var state = window.history.state;
+        if (state && typeof state.view === 'string') view = state.view;
+      } catch (e) {}
+      if (view !== 'player' && view !== 'lattice') {
+        var hash = '';
+        try { hash = window.location.hash || ''; } catch (e) {}
+        view = hash === '#player' ? 'player' : hash === '#lattice' ? 'lattice' : 'home';
+      }
+      return view;
+    }
+
+    function reportPageView() {
+      var view = readView();
+      window.__foliaPageView = view;
+      if (view === lastView) return;
+      var sent = false;
+      try {
+        sent = window.__foliaNativeCommand &&
+          window.__foliaNativeCommand({ cmd: 'pageView', view: view }) === true;
+      } catch (e) {}
+      if (sent) lastView = view;
+    }
+
+    function wrapHistory(name) {
+      try {
+        var original = window.history[name];
+        if (typeof original !== 'function' || original.__foliaWrapped) return;
+        var wrapped = function () {
+          var result = original.apply(this, arguments);
+          reportPageView();
+          return result;
+        };
+        wrapped.__foliaWrapped = true;
+        window.history[name] = wrapped;
+      } catch (e) {}
+    }
+
+    window.__foliaGoHome = function () {
+      try {
+        var state = window.history.state;
+        if (state && state.view === 'player' &&
+            typeof state.appHistoryIndex === 'number' && state.appHistoryIndex > 0) {
+          window.history.back();
+          return true;
+        }
+        var next = {
+          view: 'home',
+          search: null,
+          collection: null,
+          appHistoryIndex: 0,
+          appHistorySession: (state && state.appHistorySession) || ''
+        };
+        try {
+          window.history.replaceState(
+            next,
+            '',
+            window.location.pathname + window.location.search
+          );
+        } catch (e) {}
+        var event = null;
+        try {
+          event = new PopStateEvent('popstate', { state: next });
+        } catch (e) {
+          try {
+            event = document.createEvent('Event');
+            event.initEvent('popstate', false, false);
+            try { Object.defineProperty(event, 'state', { value: next }); } catch (e2) {}
+          } catch (e2) {}
+        }
+        if (event) window.dispatchEvent(event);
+        reportPageView();
+        return true;
+      } catch (e) {
+        return false;
+      }
+    };
+
+    wrapHistory('pushState');
+    wrapHistory('replaceState');
+    window.addEventListener('popstate', reportPageView);
+    window.addEventListener('hashchange', reportPageView);
+    reportPageView();
+    setInterval(reportPageView, 300);
+  })();
+`;
+
+/**
  * Cache-management bridge (native settings sheet -> page cache service).
  *
  * The web build owns the actual cache bytes (IndexedDB + cover assets), so the native cache UI
@@ -466,6 +569,7 @@ export function bridgeScript(): string {
     BRIDGE_MEDIA +
     BRIDGE_SESSION +
     BRIDGE_NATIVE +
+    BRIDGE_PAGE_VIEW +
     BRIDGE_CACHE +
     "})();\n"
   )

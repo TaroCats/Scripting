@@ -38,12 +38,16 @@ import type { PlaybackState } from "../shared/types";
 import {
   cyclePlayMode,
   getPlayMode,
+  getNativePageView,
   openLyricsPanel,
+  returnHomeFromLyricsPanel,
   seekNative,
   subscribeActivity,
   subscribeNativePlayback,
+  subscribeNativePageView,
   transportNativeQueue,
   transportNativeToggle,
+  type NativePageView,
   type PlayMode,
 } from "./nativePlayer";
 
@@ -316,6 +320,9 @@ function RingProgress(props: {
 export function NativeControls() {
   const [state, setState] = useState<PlaybackState>(EMPTY);
   const [mode, setMode] = useState<PlayMode>(() => getPlayMode());
+  const [pageView, setPageView] = useState<NativePageView>(() =>
+    getNativePageView(),
+  );
   const [expanded, setExpanded] = useState(false);
   // Width and height animate in sequence — width→height on expand, height→width on
   // collapse — each in its own `withAnimation` transaction (see setBarExpanded).
@@ -331,6 +338,7 @@ export function NativeControls() {
   const stateRef = useRef(state);
   stateRef.current = state;
   const tint = accent.length > 0 ? accent : FALLBACK_ACCENT;
+  const onLyricsPage = pageView === "player";
 
   // Cover identity: only trust the cached artwork when it belongs to the current
   // track. `readArtwork().url` is the remote URL the cache was built from — if it
@@ -367,6 +375,8 @@ export function NativeControls() {
       }),
     [],
   );
+
+  useEffect(() => subscribeNativePageView(setPageView), []);
 
   // Interpolate position between snapshots while playing so the fill keeps moving.
   const [, setTick] = useState(0);
@@ -727,12 +737,13 @@ export function NativeControls() {
           }}
         />
         <BarIconButton
-          systemName="play.house"
-          label="歌词"
+          systemName={onLyricsPage ? "music.note.house" : "play.house"}
+          label={onLyricsPage ? "返回主页" : "歌词"}
           size={28}
           action={() => {
             markControl();
-            openLyricsPanel();
+            if (onLyricsPage) returnHomeFromLyricsPanel();
+            else openLyricsPanel();
           }}
         />
         <Button
