@@ -497,7 +497,7 @@ The same base, selectors and encodings share a runtime class for the life of the
 
 ## Mount native content in JSX
 
-In a local interactive page, create a UIView with UIKit on iOS or an NSView with AppKit on Mac. Both platforms accept standalone CALayer instances. Mac menu bar scripts also support mounting. Call `createViewMount` in its owning scope. This requires ObjC Runtime permission. Keep the mount outside the render function and pass it to `NativeView` from `scripting`. The component has no children and the container sizes the content.
+In a local interactive page, create a UIView with UIKit on iOS or an NSView with AppKit on Mac. Both platforms accept standalone CALayer instances. Mac menu bar scripts also support mounting. Call `createViewMount` in its owning scope. Dynamically created objects require ObjC Runtime permission. Keep the mount outside the render function and pass it to `NativeView` from `scripting`. The component has no children and the container sizes the content.
 
 ```tsx
 import { NativeView, Navigation, VStack, Text } from "scripting"
@@ -583,3 +583,171 @@ function manageOutput(stream: NSObject, output: NSObject, delegate: NSObject, qu
 Call `await life.start()` on the result to add the output and start. Detach the preview before calling `await life.close()`. If startup is pending, the native host waits for its result, then stops as needed, removes the output and drains the queue asynchronously. Dispose the protocol registrations, queue and scope afterwards. Do not also issue the corresponding add, start, stop or remove calls manually.
 
 Only paired methods with the shapes shown above are supported. Registration and removal return BOOL with NSError** outputs. removeArgs contains indices into the original arguments. Start and stop receive one-shot NSError completions. Closing the object scope or stopping the script from the host triggers cleanup. Failures report the affected step. A timeout does not confirm that capture stopped. Cleanup cannot be guaranteed after a process crash or a hard kill.
+
+## Create a native control in JSX
+
+Use `UIViewRepresentable` on iOS and `NSViewRepresentable` on Mac in local interactive pages. A standalone view created using a declared class and initializer can use declared members and control events without ObjC Runtime access. Dynamic classes, explicit selectors and dynamic protocols retain their authorization checks. Manual `createViewMount` also recognizes views created through declared initializers.
+
+```tsx
+import { UIViewRepresentable, useState } from "scripting"
+import { UISlider } from "UIKit"
+
+function Volume() {
+  const [value, setValue] = useState(0.5)
+  return <UIViewRepresentable
+    makeUIView={() => {
+      const slider = new UISlider()
+      slider.accessibilityLabel = "Volume"
+      slider.on("valueChanged", () => setValue(slider.value))
+      return slider
+    }}
+    updateUIView={slider => { slider.value = value }}
+    sizeThatFits={proposal => ({ width: proposal.width ?? 200, height: 44 })}
+  />
+}
+```
+
+On Mac import `NSSlider` from `AppKit` and use `makeNSView`, `updateNSView` and `dismantleNSView`. The event is `action` and the value is `doubleValue`.
+
+Create a fresh view synchronously per mount. Updates run on creation and subsequent renders with the same component identity. Use hooks in the enclosing component and a ref for changing values captured by a listener. The optional sizeThatFits can run repeatedly. Unspecified dimensions are undefined. Return undefined for default sizing and avoid state changes during measurement. Normal removal calls the optional dismantle callback and removes listeners. Forced script termination relies on native cleanup and can skip JS callbacks.
+
+## Embed a controller in JSX
+
+On iOS use `UIViewControllerRepresentable`. Return a fresh script controller for each mount. Remove the embedded root by conditionally rendering its JSX node. The same controller cannot also be presented or pushed.
+
+```tsx
+import { UIViewControllerRepresentable } from "scripting"
+import { UIViewController } from "UIKit"
+
+class Detail extends UIViewController {}
+function Section({ title }: { title: string }) {
+  return <UIViewControllerRepresentable
+    makeUIViewController={() => new Detail()}
+    updateUIViewController={child => { child.title = title }}
+    frame={{ height: 180 }}
+  />
+}
+```
+
+On Mac import `NSViewController` from `AppKit` and use `NSViewControllerRepresentable`, `makeNSViewController`, `updateNSViewController` and `dismantleNSViewController`. Initialize controls in viewDidLoad. Both platforms support sizeThatFits with a proposal, controller and context. Keeping the node identity preserves the controller. Normal removal invokes the optional dismantle callback. The system delivers appearance and disappearance methods automatically.
+
+## Hosting JSX inside a native page
+
+On iOS, embed JSX as a child controller with `UIHostingController`. It fills the parent and resizes with it. Use `attachTo(this, { frame })` for a fixed position and size.
+
+```tsx
+import { Button, useState } from "scripting"
+import { UIViewController, UIHostingController, present } from "UIKit"
+
+function Counter({ label }: { label: string }) {
+  const [n, set] = useState(0)
+  return <Button title={label + n} action={() => set(n + 1)} />
+}
+class Detail extends UIViewController {
+  viewDidLoad() {
+    const host = new UIHostingController(<Counter key="item" label="A " />)
+    host.attachTo(this)
+    host.rootView = <Counter key="item" label="B " />
+  }
+}
+present(new Detail())
+```
+
+On Mac, attach an `NSHostingController` the same way or add an `NSHostingView` directly to the view hierarchy.
+
+```tsx
+import { Text } from "scripting"
+import { NSHostingView, NSViewController, present } from "AppKit"
+
+class Inspector extends NSViewController {
+  viewDidLoad() {
+    const info = new NSHostingView(<Text>Details</Text>)
+    info.frame = { x: 12, y: 12, width: 180, height: 40 }
+    this.view.addSubview(info)
+  }
+}
+present(new Inspector(), { title: "Inspector", width: 280, height: 140 })
+```
+
+Each host has its own state. Assigning to `rootView` preserves state for the same component type and key. Changing the key cleans up the previous component. Use the controller's `view` for layout. Call `detach()` to remove the host temporarily and reattach it on the same page. Call `dispose()` for permanent removal. Repeated disposal is safe. Create hosts in page callbacks so that closing the page releases them. Keep each host on its original page.
+
+## Reusing JSX in tables and collections
+
+On iOS, register a cell with `registerHostingCell`, dequeue it in your data source and set `contentConfiguration`. Each cell gets its own JSX root, even when two cells use the same configuration object. Assign `null` to clear the cell and release its content, or assign a native configuration.
+
+```tsx
+import { Text } from "scripting"
+import { UIViewController, UITableView, UITableViewStyle, UIHostingConfiguration,
+  createHostingCollectionView, present, type UICollectionView, type NSIndexPath } from "UIKit"
+
+const names = ["Mercury", "Venus", "Earth"]
+class ListPage extends UIViewController {
+  viewDidLoad() {
+    const table = UITableView.alloc().initWithFrame_style(
+      { x: 0, y: 0, width: 300, height: 180 }, UITableViewStyle.plain)
+    const grid = createHostingCollectionView({ width: 128, height: 60 })
+    grid.frame = { x: 0, y: 190, width: 300, height: 180 }
+    table.registerHostingCell("row")
+    grid.registerHostingCell("tile")
+    table.dataSource = this
+    grid.dataSource = this
+    this.view.addSubview(table)
+    this.view.addSubview(grid)
+  }
+  tableView_numberOfRowsInSection() { return names.length }
+  collectionView_numberOfItemsInSection() { return names.length }
+  tableView_cellForRowAtIndexPath(table: UITableView, path: NSIndexPath) {
+    const cell = table.dequeueReusableCellWithIdentifier_forIndexPath("row", path)
+    const name = names[path.row]
+    cell.contentConfiguration = new UIHostingConfiguration(<Text>{name}</Text>, { key: name })
+    return cell
+  }
+  collectionView_cellForItemAtIndexPath(grid: UICollectionView, path: NSIndexPath) {
+    const cell = grid.dequeueReusableCellWithReuseIdentifier_forIndexPath("tile", path)
+    const name = names[path.item]
+    cell.contentConfiguration = new UIHostingConfiguration(<Text>{name}</Text>, { key: name })
+    return cell
+  }
+}
+present(new ListPage())
+```
+
+On Mac, return a cell view with `makeHostingCell` in the table delegate and an item with `makeHostingItem` in the collection data source. Both platforms use a flow layout for `createHostingCollectionView` with a default item size of 120 × 60 points.
+
+```tsx
+import { Text } from "scripting"
+import { NSViewController, NSTableView, NSTableColumn, NSScrollView, present,
+  createHostingCollectionView, type NSCollectionView, type NSIndexPath } from "AppKit"
+
+const names = ["Mercury", "Venus", "Earth"]
+class ListPage extends NSViewController {
+  viewDidLoad() {
+    const table = new NSTableView()
+    table.addTableColumn(NSTableColumn.alloc().initWithIdentifier("name"))
+    table.delegate = this
+    const grid = createHostingCollectionView({ width: 128, height: 44 })
+    for (const [i, view] of [table, grid].entries()) {
+      const scroll = new NSScrollView()
+      scroll.frame = { x: i * 180, y: 0, width: 178, height: 160 }
+      view.frame = { x: 0, y: 0, width: 178, height: 160 }
+      scroll.documentView = view
+      this.view.addSubview(scroll)
+      view.dataSource = this
+      view.reloadData()
+    }
+  }
+  numberOfRowsInTableView() { return names.length }
+  collectionView_numberOfItemsInSection() { return names.length }
+  tableView_viewForTableColumn_row(table: NSTableView, column: NSTableColumn | null, row: number) {
+    const name = names[row]
+    return table.makeHostingCell("row", <Text>{name}</Text>, { key: name })
+  }
+  collectionView_itemForRepresentedObjectAtIndexPath(grid: NSCollectionView, path: NSIndexPath) {
+    const name = names[path.item]
+    return grid.makeHostingItem("tile", path, <Text>{name}</Text>, { key: name })
+  }
+}
+present(new ListPage(), { title: "Planets", width: 360, height: 160 })
+```
+
+The reuse identifier describes the container. The key identifies the data item. When assigning content again, the options key takes precedence over the JSX element key. Omitting both resets state on every assignment. The same component type and key preserve state in a cell until it prepares for reuse. Reuse, a new item or closing the page cleans up old components. Keep state that must survive a change of cells in an external model. Use the `NSIndexPath` only during the hosted cell callback. Save the item ID for asynchronous work.

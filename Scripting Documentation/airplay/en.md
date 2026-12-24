@@ -18,6 +18,8 @@ async function main() {
 main().catch(console.error)
 ```
 
+On Mac, pass the same `AVPlayer` you use for playback to choose its video output, for example `await AirPlay.presentRoutePicker({ player })`. Omit `player` for the general output menu. The picker respects `player.allowsExternalPlayback`. iPhone and iPad ignore the `player` option.
+
 This opens a panel containing Apple's AirPlay button. **Tap the button to open the system destination menu.** The Promise resolves when the panel closes, including cancellation. It does not report the selected device, a successful connection, or successful playback. Unsupported environments, a missing foreground host and another open panel reject with an Error. Invalid options reject with TypeError. On iPhone and iPad, `prioritizesVideoDevices` defaults to false. Opening the panel does not configure or activate audio, or start playback.
 
 For an output button directly in a script page, see [AirPlayRoutePicker](../views/airplay_route_picker/en.md).
@@ -66,7 +68,7 @@ Reuse `await SharedAudioSession.currentRoute` and `addRouteChangeListener` / `re
 
 | Member | Meaning |
 | --- | --- |
-| `allowsExternalPlayback: boolean` | Allows external video playback. Defaults to false on Mac and true on iPhone and iPad. Setting false does not disconnect session audio from AirPlay. |
+| `allowsExternalPlayback: boolean` | Allows external video playback. Enabled by default in the main app on Mac, iPhone and iPad. Setting false does not disconnect session audio from AirPlay. |
 | `readonly isExternalPlaybackActive: boolean` | Whether this player is in external video playback mode. It is not an audio-route or wireless-only status. |
 | `usesExternalPlaybackWhileExternalScreenIsActive: boolean` | iPhone and iPad only. Automatically switches to external video playback while an external screen is active. Defaults to false; requires allowsExternalPlayback. |
 | `externalPlaybackVideoGravity` | iPhone and iPad only. `"resize"`, `"resizeAspect"` (default), or `"resizeAspectFill"`. Applies to external video. |

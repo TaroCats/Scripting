@@ -45,6 +45,7 @@ player.onError = (message) => {
 
 // Configure playback properties
 player.volume = 1.0          // Full volume
+player.isMuted = false       // Set to true to mute without changing the volume.
 player.rate = 1.0            // Normal speed
 player.numberOfLoops = 0     // No looping
 ```

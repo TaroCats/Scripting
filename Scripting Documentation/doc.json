@@ -7269,6 +7269,7 @@
       "en": "Request structured JSON data, or open a chat page.",
       "zh": "请求结构化的 JSON 数据，或者唤起聊天页面。"
     },
+    "readme": "assistant/",
     "children": [
       {
         "pro": true,

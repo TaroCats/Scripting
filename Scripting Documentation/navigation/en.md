@@ -15,7 +15,7 @@ await Navigation.present(<Text>Hello</Text>)
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `element` | `VirtualNode` | Required | The root view to present. |
-| `newWindow` | `boolean` | `true` | On Mac and on iPad with multiple windows enabled, the first page opens in a script window. Pass `false` to present the first page in the originating window. Later calls from an already-presented script page open a sheet on Mac and follow the requested modal style on iPad. A Mac background launch without a presenting window uses a script window. iPhone keeps its regular presentation. |
+| `newWindow` | `boolean` | `true` | On Mac and on iPad with multiple windows enabled, the first page opens in a script window. Pass `false` to present the first page in the originating window. Later calls from an already-presented script page open a sheet by default on Mac and follow the requested modal style on iPad. A Mac background launch without a presenting window uses a script window. iPhone keeps its regular presentation. |
 | `width` / `height` | `number` | System size | Optional content width and height in points. Each must be positive and finite. |
 | `modalPresentationStyle` | `ModalPresentationStyle` | `"pageSheet"` | How the page is presented. |
 | `modalTransitionStyle` | `"coverVertical" \| "crossDissolve"` | `"coverVertical"` | How the modal appears and closes. Use `"crossDissolve"` to fade in and out. |
@@ -23,6 +23,8 @@ await Navigation.present(<Text>Hello</Text>)
 | `swipeBackBehavior` | `"disabled" \| "dismiss" \| "minimize"` | `"disabled"` | Action for a left-edge rightward swipe on `fullScreen` or `overFullScreen` pages. |
 
 On Mac, the script window uses the requested content size within the limits of the window and display. An omitted dimension keeps its current size. On iPad, a page sheet or form sheet can adopt the preferred content size. Independent iPad windows and full-screen pages use the system layout. iPhone ignores both options.
+
+In the Mac app, both `"fullScreen"` and `"overFullScreen"` enter native full screen. The first independent page uses the script window. Nested pages and pages presented with `newWindow: false` from an existing window use a separate full-screen window. If the presenting window is already full screen, the new page covers it in the same Space. The system determines the full-screen size. Closing a nested page returns to the presenting page.
 
 `ModalPresentationStyle` accepts `"automatic"`, `"currentContext"`, `"formSheet"`, `"fullScreen"`, `"overCurrentContext"`, `"overFullScreen"`, and `"pageSheet"`.
 

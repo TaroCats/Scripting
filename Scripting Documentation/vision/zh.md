@@ -30,6 +30,10 @@ Mac 小组件脚本可用 `Vision` 处理已有图像。获取实时摄像头画
 - `boundingBox: { x: number, y: number, width: number, height: number }`  
   文本所在的矩形区域，使用归一化坐标表示。
 
+- `corners: Vision.Quadrilateral["corners"]`
+
+  整行的四个角点为 `topLeft`、`topRight`、`bottomRight`、`bottomLeft`。所有候选共享这四点，坐标系与 `boundingBox` 相同，无需开启 `includeRangeGeometry`。
+
 ---
 
 ### `RecognizeTextOptions`
@@ -43,11 +47,15 @@ Mac 小组件脚本可用 `Vision` 处理已有图像。获取实时摄像头画
 - `recognitionLanguages?: string[]`  
   识别时优先使用的语言数组（ISO 语言编码）。
 
+- `automaticallyDetectsLanguage?: boolean`
+
+  语言未知时设为 `true`，让系统自动选择识别语言。默认关闭，从修订版 3 起生效。扫描文档时也可使用。
+
 - `usesLanguageCorrection?: boolean`  
   是否在识别过程中应用语言自动纠错。
 
 - `minimumTextHeight?: number`  
-  最小识别文本高度，相对于图片高度（默认 `0.03125`）。
+  最小文字高度占图片高度的比例。省略时沿用系统默认值。识别小字可设为 `0`，使用尽可能高的分辨率，可能增加耗时和内存占用。
 
 - `customWords?: string[]`  
   补充词汇表（只在启用语言纠错时生效）。
@@ -56,8 +64,27 @@ Mac 小组件脚本可用 `Vision` 处理已有图像。获取实时摄像头画
 
 ## 函数
 
-### `recognizeText(image: UIImage, options?: RecognizeTextOptions): Promise<{ text: string, candidates: RecognizedText[] }>`
+### `Vision.getSupportedTextRecognitionLanguages(options?: { recognitionLevel?: "accurate" | "fast", revision?: number }): string[]`
+
+同步查询当前设备在指定模式和修订版下支持的语言标识，可直接传给 `recognitionLanguages`。默认使用 `accurate` 和 `Vision.getCapabilities().requests.text.defaultRevision`。不支持的修订版会抛出 `unsupported`。
+
+```ts
+const revision = Vision.getCapabilities().requests.text.defaultRevision
+const languages = Vision.getSupportedTextRecognitionLanguages({ revision })
+const result = await Vision.recognizeText(image, {
+  revision,
+  automaticallyDetectsLanguage: true,
+  minimumTextHeight: 0,
+  regionOfInterest: { x: 0, y: 0.5, width: 1, height: 0.5 }
+})
+console.log(languages)
+for (const line of result.candidates) console.log(line.content, line.corners)
+```
+
+### `recognizeText(image: UIImage, options?: Vision.TextRequestOptions): Promise<{ text: string, candidates: RecognizedText[] }>`
 对指定图片进行文本识别。
+
+快捷方法和 `Vision.Request.text` 共用 `Vision.TextRequestOptions`。在 `RecognizeTextOptions` 基础上，可用 `revision` 选择修订版（默认为最高支持版本），用 `regionOfInterest` 限定识别区域（默认为整图）。区域使用左下原点的归一化坐标，示例识别上半张图片。返回的矩形和角点仍以整图为准。
 
 - **参数**：
   - `image`：要识别的 `UIImage` 对象。
@@ -97,7 +124,7 @@ if (text.kind === 'text') {
 
 ---
 
-### `scanDocument(options?: RecognizeTextOptions): Promise<string[]>`
+### `scanDocument(options?: Omit<RecognizeTextOptions, 'maxCandidates' | 'includeRangeGeometry'>): Promise<string[]>`
 在 iOS 上使用相机扫描文档并识别文本。在 macOS 上，Promise 会以 `unsupported` 拒绝。已有图片可以用 `Vision.recognizeText` 识别。
 
 - **参数**：

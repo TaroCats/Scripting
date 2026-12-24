@@ -49,6 +49,7 @@ player.onError = (message) => {
 
 // 配置播放属性
 player.volume = 1.0          // 音量全开
+player.isMuted = false       // 设为 true 可静音，音量设置保持不变
 player.rate = 1.0            // 正常播放速度
 player.numberOfLoops = 0     // 不循环
 ```

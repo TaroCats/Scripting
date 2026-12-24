@@ -30,6 +30,10 @@ Represents a block of recognized text.
 - `boundingBox: { x: number, y: number, width: number, height: number }`  
   The bounding box of the recognized text in normalized coordinates.
 
+- `corners: Vision.Quadrilateral["corners"]`
+
+  The four corners of the entire line are `topLeft`, `topRight`, `bottomRight`, and `bottomLeft`. All candidates share these points in the same coordinates as `boundingBox`, even when `includeRangeGeometry` is off.
+
 ---
 
 ### `RecognizeTextOptions`
@@ -43,11 +47,15 @@ Configuration options for text recognition.
 - `recognitionLanguages?: string[]`  
   Preferred recognition languages in ISO language codes, in priority order.
 
+- `automaticallyDetectsLanguage?: boolean`
+
+  Set to `true` to detect the language when it is unknown. Off by default and effective from revision 3. Also available when scanning documents.
+
 - `usesLanguageCorrection?: boolean`  
   Whether to apply automatic language correction during recognition.
 
 - `minimumTextHeight?: number`  
-  Minimum text height to recognize, relative to image height (default `0.03125`).
+  Minimum text height as a fraction of image height. Omit it to use the system default. Set it to `0` for small text at the highest available resolution, which may take more time and memory.
 
 - `customWords?: string[]`  
   Custom vocabulary to prioritize during word recognition. Only effective when `usesLanguageCorrection` is `true`.
@@ -56,8 +64,27 @@ Configuration options for text recognition.
 
 ## Functions
 
-### `recognizeText(image: UIImage, options?: RecognizeTextOptions): Promise<{ text: string, candidates: RecognizedText[] }>`
+### `Vision.getSupportedTextRecognitionLanguages(options?: { recognitionLevel?: "accurate" | "fast", revision?: number }): string[]`
+
+Returns the language identifiers supported on this device for the chosen level and revision. Use these identifiers in `recognitionLanguages`. Defaults to `accurate` and `Vision.getCapabilities().requests.text.defaultRevision`. An unsupported revision throws `unsupported`.
+
+```ts
+const revision = Vision.getCapabilities().requests.text.defaultRevision
+const languages = Vision.getSupportedTextRecognitionLanguages({ revision })
+const result = await Vision.recognizeText(image, {
+  revision,
+  automaticallyDetectsLanguage: true,
+  minimumTextHeight: 0,
+  regionOfInterest: { x: 0, y: 0.5, width: 1, height: 0.5 }
+})
+console.log(languages)
+for (const line of result.candidates) console.log(line.content, line.corners)
+```
+
+### `recognizeText(image: UIImage, options?: Vision.TextRequestOptions): Promise<{ text: string, candidates: RecognizedText[] }>`
 Recognizes text from the provided image.
+
+This method and `Vision.Request.text` share `Vision.TextRequestOptions`. In addition to `RecognizeTextOptions`, use `revision` to choose a revision (defaulting to the highest supported) and `regionOfInterest` to limit recognition (defaulting to the full image). The region uses normalized coordinates with a bottom-left origin. The example reads the upper half of the image. Returned boxes and corners still refer to the full image.
 
 - **Parameters**:
   - `image`: A `UIImage` object.
@@ -97,7 +124,7 @@ if (text.kind === 'text') {
 
 ---
 
-### `scanDocument(options?: RecognizeTextOptions): Promise<string[]>`
+### `scanDocument(options?: Omit<RecognizeTextOptions, 'maxCandidates' | 'includeRangeGeometry'>): Promise<string[]>`
 On iOS, scans a document using the device's camera and recognizes text. On macOS, the Promise rejects with `unsupported`. Use `Vision.recognizeText` for an existing image.
 
 - **Parameters**:

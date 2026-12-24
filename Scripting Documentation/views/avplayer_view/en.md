@@ -118,6 +118,8 @@ Should generally remain enabled for video playback apps.
 
 ## 4. Full-Screen Playback Behavior
 
+On Mac, the default playback controls include a full-screen button. Hiding the controls or using layer mode hides the button. The two automatic transitions below apply only to iPhone and iPad.
+
 ### 4.1 `entersFullScreenWhenPlaybackBegins`
 
 * Automatically enters full screen on play

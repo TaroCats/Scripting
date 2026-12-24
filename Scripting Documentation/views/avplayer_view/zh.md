@@ -125,6 +125,8 @@ updatesNowPlayingInfoCenter?: boolean
 
 ## 四、全屏播放行为
 
+在 Mac 上，默认播放控件提供全屏按钮。隐藏播放控件或使用 layer 模式时，按钮不会显示。以下两个自动切换选项仅适用于 iPhone 和 iPad。
+
 ### 1. `entersFullScreenWhenPlaybackBegins`
 
 ```ts

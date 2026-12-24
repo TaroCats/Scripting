@@ -497,7 +497,7 @@ try {
 
 ## 在 JSX 中挂载原生视图
 
-在本地交互式页面中，iOS 用 UIKit 创建 UIView，Mac 用 AppKit 创建 NSView。两端也可挂载独立的 CALayer。Mac 菜单栏脚本同样支持挂载。在对象所属作用域内调用 `createViewMount`。需要 ObjC Runtime 权限。将返回的凭证保留到组件外，渲染时交给 `scripting` 的 `NativeView`。组件没有子节点，容器负责调整大小。
+在本地交互式页面中，iOS 用 UIKit 创建 UIView，Mac 用 AppKit 创建 NSView。两端也可挂载独立的 CALayer。Mac 菜单栏脚本同样支持挂载。在对象所属作用域内调用 `createViewMount`。动态创建的对象需要 ObjC Runtime 权限。将返回的凭证保留到组件外，渲染时交给 `scripting` 的 `NativeView`。组件没有子节点，容器负责调整大小。
 
 ```tsx
 import { NativeView, Navigation, VStack, Text } from "scripting"
@@ -583,3 +583,171 @@ function manageOutput(stream: NSObject, output: NSObject, delegate: NSObject, qu
 调用返回对象的 `await life.start()` 添加输出并启动。结束时先摘下预览，再 `await life.close()`。如启动还未完成，原生层等待启动结果，再按实际情况停止、移除输出并异步排空队列。随后可释放协议代理、队列和作用域。不要另行调用同一组 add、start、stop 和 remove。
 
 仅支持示例中的成对方法形态。注册和移除返回 BOOL 并通过 NSError** 输出错误，removeArgs 为原参数下标，启动与停止接收一次性 NSError 完成回调。支持在所属对象作用域释放或宿主停止脚本时触发清理。关闭失败会报告相应步骤，超时不代表系统已停止。进程崩溃或被系统直接杀死时无法保证执行。
+
+## 在 JSX 中创建原生控件
+
+在本地交互页面中，iOS 使用 `UIViewRepresentable`，Mac 使用 `NSViewRepresentable`。通过模块预声明的类和初始化器创建独立视图、访问已声明成员和监听控件事件，无需 ObjC Runtime 权限。动态类、显式 selector 和动态协议仍按原权限检查。手动 `createViewMount` 也识别预声明构造的视图。
+
+```tsx
+import { UIViewRepresentable, useState } from "scripting"
+import { UISlider } from "UIKit"
+
+function Volume() {
+  const [value, setValue] = useState(0.5)
+  return <UIViewRepresentable
+    makeUIView={() => {
+      const slider = new UISlider()
+      slider.accessibilityLabel = "音量"
+      slider.on("valueChanged", () => setValue(slider.value))
+      return slider
+    }}
+    updateUIView={slider => { slider.value = value }}
+    sizeThatFits={proposal => ({ width: proposal.width ?? 200, height: 44 })}
+  />
+}
+```
+
+Mac 从 `AppKit` 导入 `NSSlider`，使用 `makeNSView`、`updateNSView` 和 `dismantleNSView`，事件为 `action`，值为 `doubleValue`。
+
+每次挂载同步创建一个新视图。首次创建及后续更新都调用 update。保持相同组件身份即可复用实例。使用外层 hooks 管理状态，监听器捕获的可变值可通过 ref 读取。可选的 sizeThatFits 可能执行多次，未指定的维度为 undefined，返回 undefined 采用默认布局。不要在测量时写入状态。正常移除调用可选的 dismantle，组件负责解除监听。脚本强停时原生侧清理，不能依赖 JS 清理回调执行。
+
+## 在 JSX 中嵌入控制器
+
+在 iOS 中使用 `UIViewControllerRepresentable`。每次挂载都要返回新建的脚本控制器。根控制器由所在 JSX 节点管理，通过条件渲染移除，不能同时将它用于 present 或 push。
+
+```tsx
+import { UIViewControllerRepresentable } from "scripting"
+import { UIViewController } from "UIKit"
+
+class Detail extends UIViewController {}
+function Section({ title }: { title: string }) {
+  return <UIViewControllerRepresentable
+    makeUIViewController={() => new Detail()}
+    updateUIViewController={child => { child.title = title }}
+    frame={{ height: 180 }}
+  />
+}
+```
+
+Mac 从 `AppKit` 导入 `NSViewController`，使用 `NSViewControllerRepresentable`、`makeNSViewController`、`updateNSViewController` 和 `dismantleNSViewController`。可在 viewDidLoad 中初始化子控件。两端均支持 sizeThatFits，参数依次为布局提议、控制器和上下文。保持同一节点身份会保留控制器实例，正常移除时执行可选的 dismantle 回调。不要手动调用出现和消失方法。
+
+## 在原生页面中显示 JSX
+
+在 iOS 上用 `UIHostingController` 把 JSX 作为子控制器嵌入。默认跟随父视图大小，也可以用 `attachTo(this, { frame })` 指定固定位置和尺寸。
+
+```tsx
+import { Button, useState } from "scripting"
+import { UIViewController, UIHostingController, present } from "UIKit"
+
+function Counter({ label }: { label: string }) {
+  const [n, set] = useState(0)
+  return <Button title={label + n} action={() => set(n + 1)} />
+}
+class Detail extends UIViewController {
+  viewDidLoad() {
+    const host = new UIHostingController(<Counter key="item" label="A " />)
+    host.attachTo(this)
+    host.rootView = <Counter key="item" label="B " />
+  }
+}
+present(new Detail())
+```
+
+Mac 可以用 `NSHostingController` 按相同步骤挂接，或将 `NSHostingView` 直接加入视图层级。
+
+```tsx
+import { Text } from "scripting"
+import { NSHostingView, NSViewController, present } from "AppKit"
+
+class Inspector extends NSViewController {
+  viewDidLoad() {
+    const info = new NSHostingView(<Text>Details</Text>)
+    info.frame = { x: 12, y: 12, width: 180, height: 40 }
+    this.view.addSubview(info)
+  }
+}
+present(new Inspector(), { title: "Inspector", width: 280, height: 140 })
+```
+
+每个宿主有独立的状态。给 `rootView` 赋新值时，保持组件类型和 key 可以保留状态，改变 key 会清理旧组件。控制器的 `view` 可用于布局。用 `detach()` 暂时摘下宿主，之后可在原页面重新挂接。用 `dispose()` 永久释放，重复调用安全。页面关闭时自动释放在该页创建的宿主。请在页面回调内创建宿主，避免跨页面移动。
+
+## 在表格和集合视图中复用 JSX
+
+iOS 先调用 `registerHostingCell` 注册托管单元，再在数据源方法中取出单元并设置 `contentConfiguration`。每个单元拥有独立的 JSX 根，即使共用同一个配置对象。赋值 `null` 可清空配置并释放内容，也可改用原生配置。
+
+```tsx
+import { Text } from "scripting"
+import { UIViewController, UITableView, UITableViewStyle, UIHostingConfiguration,
+  createHostingCollectionView, present, type UICollectionView, type NSIndexPath } from "UIKit"
+
+const names = ["Mercury", "Venus", "Earth"]
+class ListPage extends UIViewController {
+  viewDidLoad() {
+    const table = UITableView.alloc().initWithFrame_style(
+      { x: 0, y: 0, width: 300, height: 180 }, UITableViewStyle.plain)
+    const grid = createHostingCollectionView({ width: 128, height: 60 })
+    grid.frame = { x: 0, y: 190, width: 300, height: 180 }
+    table.registerHostingCell("row")
+    grid.registerHostingCell("tile")
+    table.dataSource = this
+    grid.dataSource = this
+    this.view.addSubview(table)
+    this.view.addSubview(grid)
+  }
+  tableView_numberOfRowsInSection() { return names.length }
+  collectionView_numberOfItemsInSection() { return names.length }
+  tableView_cellForRowAtIndexPath(table: UITableView, path: NSIndexPath) {
+    const cell = table.dequeueReusableCellWithIdentifier_forIndexPath("row", path)
+    const name = names[path.row]
+    cell.contentConfiguration = new UIHostingConfiguration(<Text>{name}</Text>, { key: name })
+    return cell
+  }
+  collectionView_cellForItemAtIndexPath(grid: UICollectionView, path: NSIndexPath) {
+    const cell = grid.dequeueReusableCellWithReuseIdentifier_forIndexPath("tile", path)
+    const name = names[path.item]
+    cell.contentConfiguration = new UIHostingConfiguration(<Text>{name}</Text>, { key: name })
+    return cell
+  }
+}
+present(new ListPage())
+```
+
+Mac 在表格代理中用 `makeHostingCell` 返回单元视图，在集合数据源中用 `makeHostingItem` 返回集合项。两端的 `createHostingCollectionView` 都使用流式布局，默认单元大小为 120 × 60 点。
+
+```tsx
+import { Text } from "scripting"
+import { NSViewController, NSTableView, NSTableColumn, NSScrollView, present,
+  createHostingCollectionView, type NSCollectionView, type NSIndexPath } from "AppKit"
+
+const names = ["Mercury", "Venus", "Earth"]
+class ListPage extends NSViewController {
+  viewDidLoad() {
+    const table = new NSTableView()
+    table.addTableColumn(NSTableColumn.alloc().initWithIdentifier("name"))
+    table.delegate = this
+    const grid = createHostingCollectionView({ width: 128, height: 44 })
+    for (const [i, view] of [table, grid].entries()) {
+      const scroll = new NSScrollView()
+      scroll.frame = { x: i * 180, y: 0, width: 178, height: 160 }
+      view.frame = { x: 0, y: 0, width: 178, height: 160 }
+      scroll.documentView = view
+      this.view.addSubview(scroll)
+      view.dataSource = this
+      view.reloadData()
+    }
+  }
+  numberOfRowsInTableView() { return names.length }
+  collectionView_numberOfItemsInSection() { return names.length }
+  tableView_viewForTableColumn_row(table: NSTableView, column: NSTableColumn | null, row: number) {
+    const name = names[row]
+    return table.makeHostingCell("row", <Text>{name}</Text>, { key: name })
+  }
+  collectionView_itemForRepresentedObjectAtIndexPath(grid: NSCollectionView, path: NSIndexPath) {
+    const name = names[path.item]
+    return grid.makeHostingItem("tile", path, <Text>{name}</Text>, { key: name })
+  }
+}
+present(new ListPage(), { title: "Planets", width: 360, height: 160 })
+```
+
+复用标识表示容器种类，`key` 标识数据条目。给同一单元重新赋值时，优先使用选项里的 key，其次使用 JSX 元素的 key。如果两个都没有，每次都会重置。组件类型和 key 相同且尚未准备复用时保留状态。复用、换条目或关闭页面时清理旧组件。跨单元保存的状态请放在外部数据模型中。托管单元回调中的 `NSIndexPath` 只在本次调用期间使用，异步操作请先保存条目 ID。

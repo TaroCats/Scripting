@@ -18,6 +18,8 @@ async function main() {
 main().catch(console.error)
 ```
 
+在 Mac 上，可用 `await AirPlay.presentRoutePicker({ player })` 为正在播放视频的 `AVPlayer` 选择输出设备。省略 `player` 时显示通用输出菜单。选择器会保留 `player.allowsExternalPlayback` 的设置。iPhone 和 iPad 忽略 `player` 参数。
+
 此方法打开一个包含 Apple 原生 AirPlay 按钮的面板。**还需点击按钮，才会打开系统目的地菜单。** Promise 在面板关闭（包括取消）时完成，不返回所选设备，不表示连接或播放成功。环境不支持、没有前台宿主或已有面板打开时以 Error 拒绝；参数无效时以 TypeError 拒绝。iPhone 和 iPad 上的 `prioritizesVideoDevices` 默认为 false。打开面板不会配置、激活音频会话或开始播放。
 
 在脚本页面直接显示输出按钮，参见 [AirPlayRoutePicker](../views/airplay_route_picker/zh.md)。
@@ -66,7 +68,7 @@ async function preparePlayerForAirPlay(player: AVPlayer) {
 
 | 成员 | 含义 |
 | --- | --- |
-| `allowsExternalPlayback: boolean` | 是否允许视频外部播放。Mac 默认关闭，iPhone 和 iPad 默认开启。设为 false 不会断开共享会话的 AirPlay 音频。 |
+| `allowsExternalPlayback: boolean` | 是否允许视频外部播放。Mac、iPhone 和 iPad 主 App 默认开启。设为 false 不会断开共享会话的 AirPlay 音频。 |
 | `readonly isExternalPlaybackActive: boolean` | 当前播放器是否处于视频外部播放模式；不表示音频路由，也不限于无线输出。 |
 | `usesExternalPlaybackWhileExternalScreenIsActive: boolean` | 仅限 iPhone 和 iPad。外部屏幕活动期间自动切换到视频外部播放，默认 false，要求 allowsExternalPlayback 为 true。 |
 | `externalPlaybackVideoGravity` | 仅限 iPhone 和 iPad。`"resize"`、`"resizeAspect"`（默认）或 `"resizeAspectFill"`，作用于外部视频。 |

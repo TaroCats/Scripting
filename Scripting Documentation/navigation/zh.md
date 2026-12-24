@@ -15,7 +15,7 @@ await Navigation.present(<Text>Hello</Text>)
 | 选项 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `element` | `VirtualNode` | 必填 | 要展示的根视图。 |
-| `newWindow` | `boolean` | `true` | Mac 和启用多窗口的 iPad 默认在脚本窗口中打开首个页面。传 `false` 可在发起运行的窗口内展示首个页面。在已呈现的脚本页面中再次调用时，Mac 会打开弹层，iPad 会沿用指定的模态样式。Mac 后台运行时没有宿主窗口则使用独立脚本窗口。iPhone 沿用原呈现方式。 |
+| `newWindow` | `boolean` | `true` | Mac 和启用多窗口的 iPad 默认在脚本窗口中打开首个页面。传 `false` 可在发起运行的窗口内展示首个页面。在已呈现的脚本页面中再次调用时，Mac 默认打开弹层，iPad 会沿用指定的模态样式。Mac 后台运行时没有宿主窗口则使用独立脚本窗口。iPhone 沿用原呈现方式。 |
 | `width` / `height` | `number` | 系统尺寸 | 可分别指定的内容宽度和高度，单位为点，取有限正数。 |
 | `modalPresentationStyle` | `ModalPresentationStyle` | `"pageSheet"` | 页面呈现样式。 |
 | `modalTransitionStyle` | `"coverVertical" \| "crossDissolve"` | `"coverVertical"` | 模态页面的入场和关闭动画。用 `"crossDissolve"` 实现淡入淡出。 |
@@ -23,6 +23,8 @@ await Navigation.present(<Text>Hello</Text>)
 | `swipeBackBehavior` | `"disabled" \| "dismiss" \| "minimize"` | `"disabled"` | `fullScreen` 或 `overFullScreen` 页面从左边缘向右滑动后的操作。 |
 
 Mac 脚本窗口在窗口及屏幕允许的范围内采用指定尺寸，未指定的维度保留当前大小。iPad 的表单或页面弹层可采用首选内容尺寸，独立窗口和全屏页面遵循系统布局。iPhone 忽略这两个参数。
+
+在 Mac App 中，`"fullScreen"` 和 `"overFullScreen"` 都会进入系统全屏。首个独立页面使用脚本窗口，嵌套页面或指定 `newWindow: false` 且有宿主窗口的页面使用单独的全屏窗口。如果发起呈现的窗口已经全屏，新页面会在同一空间覆盖原窗口。全屏时由系统决定页面大小。关闭嵌套页面后会返回原页面。
 
 `ModalPresentationStyle` 支持 `"automatic"`、`"currentContext"`、`"formSheet"`、`"fullScreen"`、`"overCurrentContext"`、`"overFullScreen"` 和 `"pageSheet"`。
 

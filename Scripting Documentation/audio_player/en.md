@@ -1,6 +1,6 @@
 `AVPlayer` provides audio and video playback capabilities, including playback control, rate control, looping, playback state observation, and media metadata loading.
 
-On macOS, `AVPlayer.setSource()` accepts a local path, an HTTP(S) URL, or an `AVAsset`. Local files use the script’s file access permissions. Main-app scripts can enable external video playback with `allowsExternalPlayback`, read `isExternalPlaybackActive`, and observe changes with `onExternalPlaybackActiveChanged`. External video playback defaults to off on Mac.
+On macOS, `AVPlayer.setSource()` accepts a local path, an HTTP(S) URL, or an `AVAsset`. Local files use the script’s file access permissions. Main-app scripts can control external video playback with `allowsExternalPlayback`, read `isExternalPlaybackActive`, and observe changes with `onExternalPlaybackActiveChanged`. External video playback is enabled by default in the Mac app.
 
 Mac widget scripts can use `AVPlayer` and read media metadata. Picture in Picture and external playback controls are available in the main app.
 
