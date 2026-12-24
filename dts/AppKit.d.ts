@@ -138,6 +138,30 @@ declare module "AppKit" {
   export function getClass<K extends string>(name: K): K extends keyof NativeExports
     ? NativeExports[K] extends { alloc(): unknown } ? NativeExports[K] : NativeClass
     : NativeClass
+  export interface HostedElement { isInternal: boolean, render: Function, props: unknown }
+  export class NSHostingController {
+    constructor(rootView: HostedElement)
+    readonly view: NSView
+    rootView: HostedElement
+    attachTo(parent: NSViewController, options?: { frame: F.CGRect }): void
+    detach(): void
+    dispose(): void
+  }
+  export interface NSHostingView extends NSView {
+    rootView: HostedElement
+    detach(): void
+    dispose(): void
+  }
+  export const NSHostingView: { new(rootView: HostedElement): NSHostingView }
+  export interface HostingOptions { key?: string | number }
+  export function createHostingCollectionView(itemSize?: F.CGSize): NSCollectionView
+  export interface NSCollectionViewItem extends NSObject {}
+  export interface NSTableView {
+    makeHostingCell(identifier: string, content: HostedElement, options?: HostingOptions): NSTableCellView
+  }
+  export interface NSCollectionView {
+    makeHostingItem(identifier: string, path: NSIndexPath, content: HostedElement, options?: HostingOptions): NSCollectionViewItem
+  }
   export function present(controller: NSViewController, options?: { title: string, width: number, height: number }): Promise<void>
   export function dismiss(controller: NSViewController): void
   export class NSViewController {
@@ -454,7 +478,7 @@ declare module "AppKit" {
     /** @available macos 10.11 */
     registerNib_forSupplementaryViewOfKind_withIdentifier(nib: NSObject | null, kind: string, identifier: string): void
     /** @available macos 10.11 */
-    makeItemWithIdentifier_forIndexPath(identifier: string, indexPath: NSIndexPath): NSObject
+    makeItemWithIdentifier_forIndexPath(identifier: string, indexPath: NSIndexPath): NSCollectionViewItem
     /** @available macos 10.11 */
     makeSupplementaryViewOfKind_withIdentifier_forIndexPath(elementKind: string, identifier: string, indexPath: NSIndexPath): NSView
     /** @available macos 10.6 */
@@ -3578,7 +3602,7 @@ declare module "AppKit" {
     /** @available macos 10.11 */
     collectionView_numberOfItemsInSection(collectionView: NSCollectionView, section: number): number
     /** @available macos 10.11 */
-    collectionView_itemForRepresentedObjectAtIndexPath(collectionView: NSCollectionView, indexPath: NSIndexPath): NSObject
+    collectionView_itemForRepresentedObjectAtIndexPath(collectionView: NSCollectionView, indexPath: NSIndexPath): NSCollectionViewItem
     /** @available macos 10.11 */
     numberOfSectionsInCollectionView?(collectionView: NSCollectionView): number
     collectionView_viewForSupplementaryElementOfKind_atIndexPath?(collectionView: NSCollectionView, kind: string, indexPath: NSIndexPath): NSView

@@ -138,6 +138,23 @@ declare module "UIKit" {
   export function getClass<K extends string>(name: K): K extends keyof NativeExports
     ? NativeExports[K] extends { alloc(): unknown } ? NativeExports[K] : NativeClass
     : NativeClass
+  export interface HostedElement { isInternal: boolean, render: Function, props: unknown }
+  export class UIHostingController {
+    constructor(rootView: HostedElement)
+    readonly view: UIView
+    rootView: HostedElement
+    attachTo(parent: UIViewController, options?: { frame: F.CGRect }): void
+    detach(): void
+    dispose(): void
+  }
+  export interface HostingOptions { key?: string | number }
+  export function createHostingCollectionView(itemSize?: F.CGSize): UICollectionView
+  export class UIHostingConfiguration {
+    private readonly _hostingConfiguration: never
+    constructor(content: HostedElement, options?: HostingOptions)
+  }
+  export interface UITableView { registerHostingCell(identifier: string): void }
+  export interface UICollectionView { registerHostingCell(identifier: string): void }
   export function present(controller: UIViewController, animated?: boolean): Promise<void>
   export function dismiss(controller: UIViewController, animated?: boolean): void
   export class UIViewController {
@@ -592,7 +609,8 @@ declare module "UIKit" {
     /** This method should not be called directly, use `setNeedsUpdateConfiguration` to request an update. @available ios 14.0 */
     updateConfigurationUsingState(state: NSObject): void
     /** The default value is nil @available ios 14.0 */
-    contentConfiguration: unknown
+    get contentConfiguration(): UIHostingConfiguration | F.NSObject | null
+    set contentConfiguration(value: UIHostingConfiguration | F.NSObject | null)
     /** configuration state changes, and apply the updated configuration back to the cell @available ios 14.0 */
     automaticallyUpdatesContentConfiguration: boolean
     /** add custom subviews to the cell's contentView */
@@ -2188,7 +2206,8 @@ declare module "UIKit" {
     /** Returns a default list content configuration for the cell's style. @available ios 14.0 */
     defaultContentConfiguration(): NSObject
     /** The default value is nil @available ios 14.0 */
-    contentConfiguration: unknown
+    get contentConfiguration(): UIHostingConfiguration | F.NSObject | null
+    set contentConfiguration(value: UIHostingConfiguration | F.NSObject | null)
     /** configuration state changes, and apply the updated configuration back to the cell @available ios 14.0 */
     automaticallyUpdatesContentConfiguration: boolean
     readonly contentView: UIView

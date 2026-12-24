@@ -7593,10 +7593,10 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
      * Resolves when the panel closes, not when routing or playback succeeds.
      * Rejects in unsupported environments, without a foreground host, or while another panel is open.
      * Does not change the shared audio configuration or start playback.
-     * On Mac, opens a sheet in the script window. The system orders destinations;
-     * prioritizesVideoDevices applies on iPhone and iPad.
+     * On Mac, pass player to route video from that AVPlayer in the script windowâ€™s sheet.
+     * iPhone and iPad ignore player and support prioritizesVideoDevices.
      */
-    function presentRoutePicker(options?: { prioritizesVideoDevices?: boolean }): Promise<void>
+    function presentRoutePicker(options?: { player?: AVPlayer, prioritizesVideoDevices?: boolean }): Promise<void>
   }
 
   /** Reports additional playback routes. Main App only. On Mac, enabling requires a visible script window. */
@@ -9892,7 +9892,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
    * In the macOS main app, setSource accepts a local file path, an HTTP(S) URL, or an AVAsset.
    */
   class AVPlayer {
-    /** Allows external video playback. Defaults to false on Mac and true on iPhone and iPad. Does not disconnect AirPlay audio.
+    /** Allows external video playback. Defaults to true in the main app on Mac, iPhone and iPad. Does not disconnect AirPlay audio.
      * May be set before setSource. External-playback controls require the main App script context.
      */
     allowsExternalPlayback: boolean
@@ -9907,6 +9907,8 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
 
 
     constructor()
+    /** Whether the player is muted. Muting preserves the volume setting. */
+    isMuted: boolean
     /**
      * Controls the volume of the AVPlayer.
      * Value ranges from `0.0` (muted) to `1.0` (full volume).
@@ -14786,6 +14788,8 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
       width: number
       height: number
     }
+    /** Full-line corners shared by all candidates, in normalized full-image coordinates with a bottom-left origin. */
+    corners: Vision.Quadrilateral['corners']
     /** Returns approximate geometry for a nonempty UTF-16 range aligned to character boundaries. */
     boundingBoxForRange?(range: Vision.TextRange): Vision.Quadrilateral | null
   }
@@ -14818,6 +14822,8 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
      * Specify the languages as ISO language codes.
      */
     recognitionLanguages?: string[]
+    /** Detect the language automatically. Off by default. Effective from revision 3. */
+    automaticallyDetectsLanguage?: boolean
     /**
      * A Boolean value that indicates whether the request applies language correction during the recognition process.
      */
@@ -14825,7 +14831,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     /**
      * The minimum height, relative to the image height, of the text to recognize.
      * 
-     * Specify a floating-point number relative to the image height. For example, to limit recognition to text thatâ€™s half of the image height, use 0.5. Increasing the size reduces memory consumption and expedites recognition with the tradeoff of ignoring text smaller than the minimum height. The default value is 1/32, or 0.03125.
+     * Specify a floating-point number relative to the image height. For example, to limit recognition to text thatâ€™s half of the image height, use 0.5. Increasing the size reduces memory consumption and expedites recognition with the tradeoff of ignoring text smaller than the minimum height. Omit to use the system default. Set to 0 to recognize small text at the highest available resolution.
      */
     minimumTextHeight?: number
     /**
@@ -15561,7 +15567,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
       function handPose(options?: Omit<HandPoseOptions, 'signal'>): ImageRequest<'handPose'>
       function coreML(model: CoreML.Model, options?: CoreMLRequestOptions): ImageRequest<'coreML'>
       function barcodes(options?: Omit<BarcodeRequestOptions, 'signal'>): ImageRequest<'barcodes'>
-      function text(options?: RecognizeTextOptions & Omit<ImageRequestOptions, 'signal'>): ImageRequest<'text'>
+      function text(options?: TextRequestOptions): ImageRequest<'text'>
     }
     type RequestResult<K extends RequestKind = RequestKind> = K extends RequestKind ? {
       kind: K
@@ -15613,6 +15619,12 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
     }): Point
 
 
+    /** Defaults to the highest supported text revision and the full image. */
+    type TextRequestOptions = RecognizeTextOptions & Omit<ImageRequestOptions, 'signal'>
+
+    /** Returns language identifiers for the chosen level (default accurate) and revision (default highest supported). */
+    function getSupportedTextRecognitionLanguages(options?: Pick<TextRequestOptions, 'recognitionLevel' | 'revision'>): string[]
+
     /**
      * Recognizes text in the provided image.
      * @param image The image to be processed for text recognition.
@@ -15621,7 +15633,7 @@ If the eventâ€™s calendar does not support availability settings, this propertyâ
      */
     function recognizeText(
       image: UIImage,
-      options?: RecognizeTextOptions
+      options?: TextRequestOptions
     ): Promise<{
       /**
        * The recognized text.
