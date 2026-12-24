@@ -67,6 +67,26 @@ The native Mac app offers User Widgets and Test Widgets. Transparent and blurred
 Use SwiftUI-inspired built-in components such as `VStack`, `HStack`, `Text`, and `Image` to compose your widget UI.
 You can also separate logic and UI across multiple files and import them as needed.
 
+### Schedule changes with Widget.presentTimeline
+
+On iPhone and iPad, submit several known states in one script run. This class schedule starts with “Get ready” and includes two later changes.
+
+```tsx
+import { Text, Widget } from "scripting"
+
+const now = Date.now()
+const minute = 60_000
+Widget.presentTimeline([
+  { date: new Date(now), node: <Text>Get ready</Text> },
+  { date: new Date(now + 10 * minute), node: <Text>In class</Text> },
+  { date: new Date(now + 55 * minute), node: <Text>Break</Text> },
+], { policy: "after", date: new Date(now + 60 * minute) })
+```
+
+Pass at least one `{ date: Date, node: VirtualNode }` entry with valid dates in strictly increasing order. Start with the current time. The optional second argument sets the reload policy for the whole timeline. It defaults to `{ policy: "atEnd" }` and also accepts `{ policy: "never" }` or `after` as shown above. The latter sets the earliest time to request a new timeline. WidgetKit schedules transitions and reloads, so either may be delayed.
+
+Call either `Widget.present` or `Widget.presentTimeline` once per run. Each entry uses memory. Schedule only upcoming changes and reuse images where possible. In-app previews and the current Mac app show only the latest entry due now, or the first entry if all dates are in the future.
+
 ---
 
 ## 5. Development Constraints and Best Practices
@@ -86,13 +106,9 @@ iOS enforces an approximate **30 MB memory limit** per widget. To stay within it
 
 If a widget fails to render or appears blank, it’s often due to exceeding this limit.
 
-### Context Is Immediately Destroyed
+### Prepare data before presentation
 
-After calling `Widget.present(...)`, the current execution context is **immediately destroyed**:
-
-* Prepare all data before calling `Widget.present()`.
-* Do not place code after `Widget.present()`, as it will never run.
-* Treat the widget function as a one-time UI renderer.
+Finish preparing your data before calling `Widget.present` or `Widget.presentTimeline`. Static views can release the JS environment after handoff. Layout callbacks such as `GeometryReader` may run later. Avoid relying on background code after presentation to update content.
 
 ---
 

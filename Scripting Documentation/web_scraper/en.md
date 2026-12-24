@@ -1,6 +1,6 @@
 The `WebScraper` module provides a lightweight web scraping service that allows scripts to reliably load web pages and retrieve their HTML content or extract structured data from them.
 
-Available in the iPhone, iPad, and Mac apps. On Mac, the app workspace hosts the same background WebKit views.
+Available in the iPhone, iPad and Mac apps and the Mac share extension. On Mac, the workspace or share window hosts the background WebKit views. The Mac share extension checks Scripting PRO access and rejects unauthorized calls without showing an upgrade sheet.
 
 The module loads web pages in a controlled environment and supports multiple waiting strategies (such as DOM completion, network idle, or waiting for specific elements). These strategies help ensure stability when scraping modern websites that rely on dynamic rendering.
 

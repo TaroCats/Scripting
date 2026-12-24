@@ -7,7 +7,7 @@ You can pass one of two structures of properties to the `ContentUnavailableView`
 
 1. **String-based Props:**
    - `title` (string): The main title to display, typically describing the content that is unavailable.
-   - `systemImage` (string): A system icon to visually represent the unavailable content. This is used to enhance the UI and provide an intuitive, recognizable symbol.
+   - Supply either `systemImage` for a system symbol name or `image` for an absolute path to a local image file. Both take a string.
    - `description` (string, optional): A brief text description of the unavailable content. This is optional and can be omitted if not needed.
 
 2. **VirtualNode-based Props:**
@@ -16,6 +16,11 @@ You can pass one of two structures of properties to the `ContentUnavailableView`
    - `actions` (Array of VirtualNode | null, optional): An optional list of action buttons or links to display. These actions can be buttons, links, or other components, and they can be `null` if no actions are needed.
 
 ## Example Usage
+
+```tsx
+<ContentUnavailableView title="No documents" image={path} description="Create a document to get started." />
+```
+
 
 ### 1. Simple Usage with Strings
 
@@ -77,7 +82,7 @@ In this example, the `ContentUnavailableView` is passed virtual nodes for the la
 - The component is flexible and can be integrated into lists, stacks, and other complex layouts.
 
 ## API Details
-- **`title`** and **`systemImage`**: Provide a simple, static way to show unavailable content with a string title and system icon.
+- Use `title` with `systemImage` or `image` and an optional string description.
 - **`label`** and **`description`**: Allow you to customize the label and description with full control, using `VirtualNode` components.
 - **`actions`**: Optional actions can be added to guide users, like buttons or links, that perform actions like refreshing content or redirecting users to another screen.
 

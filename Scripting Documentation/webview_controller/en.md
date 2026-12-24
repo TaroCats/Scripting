@@ -2,7 +2,7 @@ The `WebViewController` class allows you to display and interact with embedded w
 
 Mac widgets, Share scripts, and notification content scripts can load pages and evaluate JavaScript without opening a window. `present()` requires a script window in the main app.
 
-On macOS, the same controller supports headless loading, JavaScript evaluation, the embedded `WebView` component and presentation as a sheet in the script window or the script library window that started the run. Full-screen presentation rejects. Check `getCapabilities()` before supplying options or settings. iOS-specific settings are omitted by `getSettings()` on Mac, and setting an unsupported option returns an `invalidArgument` error. In the Mac app, script WebViews support microphone and camera requests. Widgets, remote rendering and Mac app extensions do not provide media capture.
+On macOS, the same controller supports headless loading, JavaScript evaluation, the embedded `WebView` component and presentation as a sheet in the script window or the script library window that started the run. Mac presents a sheet even with `fullscreen: true`. Use `getCapabilities()` to check supported options and settings. Mac validates and ignores iOS-only options and settings, logging one warning per ignored key per script run. `getSettings()` omits these settings. Unknown keys and invalid values for iOS-only settings still cause an `invalidArgument` error. In the Mac app, script WebViews support microphone and camera requests. Widgets, remote rendering and Mac app extensions do not provide media capture.
 
 ---
 
@@ -324,7 +324,7 @@ Presents the WebView in a modal sheet.
 
 * **Options**:
 
-  * `fullscreen`: On iPhone and iPad, set this to `true` for full-screen presentation. On Mac, omit it or pass `false` to present a sheet.
+  * `fullscreen`: On iPhone and iPad, set this to `true` for full-screen presentation. On Mac, either value presents a sheet.
   * `navigationTitle`: Optional title for the navigation bar.
 * **Returns**: `Promise<void>`
 

@@ -85,7 +85,7 @@ Browser creation options include inline video, media gesture requirements, JavaS
 #### Presentation
 
 - **`present(options?: { fullscreen?: boolean, navigationTitle?: string }): Promise<void>`**
-    - Presents the WebView modally. On Mac, open a script window first. The WebView appears as a sheet. Setting `fullscreen: true` rejects the promise.
+    - Presents the WebView modally. On Mac, open a script window first. The WebView appears as a sheet even with `fullscreen: true`.
 
 - **`dismiss(): void`**
     - Dismisses the WebView if it is currently presented.

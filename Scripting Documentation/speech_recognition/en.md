@@ -74,19 +74,23 @@ Aggregate speech metrics for a final recognition result:
 
 ---
 
+### Latest Microphone Recognition Error
+
+`SpeechRecognition.lastError` is `null` when there is no error. When `start()` returns `false`, read its `code` and `message`. Recognition errors after startup also update it. System errors can include `operation`, `nativeDomain`, `nativeCode`, and `osStatus`. A new call to `start()` clears it.
+
 ## Methods
 
 ### Start Real-Time Recognition
 `start(options: object): Promise<boolean>`  
-Starts speech recognition from the device microphone.
+Starts speech recognition from the device microphone. A return value of `true` means recognition started. Transcripts arrive separately through `onResult`.
 
 #### Options
 - `locale`: Locale string for the desired language (optional).
-- `partialResults`: Return intermediate results (default: `true`).
+- Set `partialResults` to `true` to receive intermediate results. The default is `false`.
 - `addsPunctuation`: Automatically add punctuation to results (default: `false`).
-- `requestOnDeviceRecognition`: Keep audio data on the device (default: `false`).
+- Set `requestOnDeviceRecognition` to `true` to request on-device recognition where supported. The default is `false`.
 - `taskHint`: Specify the recognition task type (`'confirmation'`, `'dictation'`, `'search'`, `'unspecified'`).
-- `useDefaultAudioSessionSettings`: Use default audio session settings (default: `true`).
+- `useDefaultAudioSessionSettings` defaults to `true`. Set it to `false` when the script has already configured and activated a recording session with a microphone input.
 - `preferredInput`: Preferred audio input port. `'auto'` (default) lets the system choose;
   `'builtInMic'` forces the device's built-in microphone even when a Bluetooth headset is
   connected — useful for keeping wireless headphones for playback while recording from the
@@ -95,9 +99,21 @@ Starts speech recognition from the device microphone.
 - `onResult`: Callback for recognition results (`SpeechRecognitionResult`).
 - `onSoundLevelChanged`: Callback for sound level changes (optional).
 
+On-device support depends on the device and the selected locale. `supportedLocales` lists the locales available for speech recognition in general. Both recognition modes use the same microphone session setup. [Apple's on-device recognition requirements](https://developer.apple.com/documentation/speech/sfspeechrecognitionrequest/requiresondevicerecognition)
+
+#### Before using the microphone
+
+1. Run microphone recognition in the Scripting app while it is in the foreground to grant microphone and speech recognition permissions. If access was previously denied, enable the permissions for Scripting in Settings.
+2. Whenever possible, pause music, podcasts, and other playback before starting recognition and keep them paused while listening. This reduces sound picked up by the microphone and makes it easier for iOS to activate recording. If your script controls playback, pause or stop the player and wait for the playback code to deactivate the session it manages before calling `start()`.
+3. For a widget, start recognition from an `AudioRecordingIntent` and keep its Live Activity active until recording cleanup is complete. [AppIntent](scripting://doc?title=AppIntent)
+
+On iOS and iPadOS, when Scripting configures the default recording session it uses `playAndRecord` with `measurement` mode and preserves `mixWithOthers` if it was already enabled. If your script must play audio and recognize speech at the same time, configure `playAndRecord` with `mixWithOthers` before activating playback. In an `AudioRecordingIntent`, the default path reuses an active `playAndRecord` session with a microphone input and keeps its existing category, mode, and options.
+
+When you pass `useDefaultAudioSessionSettings: false`, verify that `SharedAudioSession.currentRoute.inputs` has a microphone after configuring and activating the session. The script is responsible for releasing the session it activated. [SharedAudioSession](scripting://doc?title=SharedAudioSession)
+
 #### Example
 ```ts
-await SpeechRecognition.start({
+const started = await SpeechRecognition.start({
   locale: "en-US",
   partialResults: true,
   addsPunctuation: true,
@@ -108,7 +124,24 @@ await SpeechRecognition.start({
     console.log("Sound Level:", level)
   }
 })
+if (!started) {
+  console.log("Could not start speech recognition", SpeechRecognition.lastError)
+}
 ```
+
+#### Troubleshoot startup failures
+
+When `start()` returns `false`, read `lastError` before retrying. Its `code` can help identify the next step.
+
+| Code | What to check |
+| --- | --- |
+| `microphonePermissionDenied` or `speechPermissionDenied` | Grant the corresponding permission in the foreground first. |
+| `audioInputUnavailable` | Check the active microphone route in `SharedAudioSession.currentRoute.inputs` and check that the selected microphone is connected and available. |
+| `cannotRecordInBackground` | Check that the intent has started its Live Activity and that playback has released its session. iOS can reject a switch from active playback to recording in the background with OSStatus `560557684` (`!int`). |
+
+If startup succeeds and no text arrives, check `lastError` again for a recognition error. Set `partialResults: true` if you want text before the final result, and check `result.isFinal` when you need a completed transcription.
+
+For failures on iOS and iPadOS, log `lastError` together with the session's `category`, `mode`, `categoryOptions`, and `currentRoute` before and after the start attempt.
 
 ---
 
@@ -121,7 +154,7 @@ Starts recognition for a recorded audio file.
 - `locale`: Locale string for the desired language (optional).
 - `partialResults`: Return intermediate results (default: `false`).
 - `addsPunctuation`: Automatically add punctuation to results (default: `false`).
-- `requestOnDeviceRecognition`: Keep audio data on the device (default: `false`).
+- Set `requestOnDeviceRecognition` to `true` to request on-device recognition where supported. The default is `false`.
 - `taskHint`: Specify the recognition task type (`'confirmation'`, `'dictation'`, `'search'`, `'unspecified'`).
 - `onResult`: Callback for recognition results (`SpeechRecognitionResult`).
 
@@ -141,7 +174,9 @@ await SpeechRecognition.recognizeFile({
 
 ### Stop Recognition
 `stop(): Promise<void>`  
-Stops an active speech recognition session.
+Stops an active speech recognition session. If you stop before receiving a final result, save the latest partial result if you need it. A manual stop may end recognition without a final callback.
+
+On iOS and iPadOS, recognition restores the default audio session settings it changed and still manages, and can deactivate a session that it activated for recognition. If recognition reused an existing session or you passed `useDefaultAudioSessionSettings: false`, the code that activated the session remains responsible for releasing it.
 
 #### Example
 ```ts

@@ -28,6 +28,8 @@ import { SVG } from 'scripting'
 
 注意：以上三个属性**互斥**，只能设置其中一个。
 
+Mac 桌面小组件会在准备时间线时加载 HTTP 和 HTTPS SVG。
+
 ---
 
 ### 图像渲染行为（ImageRenderingBehaviorProps）

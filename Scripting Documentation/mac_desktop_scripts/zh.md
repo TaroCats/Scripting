@@ -1,43 +1,35 @@
 ### 菜单栏
 
-在项目编辑器的文件目录中选择「添加菜单栏脚本」创建两个入口文件。点击尚未设置脚本的菜单栏图标，即可选择包含 `mac_menu_bar.tsx` 的项目。右键或按住 Control 点击图标后，选择「选择菜单栏脚本」可更改项目或参数。选定项目后，单击图标打开弹层。再次点击图标或按 Escape 关闭。
+在项目编辑器中选择「添加菜单栏脚本」，创建 `mac_menu_bar_status.tsx`。在「工具 → 脚本集成 → 菜单栏脚本」中最多开启五个槽位。点击空槽位可以选择脚本。右键或按住 Control 点击任意槽位，可以修改配置、编辑入口或刷新会话。关闭槽位会保留脚本和参数。
 
-在「工具 → 脚本集成 → 菜单栏脚本」中，最多可开启五个菜单栏图标，每个都可以选择或清除脚本。开启后未选脚本会显示默认图标。关闭图标会保留它的脚本和参数。同一项目可以出现在多个位置，并分别使用不同的 JSON 参数。
+每次运行调用一次 `MacMenuBarStatus.present(<View />)`，其 Promise 在 JSX 挂载到菜单栏后完成。`useState` 和 `useEffect` 等 hooks 持续生效，视图内的控件处理左键点击。状态项适合紧凑的内容，纯图标按钮应提供辅助功能标签。
 
-| 入口文件 | 用途 |
-| --- | --- |
-| `mac_menu_bar.tsx` | 调用 `MacMenuBar.present(<View />)`，在点击菜单栏状态项时呈现 JSX。 |
-| `mac_menu_bar_status.tsx` | 可选。使用 `Script.exit({ text, systemImage })` 返回动态文字、SF Symbols 图标名称，或同时返回两者。省略此文件时显示项目图标。 |
+`MacMenuBarStatus.parameter` 返回当前槽位为该项目保存的原始 JSON 文本。未设置时为空字符串。同一项目可以绑定到多个槽位，各自拥有独立的参数和运行状态。
 
-在同一个界面选择项目，并输入和保存 JSON 参数。两个入口通过 `MacMenuBar.parameter` 读取同一份已保存的文本。将输入框留空即可在没有参数的情况下运行。每个槽位分别记住各项目的参数。把项目 A 换成项目 B 时，B 会读取自己保存的参数，未设置时为空。切回 A 会恢复 A 原来的参数。
+从状态项控件调用 `MacMenuBar.present(<View />)` 可打开锚定弹层，调用 `Navigation.present` 可打开窗口，调用 `Navigation.presentPanel` 可打开浮动面板。每个槽位同时可打开一个顶层界面。关闭界面后，状态会话继续运行。呈现 Promise 返回 `Navigation.useDismiss()` 传入的值，普通关闭时返回 `undefined`。
 
-Scripting 启动、启用槽位、更换项目或保存参数时都会刷新状态，也可以在图标的右键菜单中选择「刷新状态」。刷新失败时，该槽位继续显示所选项目上一次成功的状态。
+弹层可选传入 `{ width, height }`，以点为单位，数值必须为有限正数。最小尺寸为 320 × 180 点，并限制在显示器可用区域内。按 Escape、点击外部或切换 App 可关闭弹层。
 
-将 `{"label":"Focus"}` 保存为槽位的 JSON 参数，然后使用下面两个文件，即可在菜单栏和弹层显示相同文字。弹层关闭时，`MacMenuBar.present()` 的 Promise 会完成。
-
-`MacMenuBar.present()` 的第二个参数可传 `{ width, height }`，以点为单位设置弹层大小。宽高可分别指定，传入值须为有限正数。弹层采用 320 × 180 点的最小尺寸，并限制在显示器的可用区域内。可通过根视图的 `frame` 对齐方式调整内容在弹层内的位置。
-
-在槽位的脚本设置中选择内置的「菜单栏计时器」。保存 `{"label":"专注","minutes":25}` 这样的 JSON 参数来设置名称和时长。在弹层中可开始、暂停、继续和停止。关闭弹层后，倒计时仍会继续。
+选择内置「菜单栏计时器」，保存 `{"label":"专注","minutes":25}` 这样的参数。点击倒计时打开控制弹层，可开始、暂停、继续或停止。关闭弹层后，倒计时会继续在菜单栏显示。
 
 ```tsx
 // mac_menu_bar_status.tsx
-import { MacMenuBar, Script } from "scripting"
+import { Button, MacMenuBar, MacMenuBarStatus, Text, useState } from "scripting"
 
-const options = JSON.parse(MacMenuBar.parameter.trim() || "{}")
-Script.exit({ text: options?.label ?? Script.name, systemImage: "sparkles" })
-```
+const { label = "Focus" } = JSON.parse(MacMenuBarStatus.parameter || "{}")
 
-```tsx
-// mac_menu_bar.tsx
-import { MacMenuBar, Script, Text } from "scripting"
+function Status() {
+  const [count, setCount] = useState(0)
+  return <Button title={`${label} · ${count}`} buttonStyle="plain" action={() => {
+    setCount(count + 1)
+    MacMenuBar.present(<Text>{`${label} · ${count + 1}`}</Text>, {
+      width: 360,
+      height: 200,
+    }).catch(console.error)
+  }} />
+}
 
-const options = JSON.parse(MacMenuBar.parameter.trim() || "{}")
-MacMenuBar.present(
-  <Text frame={{ maxWidth: "infinity", maxHeight: "infinity", alignment: "topLeading" }} padding={16}>
-    {options?.label ?? Script.name}
-  </Text>,
-  { width: 380, height: 240 },
-).then(() => Script.exit())
+MacMenuBarStatus.present(<Status />).catch(console.error)
 ```
 
 ### 全局快捷键
@@ -46,7 +38,7 @@ MacMenuBar.present(
 
 ### 浮动面板
 
-在 Mac 主 App 中，普通项目可调用 `Navigation.presentPanel({ element, placement, width, height })`。位置默认 `center`，也可使用 `left`、`right` 和 `bottom`。可选宽高以点为单位，也可传入以点为单位的 `placement: { x, y }`，从可用区域左上角定位面板左上角；位置会限制在可用区域内。`await Navigation.getPanelAvailableSize()` 返回可用区的 `{ width, height }`，以点为单位，排除菜单栏和 Dock。两个 API 都优先使用脚本窗口所在的显示器，其次使用鼠标所在的显示器。面板背景透明。脚本可在 JSX 中绘制半透明底色，并保持文字和控件不透明。
+在 Mac 主 App 中，普通项目可调用 `Navigation.presentPanel({ element, placement, width, height })`。位置默认 `center`，也可使用 `left`、`right` 和 `bottom`。可选宽高以点为单位，也可传入以点为单位的 `placement: { x, y }`，从可用区域左上角定位面板左上角；位置会限制在可用区域内。`await Navigation.getPanelAvailableSize()` 返回可用区的 `{ width, height }`，以点为单位，排除菜单栏和 Dock。两个 API 都优先使用脚本窗口所在的显示器，其次使用菜单栏槽位所在的显示器，再使用鼠标所在的显示器。面板背景透明。脚本可在 JSX 中绘制半透明底色，并保持文字和控件不透明。
 
 组件内调用 `Navigation.useDismiss()` 获取关闭动作，可将结果返回给等待的脚本。按 Escape 会返回 `undefined`。面板关闭后，脚本可继续执行。设置 `dismissOnClickOutside: true` 后，点击其他窗口或桌面会关闭面板，和按 Escape 一样返回 `undefined`。默认值为 `false`。重复触发同一项目快捷键会聚焦已打开的面板。
 

@@ -12,12 +12,30 @@ You create a button by providing an **action** or an **intent** and a **label**.
 |--------------------|-----------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------|
 | `title`           | `string`                                                                                      | The text label displayed on the button.                                                                                                           |
 | `systemImage`     | `string` *(optional)*                                                                         | The name of a system icon to display alongside the button's title.                                                                                |
+| `image` | `string` | Absolute path to a local image file. Use with `title` and omit `systemImage`. |
+| `label` | `VirtualNode` | A complete button label. Omit `title`, `systemImage`, `image`, and `children` when using this property. |
 | `children`        | `VirtualNode` or `VirtualNode[]`                                                              | Custom view(s) to be used as the button label instead of `title`.                                                                                 |
 | `role`            | `'destructive' \| 'cancel' \| 'close' \| 'confirm'` *(optional)*                                                       | Describes the purpose of the button. `destructive` highlights the button as performing a potentially dangerous action, while `cancel` implies dismissal. |
 | `intent`          | `AppIntent<any>`                                                                              | An intent to execute when the button is triggered. Available for `Widget` or `LiveActivity`. See the `Interactive Widget and LiveActivity`.       |
 | `action`          | `() => void`                                                                                  | A function to execute when the user triggers the button.                                                                                          |
 
 ---
+
+### Custom icons and labels
+
+In iOS and macOS app views, both `Button.image` and `Label.image` accept absolute file paths. These examples assume that `save.png` exists in the temporary directory and `save` is your action.
+
+```tsx
+const path = Path.join(FileManager.temporaryDirectory, "save.png")
+
+const saveButton = <Button title="Save" image={path} action={save} />
+const namedLabel = <Label title="Save" image={path} />
+const customButton = <Button action={save} label={
+  <Label title={<Text>Save</Text>} icon={<Image filePath={path} />} />
+} />
+```
+
+When you supply a custom `Label.icon`, the title can be a string or a view. Give the action a clear name and avoid duplicate VoiceOver announcements for decorative icons. You can also keep using the children of `Button` as its label.
 
 ### `ButtonStyle`
 Defines the visual appearance of the button.

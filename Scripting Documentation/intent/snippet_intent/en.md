@@ -1,4 +1,4 @@
-SnippetIntent is a special kind of AppIntent whose purpose is to render **interactive Snippet UI cards** inside the Shortcuts app (iOS 26+).
+SnippetIntent is a special kind of AppIntent whose purpose is to render **interactive Snippet UI cards** inside the Shortcuts app (iOS and macOS 26+).
 
 Key characteristics:
 
@@ -6,7 +6,7 @@ Key characteristics:
 2. Must specify `protocol: AppIntentProtocol.SnippetIntent`
 3. `perform()` **must return a VirtualNode (TSX UI)**
 4. Must be returned via `Intent.snippetIntent()`
-5. Must be invoked from the Shortcuts action **“Show Snippet Intent”**
+5. Must be invoked from the Shortcuts action **“Run Script and Show Snippet”**
 6. SnippetIntent is ideal for building interactive, step-based UI inside a Shortcut
 
 It is not a data-returning Intent; it is exclusively for UI rendering in Shortcuts.
@@ -15,13 +15,13 @@ It is not a data-returning Intent; it is exclusively for UI rendering in Shortcu
 
 ## 2. System Requirements
 
-**SnippetIntent requires iOS 26 or later.**
+**SnippetIntent requires iOS or macOS 26 or later.**
 
-On iOS versions earlier than 26:
+Earlier iOS and macOS versions have these limitations.
 
 * `Intent.snippetIntent()` is not available
 * `Intent.requestConfirmation()` cannot be used
-* The Shortcuts action “Show Snippet Intent” does not exist
+* The Shortcuts action “Run Script and Show Snippet” does not exist
 * SnippetIntent-type AppIntents cannot be invoked by Shortcuts
 
 ---
@@ -90,13 +90,13 @@ declare class IntentSnippetIntentValue extends IntentValue<
 }
 ```
 
-This wrapper makes the return value compatible with the Shortcuts “Show Snippet Intent” action.
+This wrapper makes the return value compatible with the Shortcuts “Run Script and Show Snippet” action.
 
 ---
 
 ## 5. Snippet Confirmation UI — `Intent.requestConfirmation`
 
-iOS 26 Snippet Framework provides built-in confirmation UI driven by SnippetIntent.
+On iOS and macOS 26 or later, Shortcuts provides built-in confirmation UI driven by SnippetIntent.
 
 ### API
 
@@ -142,13 +142,9 @@ Execution behavior:
 
 ---
 
-## 6. The “Show Snippet Intent” Action in Shortcuts (iOS 26+)
+## 6. The “Run Script and Show Snippet” Action in Shortcuts (iOS and macOS 26+)
 
-iOS 26 adds a new Shortcuts action:
-
-**Show Snippet Intent**
-
-This action is the only correct way to display SnippetIntent UI.
+Use Scripting’s **Run Script and Show Snippet** action to display the SnippetIntent result in Shortcuts.
 
 ### Comparison with Other Scripting Actions
 
@@ -156,11 +152,11 @@ This action is the only correct way to display SnippetIntent UI.
 | ----------------------------- | ------------------------------ | ---------------------- | ------------------- |
 | Run Script                    | None                           | No                     | Background logic    |
 | Run Script in App             | Fullscreen UI inside Scripting | No                     | Rich app-level UI   |
-| Show Snippet Intent (iOS 26+) | Snippet card UI                | Yes                    | SnippetIntent flows |
+| Run Script and Show Snippet (iOS and macOS 26+) | Snippet card UI                | Yes                    | SnippetIntent flows |
 
 ### Usage
 
-1. Add “Show Snippet Intent” in Shortcuts
+1. Add “Run Script and Show Snippet” in Shortcuts
 2. Select a Scripting script project
 3. The script must return `Intent.snippetIntent(...)`
 4. Shortcuts renders the UI in a Snippet card
@@ -224,7 +220,7 @@ IntentMemoryStorage should be treated as **temporary, lightweight state**.
 
 ---
 
-## 8. Full Example Combining All Features (iOS 26+)
+## 8. Full Example Combining All Features (iOS and macOS 26+)
 
 ## app_intents.tsx
 
@@ -286,7 +282,7 @@ runIntent()
 ## Shortcuts Flow
 
 1. User provides text
-2. “Show Snippet Intent” runs the script
+2. “Run Script and Show Snippet” runs the script
 3. Script displays PickColorIntent confirmation UI via requestConfirmation
 4. After confirmation, displays ShowResultIntent Snippet UI
 5. Uses IntentMemoryStorage to persist the selected color
@@ -295,13 +291,13 @@ runIntent()
 
 ## 9. Summary
 
-This document introduces all **new** Scripting features added for iOS 26+:
+Scripting provides these SnippetIntent features on iOS and macOS 26 or later.
 
 1. **SnippetIntent**
 
    * Registered using `AppIntentManager`
    * Returns TSX UI
-   * Requires iOS 26+
+   * Requires iOS or macOS 26 or later
 
 2. **Intent.snippetIntent**
 
@@ -312,7 +308,7 @@ This document introduces all **new** Scripting features added for iOS 26+:
    * Presents a confirmation Snippet UI
    * Requires SnippetIntent
 
-4. **“Show Snippet Intent” action in Shortcuts**
+4. **“Run Script and Show Snippet” action in Shortcuts**
 
    * Required to display SnippetIntent UI
 

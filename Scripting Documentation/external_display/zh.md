@@ -1,6 +1,6 @@
 # 外屏展示
 
-此外屏 API 支持 iPhone 和 iPad，由系统管理外接显示器上的非交互 scene。原生 Mac 不提供此 UIKit scene 宿主，未注册 `ExternalDisplay`。Mac 可通过 `Navigation.present()` 在普通脚本窗口中显示受支持的 JSX；将窗口移到另一显示器后，仍沿用普通窗口的行为。
+在 macOS 上，`ExternalDisplay.createPresentation()` 使用脚本窗口所在屏幕以外的第一个独立显示器，以非交互窗口展示图片。只有一块屏幕时保持等待。移动或最小化脚本窗口、切换应用后会更新展示状态。仅开启屏幕镜像不会创建独立桌面。JSX 组件 `ExternalDisplayContent` 仍需 iOS 或 iPadOS。
 
 在连接的显示器上独立展示图片，控制仍留在本机。请在控制中心连接 AirPlay **屏幕镜像**，或连接实体显示器；此 API 不选择或连接接收端。媒体输出选择与屏幕镜像是两种不同的系统操作。
 

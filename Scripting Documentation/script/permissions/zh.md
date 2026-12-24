@@ -23,10 +23,16 @@ type ScriptingApi =
   | "clipboard"
   | "fileSystem"
   | "sqlite" // macOS
+  | "cRuntime"
+  | "objcRuntime"
   | "pythonExecution"
   | "shellExecution"
   | "typeScriptExecution"
 ```
+
+`cRuntime` 用于通过 `FFI` 调用脚本自行声明的 C 函数。已有的授权同样允许脚本和依赖调用这些函数，包括可访问应用文件和硬件信息的函数。请在脚本清单中声明，或在绑定函数前调用 `await Script.requestAccess(["cRuntime"])` 并检查结果。即使关闭逐脚本权限总开关，也需要明确授权。此权限与 `objcRuntime` 分开管理。
+
+`objcRuntime` 用于动态调用 Objective-C。使用 `getClass`、显式 `.send()` 或未声明的类和成员前，需在脚本清单中声明并获得授权，或先调用 `await Script.requestAccess(["objcRuntime"])` 并检查返回值。即使关闭逐脚本权限总开关，也需要明确授权。普通方式调用已声明的 UI API 无需此权限。可在「脚本权限」中撤销。
 
 在 macOS 上，即使关闭逐脚本权限总开关，`sqlite` 也按脚本单独记录允许或拒绝。可以在「脚本权限」中撤销。数据库文件的访问还取决于文件权限以及该脚本已有权访问的目录。
 

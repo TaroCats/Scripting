@@ -1,6 +1,6 @@
 # 屏幕采集：会话与授权
 
-原生 Mac 主 App 脚本从 macOS 27 起支持此模块，需有可见脚本窗口，并使用 `scope: "display"` 或 `"system"`。每个会话均通过系统内容共享选择器和既有脚本权限授权。Mac 不支持 `scope: "app"`、选择器的麦克风/相机控件及 `addVideoEffectOutput()`，这些调用以 `notSupported` 拒绝。原生录制编辑器从脚本的 Mac 窗口打开。macOS 14–26 的 `isSupported`、`isAvailable` 为 false，操作以 `unsupportedOS` 拒绝；较早桌面采集 API 的适配仍待完成。
+原生 Mac 主 App 脚本从 macOS 27 起支持此模块，需有可见脚本窗口，并使用 `scope: "display"` 或 `"system"`。每个会话均通过系统内容共享选择器和既有脚本权限授权。Mac 会校验并忽略 iOS/iPadOS 的 `picker.showsMicrophoneControl` 和 `picker.showsCameraControl`，这两个选项都不会开启设备。将 `showsCameraControl` 设为 `true` 时，每次运行脚本只提示一次。请求 `scope: "app"` 或 `addVideoEffectOutput()` 仍会收到 `notSupported` 错误。原生录制编辑器从脚本的 Mac 窗口打开。macOS 14–26 的 `isSupported`、`isAvailable` 为 false，操作以 `unsupportedOS` 拒绝。
 
 `ScreenCapture` 是 iOS/iPadOS 27 和原生 macOS 27 及以上的全局 API，用于仍在运行的主 App 脚本。打开系统选择器、录制预览时，需要该脚本自己的可见前台界面。小组件、扩展、工作线程 JS 上下文不能展示这些界面。`isSupported` 表示运行时支持，`isAvailable` 还考虑 App 请求开关和系统当前状态；二者都不是授权结果。
 

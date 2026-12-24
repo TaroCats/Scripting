@@ -43,6 +43,19 @@
 
 ---
 
+#### **image**
+
+与 `title` 一起使用，传入本地图片文件的绝对路径。与 `systemImage` 互斥。
+
+#### **label**
+
+可传入单个自定义视图，替代标题、图标和子视图。以下两种写法都保留开关的可读名称。
+
+```tsx
+const local = <Toggle title="通知" image={path} value={enabled} />
+const custom = <Toggle label={<Label title="通知" icon={<SVG filePath={logo} />} />} value={enabled} />
+```
+
 #### **children**
 - **类型**: `(VirtualNode | undefined | null | (VirtualNode | undefined | null)[])[] | VirtualNode`
 - **描述**: 描述切换目的的自定义视图，提供比 `title` 更灵活的替代方案。

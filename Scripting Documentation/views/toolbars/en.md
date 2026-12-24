@@ -176,7 +176,7 @@ All toolbar view modifiers also support `modifiers().toolbarOverflowMenu(...)`, 
 
 ## Vertical toolbars (iOS 27.1+)
 
-- `toolbarVerticalBehavior?: "automatic" | "disabled"`: allow the system to choose the toolbar orientation, or opt out of vertical bars in favor of horizontal top/bottom bars. It does not hide toolbars. Treat it as a stable layout choice, rather than toggling it frequently as users navigate; use toolbarVisibility to hide bars.
+- `toolbarVerticalBehavior?: "automatic" | "disabled"`: allow the system to choose the toolbar orientation, or opt out of vertical bars in favor of horizontal top/bottom bars. It does not hide toolbars. Treat it as a stable layout choice, rather than toggling it frequently as users navigate; use toolbarVisibility to hide bars. Also available on macOS 27.1 or later.
 - `toolbarVerticalCompressionBehavior?: "automatic" | "prefersTabBar" | "prefersToolbarItems"`: choose which content should be preserved when vertical space is limited.
 - `axisBehavior?: "automatic" | "horizontalOnly" | "verticalPreferred"`: a property of ToolbarItem, ToolbarItemGroup, DefaultToolbarItem and ToolbarSpacer, rather than a general view modifier. It sets an item's placement preference when vertical bars are available.
 

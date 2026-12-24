@@ -176,7 +176,7 @@ type ToolBarProps = {
 
 ## 竖向工具栏（iOS 27.1+）
 
-- `toolbarVerticalBehavior?: "automatic" | "disabled"`：允许系统选择工具栏方向，或禁用竖向栏并使用顶部／底部横向栏。它不会隐藏工具栏。应作为稳定的布局选择，避免随页面状态频繁切换；隐藏栏仍使用 toolbarVisibility。
+- `toolbarVerticalBehavior?: "automatic" | "disabled"`：允许系统选择工具栏方向，或禁用竖向栏并使用顶部／底部横向栏。它不会隐藏工具栏。应作为稳定的布局选择，避免随页面状态频繁切换；隐藏栏仍使用 toolbarVisibility。macOS 27.1 或更新版本也支持此修饰符。
 - `toolbarVerticalCompressionBehavior?: "automatic" | "prefersTabBar" | "prefersToolbarItems"`：竖向空间不足时，优先保留标签栏或工具栏项目。
 - `axisBehavior?: "automatic" | "horizontalOnly" | "verticalPreferred"`：设置在 ToolbarItem、ToolbarItemGroup、DefaultToolbarItem、ToolbarSpacer 上，控制可使用竖向栏时项目的位置偏好，不是通用视图修饰符。
 

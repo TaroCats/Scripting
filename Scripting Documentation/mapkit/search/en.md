@@ -275,7 +275,7 @@ and a POI-category-driven glyph for you:
 ))}
 ```
 
-If you also pass `title` / `systemImage` / `monogram`, the marker reverts to
+If you also pass `title`, `systemImage`, `monogram`, `image`, or `label`, the marker reverts to
 the default pin (or your specified glyph) and uses your override — auto-glyph
 selection only applies when none of those are given. The two forms are mutually
 exclusive in the type system: passing both `item` and `coordinate` is a
@@ -284,6 +284,9 @@ compile-time error.
 ```tsx
 // item + custom glyph — your systemImage wins, title still defaults to item.name
 <Marker item={mapItem} systemImage="cup.and.saucer.fill" tint="systemRed" />
+
+// Use a local image and keep item.name and the original item for itemSelection.
+const localPin = <Marker item={mapItem} image={Path.join(FileManager.temporaryDirectory, "cafe.png")} />
 
 // coordinate form — you supply everything
 <Marker title="Bund" coordinate={{ latitude: 31.24, longitude: 121.49 }} />

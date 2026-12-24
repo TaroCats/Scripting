@@ -11,19 +11,19 @@ SnippetIntent 特点如下：
 2. `protocol` 必须为 `AppIntentProtocol.SnippetIntent`
 3. `perform()` 必须返回一个 `VirtualNode`（TSX UI）
 4. 在脚本中必须以 `Intent.snippetIntent()` 封装后返回
-5. Shortcuts 必须使用「Show Snippet Intent」动作才能显示 Snippet UI
+5. Shortcuts 必须使用「Run Script and Show Snippet」动作才能显示 Snippet UI
 
 ---
 
 ## 系统要求
 
-**SnippetIntent 只能在 iOS 26 及以上系统运行。**
+**SnippetIntent 支持 iOS 和 macOS 26 及以上版本。**
 
-在 iOS 26 以下环境：
+低于 26 的 iOS 或 macOS 版本有以下限制。
 
 * 无法调用 `Intent.snippetIntent`
 * 无法使用 `Intent.requestConfirmation`
-* Shortcuts 中不存在「Show Snippet Intent」动作
+* Shortcuts 中不存在「Run Script and Show Snippet」动作
 * SnippetIntent 类型的 AppIntent 不会被 Shortcuts 正常识别
 
 ---
@@ -94,13 +94,13 @@ declare class IntentSnippetIntentValue extends IntentValue<
 }
 ```
 
-封装的返回值可被 Shortcuts 的「Show Snippet Intent」动作识别并展示 UI。
+封装的返回值可被 Shortcuts 的「Run Script and Show Snippet」动作识别并展示 UI。
 
 ---
 
 ## Snippet 确认界面：Intent.requestConfirmation
 
-SnippetIntent 支持在执行逻辑中先请求用户确认某个操作。此能力同样基于 iOS 26。
+SnippetIntent 支持在执行逻辑中先请求用户确认某个操作。iOS 和 macOS 26 及以上版本均支持此能力。
 
 ```ts
 Intent.requestConfirmation(
@@ -146,13 +146,9 @@ await Intent.requestConfirmation(
 
 ---
 
-## Shortcuts 的「Show Snippet Intent」动作（iOS 26+）
+## Shortcuts 的「Run Script and Show Snippet」动作（iOS 和 macOS 26+）
 
-Shortcuts 在 iOS 26 新增动作：
-
-**Show Snippet Intent**
-
-用于展示 SnippetIntent 返回的 Snippet UI。
+在快捷指令中使用 Scripting 的「Run Script and Show Snippet」动作，即可显示 SnippetIntent 返回的卡片。
 
 ### 与其他动作对比
 
@@ -160,11 +156,11 @@ Shortcuts 在 iOS 26 新增动作：
 | ---------------------------- | -------------------- | ---------------- | ---------------- |
 | Run Script                   | 无 UI                 | 否                | 纯数据处理            |
 | Run Script in App            | Scripting App UI（前台） | 否                | 大型 UI、文件选择等      |
-| Show Snippet Intent（iOS 26+） | Snippet 卡片 UI        | 是                | SnippetIntent 场景 |
+| Run Script and Show Snippet（iOS 和 macOS 26+） | Snippet 卡片 UI        | 是                | SnippetIntent 场景 |
 
 使用方式：
 
-1. 在 Shortcuts 中添加「Show Snippet Intent」
+1. 在 Shortcuts 中添加「Run Script and Show Snippet」
 2. 选择脚本项目（需包含 intent.tsx）
 3. 脚本返回 `Intent.snippetIntent(...)`
 4. Shortcuts 显示 Snippet UI
@@ -231,7 +227,7 @@ IntentMemoryStorage 适合作为临时状态共享，不适合当作数据库使
 
 ---
 
-## 完整示例（iOS 26+）
+## 完整示例（iOS 和 macOS 26+）
 
 ## app_intents.tsx
 

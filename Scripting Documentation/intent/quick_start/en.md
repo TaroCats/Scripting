@@ -104,13 +104,15 @@ If a script supports a specific input type (e.g., text or image), it will automa
 3. Choose **Scripting** in the share sheet.
 4. Scripting will list scripts that support the selected input type.
 
+On Mac, choose **Share to Scripting** from the system share menu. If **Run in App** is enabled for a script, Scripting opens and runs its `intent.tsx` with the shared input. Otherwise, the script runs in the share extension. In either case, `Navigation.present()` displays the script’s interface in its current host. Use **Run in App** for APIs that require the main app.
+
 ---
 
 ## 6. Using Intents in the Shortcuts App
 
 You can call scripts from the Shortcuts app with or without UI:
 
-* **Run Script**: Executes the script in the background.
+* **Run Script in Shortcuts**: Runs `intent.tsx` in the background on iOS and Mac and passes the script's result to the next action. On macOS 26 and later, use `Intent.continueInForeground()` when the script needs to present a window.
 * **Run Script in App**: Executes the script in the foreground, with UI presentation support.
 
 Steps:

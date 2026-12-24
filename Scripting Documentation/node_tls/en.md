@@ -1,4 +1,4 @@
-# Certificate TLS clients (`tls` / `node:tls`)
+# TLS sockets and servers (`tls` / `node:tls`)
 
 ## Imports and runnable example
 
@@ -43,16 +43,36 @@ Use your service’s DNS name for both `host` and `servername`, its actual port,
 
 TLS 1.2–1.3 is the default range; `minVersion` and `maxVersion` accept `TLSv1.2` or `TLSv1.3`. Peer certificate chains are limited to 64 KiB and 16 certificates; oversized chains reject during the handshake. System trust applies by default. `ca` replaces system anchors with ASCII PEM certificates: a string, Uint8Array view, or array of either, at most 16 certificates and 256 KiB total. Expiry, trust and identity checks remain mandatory. `ALPNProtocols` accepts up to 16 ASCII names, each 1–255 bytes.
 
+`tls.rootCertificates` returns a frozen array of individual PEM certificates from the Mozilla CA snapshot shipped with Scripting. Default connections use the platform trust store.
+
+`createSecureContext(options)` reuses trust anchors, identities, versions and algorithms across connections or servers. Client and server identities accept PEM `cert` and `key` or PKCS#12 `pfx` with an optional `passphrase`. The colon-delimited `ciphers` option accepts TLS 1.2 expressions and the TLS 1.3 suites `TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384`, `TLS_CHACHA20_POLY1305_SHA256`, `TLS_AES_128_CCM_SHA256` and `TLS_AES_128_CCM_8_SHA256`. A list containing only TLS 1.3 suite names limits negotiation to TLS 1.3. `sigalgs` and `ecdhCurve` accept supported colon-separated names such as `rsa_pkcs1_sha256` and `X25519:P-256`.
+
+An optional `checkServerIdentity(hostname, certificate)` receives the peer chain after certificate and hostname validation. Return an `Error` to reject or `undefined` to continue. With `requestOCSP: true`, the socket emits `OCSPResponse` before `secureConnect`, with the stapled response as a Buffer or `null` when the peer did not send one.
+
 Calling `end()` closes the TLS write direction and sends `close_notify`; reads continue until the peer closes its TLS write direction. Any intervening proxy must preserve TCP half-close to support this sequence.
 
 Sockets inherit [TCP client](../node_tcp/en.md) streams, queues, timeout notifications, cancellation, half-close and script-exit cleanup. Connections use system routing, including an active VPN. Native handshake timeout is 15 seconds. Writes queued before handshake never become plaintext. Each context supports at most 32 TLS handles; queued data remains subject to TCP stream limits.
 
-`encrypted`, `authorized`, `authorizationError`, `alpnProtocol`, `servername`, `getProtocol()` and `getCipher()` describe the handshake. `getPeerCertificate()` returns the leaf certificate's raw DER and SHA-256 fingerprint; it does not expose a detailed chain. Certificate rejection reports `ERR_TLS_CERT_VERIFY_FAILED` and sets `authorizationError`. An authenticated stream may deliver valid data before a later transport error.
+`encrypted`, `authorized`, `authorizationError`, `alpnProtocol`, `servername`, `getProtocol()` and `getCipher()` describe the handshake. `getPeerCertificate()` returns the leaf certificate's raw DER, SHA-256 fingerprint and common name when available. `getPeerCertificate(true)` follows `issuerCertificate` through certificates presented by the peer. Native certificate rejection reports `ERR_TLS_CERT_VERIFY_FAILED` and sets `authorizationError`. An authenticated stream may deliver valid data before a later transport error.
 
-This is a certificate TLS client subset. Servers, direct TLSSocket construction, socket wrapping/STARTTLS, PSK, client certificates, custom verification, insecure verification bypass, cipher overrides, session resumption, renegotiation, exporters, rootCertificates and detailed certificate chains are unsupported and explicitly reject.
+On an authenticated socket, `exportKeyingMaterial(length, label, context?)` returns up to 64 KiB of connection-specific keying material for application protocols. The optional context is a Buffer of up to 16 KiB.
+
+## Listening and upgrading a stream
+
+`createServer(options, listener)` returns a server with `listen()`, `address()` and `close()`. The listener receives a `TLSSocket` on `secureConnection`. Handshake errors are reported through `tlsClientError`. Set `requestCert: true` and `ca` to authenticate clients. The server rejects missing or invalid client certificates by default when it requests them. `handshakeTimeout` controls the server-side handshake deadline, and `honorCipherOrder: false` follows the client's preference among allowed suites.
+
+Pass a binary Duplex as `connect({ socket, servername, ca })` to upgrade an existing connection, or use `new TLSSocket(socket, options)` and listen for its `secure` event. A custom Duplex must support half-close. For STARTTLS, finish exchanging plaintext protocol commands and remove the previous `data` or `readable` listener before handing the stream to TLS. Continue application reads and writes on the TLS socket.
+
+## Sessions and pre-shared keys
+
+Save the Buffer emitted by `session` and pass it as `session` on a later connection with the same peer and TLS settings. `isSessionReused()` reports whether the peer accepted resumption. The Buffer is usable within the current App process. For a custom Duplex without a remote port, supply its logical peer `port` to use resumption. An unusable session leads to a full authenticated handshake. For certificate servers, `sessionTimeout` sets the lifetime in seconds and `setTicketKeys()` replaces the 48-byte ticket key for future connections.
+
+Use a synchronous `pskCallback` for TLS 1.2 or TLS 1.3 PSK. A client callback receives the server hint for TLS 1.2 or `null` for TLS 1.3 and returns `{ identity, psk }` or `null`. A server callback receives the socket and identity and returns the key or `null`. Pass keys as byte views. For TLS 1.2, include a PSK cipher such as `ECDHE-PSK-CHACHA20-POLY1305`. For TLS 1.3 external PSK, use a SHA-256 suite such as `TLS_AES_128_GCM_SHA256`. A TLS 1.3 external PSK handshake can report `isSessionReused() === true` without a saved session.
+
+Call `socket.renegotiate(options, callback)` to start an explicit renegotiation on an established TLS 1.2 connection. When a started exchange completes, the socket emits `secure` and the callback receives `null`. On a TLS 1.3 connection the call returns `false` and the callback receives an error. A server can set `requestCert` and `rejectUnauthorized` for the new handshake.
 
 [Node modules and import guide](../node_compat/en.md).
 
 ## Handling access errors
 
-Network operations check access before starting and may throw or reject with `error.code === "ERR_PRO_REQUIRED"`. Attach socket/server error handlers before connecting or listening, and catch promises from Bonjour and VPN APIs. Keep cleanup in `finally`: closing sockets and RSD sessions, stopping Bonjour resources, `VPN.stop()` and disabling `VPN.localDevVPN` remain available after access expires.
+Network operations check access before starting and may throw or reject with `error.code === "ERR_PRO_REQUIRED"`. Attach socket/server error handlers before connecting or listening, and handle Bonjour promise rejections. Close sockets and stop Bonjour resources in `finally`. Cleanup remains available after access expires.

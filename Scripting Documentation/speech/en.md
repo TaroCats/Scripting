@@ -2,7 +2,7 @@ The `Speech` interface provides a high-level API for text-to-speech (TTS) functi
 
 Mac Share scripts also expose `Speech` while the share extension is active.
 
-The native Mac app supports voice selection, speech playback and synthesis to a file via the same API. `usesApplicationAudioSession` is available on iOS. On Mac, file synthesis rejects paths the script is not allowed to write.
+The Mac app supports voice selection, playback and synthesis to a file. On macOS, `usesApplicationAudioSession` always reads as `false` and ignores writes. File synthesis rejects paths the script cannot write to.
 
 ---
 

@@ -2,7 +2,7 @@ The `Data` class represents binary data in memory and provides a wide range of m
 
 The native Mac app supports `Data.fromJPEG()` and `Data.fromPNG()` with the same `UIImage` script wrapper. Mac supplies the image through AppKit.
 
-Mac widgets and controls support `Data` for reading and writing bytes with `FileManager`. The `Data.fromJPEG()` and `Data.fromPNG()` image constructors require the Mac app.
+Mac widgets and controls support `Data` for reading and writing bytes with `FileManager`. Mac widgets, controls, share extensions and notification content extensions also support `Data.fromJPEG()` and `Data.fromPNG()`.
 
 ---
 

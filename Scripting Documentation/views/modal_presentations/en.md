@@ -68,7 +68,7 @@ sheet?: ModalPresentation | ModalPresentation[]
 
 ## Full Screen Cover
 
-Presents a modal view that covers the entire screen. Multiple views can be registered using an array of presentation objects.
+On iOS, presents a modal view that covers the entire screen. On macOS, presents the view as a sheet attached to the current window. Multiple views can be registered using an array of presentation objects.
 
 ```ts
 fullScreenCover?: ModalPresentation | ModalPresentation[]

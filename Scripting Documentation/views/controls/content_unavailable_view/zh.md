@@ -7,7 +7,7 @@
 
 1. **基于字符串的属性：**
    - `title` (string): 显示的主标题，通常描述不可用的内容。
-   - `systemImage` (string): 一个系统图标，用来直观表示内容不可用。这个图标有助于用户理解当前的状态。
+   - `systemImage` 或 `image`（string，二选一）。前者是系统符号名称，后者是本地图片的绝对路径。
    - `description` (string, 可选): 一个简短的文本描述，进一步说明不可用内容。如果不需要，可以省略。
 
 2. **基于 `VirtualNode` 的属性：**
@@ -16,6 +16,11 @@
    - `actions` (虚拟节点数组 | null, 可选): 一个可选的操作按钮或链接列表。这些操作可以是按钮、链接或其他组件，也可以设置为 `null`，如果没有操作需求。
 
 ## 示例用法
+
+```tsx
+<ContentUnavailableView title="没有文档" image={path} description="请先创建文档。" />
+```
+
 
 ### 1. 使用字符串的简单示例
 
@@ -77,7 +82,7 @@ function View({documents}: {documents: {name: string}[]}) {
 - 该组件灵活，能够在列表、堆栈和其他复杂布局中使用。
 
 ## API 详情
-- **`title`** 和 **`systemImage`**: 提供一种简单的方式来显示不可用内容，使用字符串标题和系统图标。
+- `title` 可以搭配 `systemImage` 或 `image`，说明文字使用字符串。
 - **`label`** 和 **`description`**: 使用虚拟节点可以更灵活地定制标签和描述内容。
 - **`actions`**: 可选操作，允许您添加按钮或链接，引导用户执行操作，如刷新内容或跳转到其他页面。
 

@@ -127,7 +127,7 @@ console.log(Script.queryParameters.id)   // "123"
 
 ### `metadata: { ... }`
 
-当前脚本的元数据信息。
+iOS 和 macOS 上当前脚本的元数据信息。通过控制小组件的「运行脚本」按钮启动时，`index.tsx` 也能读取这些信息。
 
 * `icon`: 脚本图标，可以是系统图标(SFSymbol)名称
 * `color`: 脚本颜色，可以是十六进制颜色字符串（如 `#FF0000`）或 CSS 颜色名称（如 `"red"`）
@@ -156,6 +156,23 @@ console.log(Script.metadata.version)       // 示例: "1.2.0"
 ---
 
 ## 方法（Methods）
+
+### `Script.list(options?): Promise<ScriptListItem[]>`
+
+在 iPhone、iPad 或 Mac 的 App 内列出已安装的脚本。每项包含 `name`（脚本 API 使用的安装名）、`localizedName`（显示名）和 `entries`（支持的入口）。传入 `{ entry }` 只查询提供该入口的脚本。支持 `"widget"`、`"intent"`、`"app_intents"` 和 `"agent_provider_middleware"`。
+
+```ts
+import { Script } from "scripting"
+
+async function findScripts() {
+  const all = await Script.list()
+  const widgets = await Script.list({ entry: "widget" })
+  const middleware = await Script.list({ entry: "agent_provider_middleware" })
+  return { all, widgets, middleware }
+}
+```
+
+没有符合条件的脚本时返回空数组。不支持的筛选值报 `invalidArgument`。查询只读取入口信息，运行仍遵循对应入口的宿主规则。
 
 ### `Script.exit(result?): void`
 
@@ -202,7 +219,7 @@ process.on("uncaughtExceptionMonitor", (error, origin) => {
 
 ### `Script.run<T>(options): Promise<T | null>`
 
-在原生 Mac 上，前台脚本可以调用所选脚本库中已安装的 JavaScript、TypeScript 或 Python 项目。调用方尚未显示自己的窗口时，确认框会在启动运行的脚本库窗口打开。Python 目标在 `index.py` 中读取传入的查询参数，并返回退出值。调用授权、已保存规则、`singleMode`、查询参数和 `Script.exit(value)` 的返回值沿用 iOS 约定。已保存的调用规则可在「设置 → 脚本权限」查看。受保护项目需相应的平台运行时支持。
+在原生 Mac 上，脚本可以调用所选脚本库中已安装的 JavaScript、TypeScript 或 Python 项目，即使调用方没有可见窗口。需要确认时，确认框使用可用的前台窗口。JavaScript 和 TypeScript 目标只在主动呈现界面时打开窗口。Python 目标需获准执行当前安装的项目，然后从 `index.py` 读取查询参数并返回退出值。已保存的调用规则可在「设置 → 脚本权限」查看。受保护项目需相应的平台运行时支持。
 
 以编程方式运行另一个脚本，并等待其结果。
 

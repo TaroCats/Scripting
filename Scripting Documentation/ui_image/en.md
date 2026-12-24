@@ -10,7 +10,7 @@ The native Mac app supports `fromPixels`, `fromRGBA`, `toPixels`, `getPixelData`
 
 The native Mac app also supports `renderingMode`, `withRenderingMode`, `withTintColor`, and `withBaselineOffset`. Tinting on Mac renders the image at its current pixel size. Use `"alwaysOriginal"` to preserve the tint in views, or `"alwaysTemplate"` to use the view’s foreground style. Use `firstTextBaseline` or `lastTextBaseline` in a stack to align an image to the baseline set by `withBaselineOffset`.
 
-`imageOrientation`, `isSymbolImage`, and `flipsForRightToLeftLayoutDirection` are currently iOS-only.
+On Mac, `imageOrientation` is `"up"` because the image is already display-oriented. `isSymbolImage` tracks images from `fromSFSymbol()` and their symbol configurations. Rasterizing a symbol clears that flag. `flipsForRightToLeftLayoutDirection` is `false` because the wrapper applies no extra mirroring.
 
 ---
 

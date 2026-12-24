@@ -18,9 +18,20 @@ type MenuProps = {
   | {
       title: string
       systemImage?: string
+      image?: never
+      label?: never
+    }
+  | {
+      title: string
+      image: string
+      systemImage?: never
+      label?: never
     }
   | {
       label: VirtualNode
+      title?: never
+      image?: never
+      systemImage?: never
     }
 )
 ```
@@ -36,12 +47,23 @@ type MenuProps = {
 
 You must specify **either** a text-based `title` or a custom `label`.
 
-#### Option 1: `title` with optional system image
+#### Option 1: `title` with an optional symbol or local image
 
 | Property      | Type                | Description                                                     |
 | ------------- | ------------------- | --------------------------------------------------------------- |
 | `title`       | `string`            | A text string describing the menu’s purpose.                    |
 | `systemImage` | `string` (optional) | The name of a system SF Symbol image to display with the title. |
+| `image` | `string` (optional) | Absolute path to a local image file. Omit `systemImage` when using it. |
+
+In iOS and macOS app views, you can use an existing image in the temporary directory. Give the menu a short, descriptive title.
+
+```tsx
+const icon = Path.join(FileManager.temporaryDirectory, "more.png")
+const menu = <Menu title="More" image={icon}>
+  <Button title="Save" action={save} />
+</Menu>
+```
+
 
 #### Option 2: `label` (custom view)
 

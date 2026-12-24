@@ -1,5 +1,5 @@
 `AppIntentManager` 用于在 **Scripting** 中注册并管理 `AppIntent`，它是 Widget、Live Activity、ControlWidget 等控件执行脚本逻辑的核心机制。
-所有的 `AppIntent` **必须** 定义在 `app_intents.tsx` 文件中，且在执行时其运行环境 `Script.env` 为 `"app_intents"`。
+所有的 `AppIntent` **必须** 定义在 `app_intents.tsx` 文件中。
 
 通过 `AppIntentManager` 注册的意图可以被 Widget / Live Activity / ControlWidget 中的 **Button** 与 **Toggle** 控件调用，以在用户交互时触发对应的脚本逻辑。
 
@@ -48,7 +48,7 @@ type AppIntentPerform<T> = (params: T) => Promise<void>
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `AppIntent` (0)            | 普通 AppIntent。用于执行一般操作的意图。                                                                                                                |
 | `AudioPlaybackIntent` (1)  | 播放、暂停或修改音频播放状态的意图。                                                                                                                       |
-| `AudioRecordingIntent` (2) | （iOS 18.0+）启动、停止或修改音频录制状态的意图。**注意**：在 iOS/iPadOS 中，当使用 `AudioRecordingIntent` 协议时，必须在开始录音时启动一个 **Live Activity** 并在录音持续时保持活跃，否则音频录制将会停止。 |
+| `AudioRecordingIntent` (2) | （iOS 和 iPadOS 18.0+）启动、停止或修改音频录制状态的意图。开始录音时必须启动 Live Activity，并保持活跃直到录音清理完成。 |
 | `LiveActivityIntent` (3)   | 启动、暂停或修改 Live Activity 的意图。                                                                                                              |
 
 ---
@@ -126,8 +126,17 @@ ControlWidget.present(
 
 ## 三、执行时环境
 
-所有通过 `AppIntentManager` 定义的 AppIntent 在执行时，`Script.env` 会自动为 `"app_intents"`。
-这意味着在 `perform` 函数中可以安全地使用适合 `"app_intents"` 环境的 API（如访问网络、更新 Live Activity 状态、触发控件刷新等）。
+Scripting 为意图创建新的脚本实例时，`Script.env` 为 `"app_intents"`。如果复用了 App 内正在运行的同一脚本实例，该实例会保留原有的 `Script.env` 和内存中的状态。
+
+请根据 `perform` 的用途选择对应的意图协议。后台回调可使用支持后台执行的 API，例如发起网络请求、更新 Live Activity 或刷新控件。
+
+### 从小组件录音
+
+1. 通过麦克风识别前，先在前台授予麦克风和语音识别权限。如果脚本也在播放音频，请先由播放流程释放会话。播放流程已准备好带麦克风输入的 `playAndRecord` 会话时，可直接复用。[语音识别](scripting://doc?title=SpeechRecognition)
+2. 用 `AppIntentProtocol.AudioRecordingIntent` 注册小组件按钮的操作。在 `perform` 开始时启动 Live Activity，确认 `await activity.start(...)` 返回 `true` 后再打开麦克风。录音期间保持活动处于活跃状态。[Apple AudioRecordingIntent](https://developer.apple.com/documentation/appintents/audiorecordingintent)
+3. 单轮识别时，可以等待最终结果、停止请求或超时，再调用 `await SpeechRecognition.stop()` 停止采集。如果识别启动失败，读取 `SpeechRecognition.lastError` 后继续执行清理。录音流程自行激活的会话由它释放，清理完成后再结束本次录音启动的 Live Activity。
+
+Live Activity 上的「停止」按钮可使用 `LiveActivityIntent` 发送停止请求，再由启动录音的流程负责清理和结束活动。跨脚本实例时，可以通过脚本会话发送停止请求，也可以用 `Storage` 保存与当前活动 ID 对应的停止标记。[主脚本会话通信](scripting://doc?title=Main%20Script%20Sessions)
 
 ---
 

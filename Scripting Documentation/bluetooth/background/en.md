@@ -1,6 +1,6 @@
 On iPhone and iPad, `BluetoothBackground` runs an installed script’s registered `bluetooth.tsx` handler for BLE Central events. An eligible event can wake Scripting or relaunch it after the system removes the app from memory.
 
-On Mac, scripts can use `BluetoothCentralManager` and `BluetoothPeripheralManager` while Scripting is running. The Mac app does not register `BluetoothBackground`. After Scripting quits, a BLE event cannot launch its `bluetooth.tsx` handler.
+On macOS, `getCapabilities()` reports `supported: false` and `restoration: "unsupported"`. `list()` returns an empty array and `get()` returns `null`. Registration, changes and background event handling fail explicitly. Foreground scripts can still use `BluetoothCentralManager` and `BluetoothPeripheralManager`.
 
 ## Registration
 

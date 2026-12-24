@@ -8,7 +8,7 @@
 - 确认界面通过传入的 **SnippetIntent** 的 UI 定义
 - 系统自动管理此流程，无需开发者处理 UI 呈现逻辑
 
-**该 API 仅可在 iOS 26 及以上系统使用。**
+**支持 iOS 和 macOS 26 及以上版本。** 在快捷指令中可用「运行脚本」请求确认。如果脚本还要返回结果卡片，请使用「Run Script and Show Snippet」。在 `app_intents.tsx` 注册确认视图，再从 `intent.tsx` 请求确认。
 
 ---
 
@@ -148,7 +148,7 @@ type Dialog =
 
 ## 完整示例代码
 
-以下示例展示如何使用 `requestConfirmation` 请求用户确认一次颜色选择，并在确认后继续执行脚本。
+在 iOS 和 macOS 26 及以上版本中，本示例使用「Run Script and Show Snippet」显示确认界面和结果卡片。如果确认后只需返回文本，可使用「运行脚本」动作，并以 `Script.exit(Intent.text(text))` 返回结果。
 
 假设你已有两个 SnippetIntent：
 
@@ -192,8 +192,7 @@ runIntent();
 
 ## 注意事项与最佳实践
 
-- **必须运行在 iOS 26+**
-  提前检查系统版本或优雅降级。
+- 检查 iOS 或 macOS 是否为 26 及以上版本。
 
 - **总是提供清晰的 dialog 文案**
   确认行为应让用户理解，不应仅依赖 Snippet UI 本身。

@@ -1,6 +1,13 @@
 通过 `SharedAudioSession`，你可以在脚本中方便地管理和操作共享音频会话（audio session）。音频会话充当脚本、Scripting 应用、操作系统和底层音频硬件之间的中介，允许你有效地配置和控制音频的行为。
 
-原生 Mac App 不提供 `SharedAudioSession`。这项限制适用于共享音频会话管理，macOS 不支持此 API 依赖的 `AVAudioSession`。
+## macOS
+
+- `configure()`、`setCategory()`、`setMode()`、`setActive()`、`setAllowHapticsAndSystemSoundsDuringRecording()` 和 `setPrefersNoInterruptionsFromSystemAlerts()` 直接完成，不改变播放行为。添加或移除监听不产生效果。
+- `outputVolume` 和 `preferredSampleRate` 读取默认输出设备的音量和标称采样率。`availableInputs` 列出 Core Audio 输入设备，`currentRoute` 返回系统默认输入和输出设备。端口类型使用 Core Audio 传输类型代码。无法读取的硬件属性会报错。
+- 可用类别、模式列表和类别选项均为空，路由共享策略为 `"unknown"`，各偏好开关和静音提示均为 `false`。
+- 读取 `category`、`mode` 或 `isOtherAudioPlaying` 会拒绝 Promise。设置采样率、选择输入、优先内置麦克风、覆盖输出或准备路由选择也会拒绝。此接口不会切换系统音频设备。
+
+## iOS
 
 ---
 
@@ -15,6 +22,8 @@
 ---
 
 ## 方法和属性
+
+`setCategory`、`setMode` 和 `setActive` 的系统错误包含 `operation`、`nativeDomain` 和 `nativeCode`。OSStatus 错误还包含 `osStatus`。系统返回 `!int`（560557684）时，错误的 `code` 为 `cannotInterruptOthers`。
 
 ### 1. **会话类别与选项**
 
@@ -166,12 +175,18 @@ console.log(prefersNoInterruptions) // 示例输出：false
 #### `setActive(active: boolean, options?: AudioSessionSetActiveOptions[])`
 激活或停用共享音频会话，可指定激活选项。
 
+- 传入 `true` 激活会话，传入 `false` 停用会话。
+- 停用时可传入 `["notifyOthersOnDeactivation"]`，由系统通知其他音频 App 可以恢复播放。
+
 ```typescript
-await SharedAudioSession.setActive(
-  true,
-  ['notifyOthersOnDeactivation']
-)
+await SharedAudioSession.setActive(true)
+// 先停止自己的音频输入或输出，再停用会话。
+await SharedAudioSession.setActive(false, ["notifyOthersOnDeactivation"])
 ```
+
+同一 Scripting App 进程中的脚本和播放器共用这个音频会话。由激活会话的流程在停止音频输入或输出后释放它。如果会话由播放服务管理，请让播放服务完成释放。
+
+播放会话仍处于激活状态时，iOS 可能拒绝在后台切换到录音类别，并返回 OSStatus `560557684`（`!int`）。即使启用了 `mixWithOthers`，也可能遇到这种情况。请先由播放服务释放会话再开始录音。如果需要同时播放与录音，请在开始播放前准备好 `playAndRecord` 会话。[语音识别](scripting://doc?title=SpeechRecognition)
 
 ---
 
@@ -217,6 +232,8 @@ for (const port of inputs) {
 #### `currentRoute`
 
 返回当前选中的输入和输出端口。
+
+会话激活后，请查看 `currentRoute.inputs` 确认录音实际使用的麦克风。可通过 `availableInputs` 查看可供选择的输入端口。类别和模式反映的是当前配置。从播放切换到录音时，请通过播放流程的释放结果确认会话已停用。
 
 ```typescript
 const route = await SharedAudioSession.currentRoute

@@ -23,10 +23,16 @@ type ScriptingApi =
   | "clipboard"
   | "fileSystem"
   | "sqlite" // macOS
+  | "cRuntime"
+  | "objcRuntime"
   | "pythonExecution"
   | "shellExecution"
   | "typeScriptExecution"
 ```
+
+Use `cRuntime` to call script-declared C functions through `FFI`. Existing grants also allow scripts and their dependencies to call functions that access app files and hardware information. Declare it in the manifest or request it with `await Script.requestAccess(["cRuntime"])` before binding a function. Explicit approval is required even when the global per-script permission setting is off. This grant is independent of `objcRuntime`.
+
+`objcRuntime` controls dynamic Objective-C calls. Before using `getClass`, explicit `.send()` or undeclared classes and members, obtain approval through the script manifest or check the result of `await Script.requestAccess(["objcRuntime"])`. Explicit approval is required even when Require Per-Script Permission is off. Ordinary calls to declared UI APIs do not need this permission. You can revoke access in Script Permissions.
 
 On macOS, `sqlite` records a separate decision for each script, even when the global per-script permission setting is off. You can revoke it in Script Permissions. The Files permission and the directories available to the script still determine which database files it can access.
 

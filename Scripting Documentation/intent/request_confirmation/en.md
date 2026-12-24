@@ -11,7 +11,7 @@ Behavior:
 - The UI is fully managed by the system.
 - The presented UI is defined by the provided SnippetIntent’s `perform()` return.
 
-**This API is only available on iOS 26 or later.**
+**Available on iOS and macOS 26 or later.** In Shortcuts, use **Run Script** to request confirmation, or **Run Script and Show Snippet** if your script also returns a result snippet. Register the confirmation view in `app_intents.tsx`, then request confirmation from `intent.tsx`.
 
 ---
 
@@ -164,7 +164,7 @@ Not recommended for:
 
 ## Complete Example
 
-Below is a full working example demonstrating how to request user confirmation using a SnippetIntent.
+On iOS and macOS 26 or later, this example uses **Run Script and Show Snippet** to show the confirmation and the result card. To request confirmation and return only text, use **Run Script** and finish with `Script.exit(Intent.text(text))`.
 
 It assumes you have two SnippetIntent AppIntents:
 
@@ -208,7 +208,7 @@ runIntent();
 
 ## Notes & Best Practices
 
-- **Requires iOS 26+** — do not call this API on earlier versions.
+- Check that iOS or macOS is running version 26 or later.
 - Always include a clear **dialog** message to improve user understanding.
 - Use for actions that require explicit approval or confirmation.
 - When possible, combine with SnippetIntent to provide a richer preview UI.

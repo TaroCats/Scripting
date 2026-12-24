@@ -15,7 +15,7 @@ await Navigation.present(<Text>Hello</Text>)
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `element` | `VirtualNode` | Required | The root view to present. |
-| `newWindow` | `boolean` | `true` | Request the usual script window on Mac, or the first independent script window on iPad when the user enables multiple windows. Pass `false` for a sheet in the originating window. A Mac background launch without a presenting window uses a script window. iPhone keeps its regular presentation. |
+| `newWindow` | `boolean` | `true` | On Mac and on iPad with multiple windows enabled, the first page opens in a script window. Pass `false` to present the first page in the originating window. Later calls from an already-presented script page open a sheet on Mac and follow the requested modal style on iPad. A Mac background launch without a presenting window uses a script window. iPhone keeps its regular presentation. |
 | `width` / `height` | `number` | System size | Optional content width and height in points. Each must be positive and finite. |
 | `modalPresentationStyle` | `ModalPresentationStyle` | `"pageSheet"` | How the page is presented. |
 | `modalTransitionStyle` | `"coverVertical" \| "crossDissolve"` | `"coverVertical"` | How the modal appears and closes. Use `"crossDissolve"` to fade in and out. |

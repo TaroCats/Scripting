@@ -2,7 +2,7 @@
 
 原生 Mac App 支持 `Data.fromJPEG()` 和 `Data.fromPNG()`，仍接收脚本中的 `UIImage` 对象。图像由 AppKit 提供。
 
-Mac 小组件和控制中心小组件可通过 `FileManager` 及 `Data` 读写二进制文件。`Data.fromJPEG()` 和 `Data.fromPNG()` 需要在 Mac 主 App 中调用。
+Mac 小组件和控制中心小组件可通过 `FileManager` 及 `Data` 读写二进制文件。Mac 小组件、控制中心小组件、分享和通知内容扩展均支持 `Data.fromJPEG()` 和 `Data.fromPNG()`。
 
 ---
 

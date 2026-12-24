@@ -151,6 +151,8 @@ Calling this function cancels the Live Photo loading request.
 
 `LivePhotoView` is a native UI component used to **display and play a Live Photo**, matching the behavior of the system Photos app.
 
+It is available in iOS and Mac app views. On Mac, use `LivePhoto.from` to load the paired still image and video files.
+
 It is purely a presentation component and does not handle loading, permissions, or persistence.
 
 ---

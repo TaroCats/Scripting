@@ -1,4 +1,4 @@
-Scripting 的 `Health` 模块可在 iPhone 和运行 iPadOS 17 或更高版本的 iPad 上读写 HealthKit 数据。macOS 没有 HealthKit 健康数据库，因此 Mac 版 Scripting 及其原生桌面小组件均无法使用 `Health`。跨平台脚本访问健康数据前，请先检查 `typeof Health !== "undefined" && Health.isHealthDataAvailable`。[Apple 的 HealthKit 可用性说明](https://developer.apple.com/documentation/healthkit/hkhealthstore/ishealthdataavailable%28%29)
+Scripting 的 `Health` 模块可在 iPhone 和运行 iPadOS 17 或更高版本的 iPad 上读写 HealthKit 数据。在 macOS 和原生桌面小组件中，`Health.isHealthDataAvailable` 为 `false`。读写操作直接拒绝，不请求权限，也不提供 HealthKit 数据类型。跨平台脚本访问健康数据前，请先检查 `typeof Health !== "undefined" && Health.isHealthDataAvailable`。[Apple 的 HealthKit 可用性说明](https://developer.apple.com/documentation/healthkit/hkhealthstore/ishealthdataavailable%28%29)
 
 ---
 

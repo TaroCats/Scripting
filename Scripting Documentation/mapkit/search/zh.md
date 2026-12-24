@@ -259,13 +259,16 @@ coordinate 当坐标、根据 POI 类别选默认 glyph:
 ))}
 ```
 
-如果再传了 `title` / `systemImage` / `monogram`,marker 会退回默认 pin 或者你
+如果再传了 `title` / `systemImage` / `monogram` / `image` / `label`,marker 会退回默认 pin 或者你
 指定的 glyph,并使用你的覆盖值 —— auto-glyph 只在这些都没传时生效。`item` 与
 `coordinate` 在类型层面互斥,同时传会编译报错。
 
 ```tsx
 // item + 自定义 glyph —— systemImage 优先,title 仍默认 item.name
 <Marker item={mapItem} systemImage="cup.and.saucer.fill" tint="systemRed" />
+
+// 使用本地图片，保留 item.name 与 itemSelection 的原始地点对象
+const localPin = <Marker item={mapItem} image={Path.join(FileManager.temporaryDirectory, "cafe.png")} />
 
 // coordinate 形式 —— 全部字段自己给
 <Marker title="外滩" coordinate={{ latitude: 31.24, longitude: 121.49 }} />

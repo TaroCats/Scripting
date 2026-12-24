@@ -144,6 +144,19 @@ Creates a symbolic link at `path` pointing to `target`.
 
 #### `copyFileSync(path: string, newPath: string): void`
 
+### Clone File
+
+#### `cloneFile(source: string, destination: string): Promise<void>`
+
+Creates a copy-on-write clone of a regular file on the same volume. The files initially share data blocks. Editing one leaves the other unchanged. Rewriting the entire clone can still require as much space as a full copy.
+
+The promise rejects if the destination already exists (`EEXIST`), the paths are on different volumes (`EXDEV`), or the file system does not support cloning (`ENOTSUP`). The operation never overwrites an existing destination or falls back to a full copy.
+
+```ts
+const dir = FileManager.documentsDirectory
+await FileManager.cloneFile(`${dir}/set.m4a`, `${dir}/set-edit.m4a`)
+```
+
 ### Read Directory
 
 #### `readDirectory(path: string, recursive?: boolean): Promise<string[]>`

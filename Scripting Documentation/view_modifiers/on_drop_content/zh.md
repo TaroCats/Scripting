@@ -152,8 +152,6 @@ return <VStack
           found = true
           attachment.loadFilePath("public.movie").then(filePath => {
             if (filePath != null) {
-              // 为安全作用域文件创建书签
-              FileManager.addFileBookmark(filePath)
               videos.push(filePath)
             }
           })
@@ -170,57 +168,9 @@ return <VStack
 
 ---
 
-## 安全作用域文件访问
+## 使用拖入的文件
 
-通过 `onDropContent` 获取的文件路径，通常属于**安全作用域资源**。
-
-这类路径在以下情况下可能失效：
-
-* `perform` 返回之后
-* App 重启
-* 脚本生命周期结束
-
-为保证后续仍可访问文件，建议在获取路径后创建文件书签。
-
----
-
-## FileManager.addFileBookmark
-
-```ts
-FileManager.addFileBookmark(path: string, name?: string): string | null
-```
-
-说明：
-
-* 为指定文件或文件夹创建安全作用域书签
-* 适用于通过 `Photos`、`onDropContent` 等 API 获取的路径
-* 返回书签名称，用于后续访问或移除
-
-示例：
-
-```ts
-const bookmarkName = FileManager.addFileBookmark(filePath)
-```
-
----
-
-## FileManager.removeFileBookmark
-
-```ts
-FileManager.removeFileBookmark(name: string): boolean
-```
-
-说明：
-
-* 移除指定名称的文件书签
-* 当不再需要访问对应文件时应及时调用
-* 返回是否成功移除
-
-示例：
-
-```ts
-FileManager.removeFileBookmark(bookmarkName)
-```
+`ItemProvider.loadFilePath(type)` 返回拖入文件的本地临时副本。该路径可在本次脚本运行中使用。若后续运行还需要这个文件，可通过 `FileManager.copyFile` 将副本保存到脚本有权限访问的持久目录。原始文件和文件夹的访问权限可在「工具 → 外部文件访问」管理。
 
 ---
 
@@ -230,5 +180,3 @@ FileManager.removeFileBookmark(bookmarkName)
 * 在 `perform` 中只负责启动加载，不要等待加载完成
 * 对图片等轻量内容可直接加载为对象
 * 对视频、音频、文档等资源优先使用文件路径
-* 对需要长期访问的文件务必创建书签
-* 在资源不再使用时移除对应书签

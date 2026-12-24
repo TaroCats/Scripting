@@ -1,6 +1,6 @@
 The `Keyboard` API, along with the `useKeyboardVisible` hook, allows you to interact with the software keyboard in the Scripting app. You can check the keyboard's visibility, hide it, listen for visibility changes, and access the current visibility state reactively in functional components.
 
-The `Keyboard` global and `useKeyboardVisible` require the iOS software keyboard and are unavailable in the native Mac app.
+On macOS, `Keyboard.visible` and `useKeyboardVisible()` always return `false`. Hiding the software keyboard and adding or removing listeners have no effect. No visibility events fire.
 
 ---
 

@@ -75,3 +75,5 @@ navigationBarBackButtonHidden?: boolean
 ## iOS 27 淡入淡出转场
 
 `navigationTransition="crossFade"` 使用系统淡入淡出导航转场，要求 iOS 27.0+；旧系统使用 `automatic`。已有 `zoom` 配置继续可用。
+
+macOS 15.0 或更高版本的 Mac App 支持 `navigationTransition="automatic"`。

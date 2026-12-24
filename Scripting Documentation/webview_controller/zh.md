@@ -2,7 +2,7 @@
 
 Mac 小组件、分享脚本和通知内容脚本支持无窗口载入网页和执行 JavaScript。`present()` 需要主 App 中的脚本窗口。
 
-在 macOS 上，同一个控制器支持后台载入、执行网页 JavaScript、用 `WebView` 组件嵌入，以及在脚本窗口或启动脚本的脚本库窗口中以面板呈现。`fullscreen` 会返回错误。传入选项或设置前可以用 `getCapabilities()` 检查支持项。Mac 的 `getSettings()` 省略 iOS 专属设置，传入不支持的选项会返回 `invalidArgument`。Mac 主 App 中的脚本 WebView 支持请求麦克风和摄像头。小组件、远程渲染和 Mac App 扩展不提供媒体采集。
+在 macOS 上，同一个控制器支持后台载入、执行网页 JavaScript、用 `WebView` 组件嵌入，以及在脚本窗口或启动脚本的脚本库窗口中以面板呈现。即使设置了 `fullscreen: true`，Mac 也会以面板呈现。可通过 `getCapabilities()` 查询支持的选项和设置。Mac 会校验并忽略 iOS 专属选项和设置，每次运行脚本时每个被忽略的键只提示一次。`getSettings()` 省略这些设置。传入未知键或为 iOS 专属设置提供无效值仍会返回 `invalidArgument`。Mac 主 App 中的脚本 WebView 支持请求麦克风和摄像头。小组件、远程渲染和 Mac App 扩展不提供媒体采集。
 
 ---
 
@@ -322,7 +322,7 @@ await webView.loadHTML(`
 
 * **选项**：
 
-  * `fullscreen`：iPhone 和 iPad 上设为 `true` 可全屏展示。Mac 上省略此项或传入 `false` 可打开弹层。
+  * `fullscreen`：iPhone 和 iPad 上设为 `true` 可全屏展示。Mac 上无论取值如何，均以面板呈现。
   * `navigationTitle`：导航栏标题（可选）。
 * **返回**：`Promise<void>`
 

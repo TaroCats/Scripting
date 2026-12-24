@@ -1,5 +1,39 @@
 These APIs allow you to display animation in a widget.
 
+## Looping widget effects with `widgetAnimation`
+
+Use the iOS widget preview to check motion. Home Screen playback is experimental on iOS 18, 26, and 27. The system may pause playback. Add the widget to the Home Screen to verify playback. This property does not apply to Lock Screen widgets or Live Activities. Reduce Motion and unsupported hosts show the original view.
+
+Choose one effect per modifier. Set `duration` to a positive number of seconds per leg. The effect loops forward by default. You can specify `repeat: "forever"` explicitly. Set `autoreverses: true` to play back and forth. A full round trip takes twice the duration.
+
+- `rotation` uses degrees.
+- `scale` uses a uniform multiplier. A value of 1 preserves the original size.
+- `opacity` ranges from 0 to 1.
+- `offset` uses x and y coordinates in points.
+
+Motion leaves layout and system tap targets in place. Allow room for movement. Keep buttons and links stationary and animate the icon inside them.
+
+```tsx
+import { HStack, Image, Widget } from "scripting"
+
+Widget.present(
+  <HStack spacing={12}>
+    <Image systemName="arrow.clockwise"
+      widgetAnimation={{ rotation: { from: 0, to: 360 }, duration: 2 }} />
+    <Image systemName="star.fill"
+      widgetAnimation={{ scale: { from: 0.6, to: 1.2 }, duration: 1, autoreverses: true }} />
+    <Image systemName="sun.max.fill"
+      widgetAnimation={{ opacity: { from: 0.3, to: 1 }, duration: 1, autoreverses: true }} />
+    <Image systemName="circle.fill"
+      widgetAnimation={{
+        offset: { from: { x: 0, y: -4 }, to: { x: 0, y: 4 } },
+        duration: 0.8,
+        autoreverses: true
+      }} />
+  </HStack>
+)
+```
+
 ## `AnimatedFrames` Component
 
 ### Description

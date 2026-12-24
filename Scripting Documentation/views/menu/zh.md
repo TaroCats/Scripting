@@ -20,9 +20,20 @@ type MenuProps = {
   | {
       title: string
       systemImage?: string
+      image?: never
+      label?: never
+    }
+  | {
+      title: string
+      image: string
+      systemImage?: never
+      label?: never
     }
   | {
       label: VirtualNode
+      title?: never
+      image?: never
+      systemImage?: never
     }
 )
 ```
@@ -38,12 +49,23 @@ type MenuProps = {
 
 开发者必须指定以下两种标签方式之一：
 
-#### 方式一：`title` 与可选的 `systemImage`
+#### 方式一：`title` 与可选的 `systemImage` 或 `image`
 
 | 属性名           | 类型           | 说明                      |
 | ------------- | ------------ | ----------------------- |
 | `title`       | `string`     | 菜单标题，描述菜单的操作内容。         |
 | `systemImage` | `string`（可选） | SF Symbols 图标名称，显示在标题旁。 |
+| `image` | `string`（可选） | 本地图片的绝对路径，与 `systemImage` 互斥。 |
+
+在 iOS 和 macOS App 中，可使用临时目录中已有的图片。用简短的标题说明菜单用途。
+
+```tsx
+const icon = Path.join(FileManager.temporaryDirectory, "more.png")
+const menu = <Menu title="更多" image={icon}>
+  <Button title="保存" action={save} />
+</Menu>
+```
+
 
 #### 方式二：`label` 自定义视图标签
 

@@ -6,12 +6,12 @@ function Example() {
     <List
       navigationTitle={"HapticFeedback"}
     >
-      {!Device.isMac && <Button
+      <Button
         title={"HapticFeedback.vibrate"}
         action={() => {
           HapticFeedback.vibrate()
         }}
-      />}
+      />
 
       <Button
         title={"HapticFeedback.lightImpact"}

@@ -3,7 +3,7 @@
 
 Mac 小组件的脚本运行时也提供 `ItemProvider`。
 
-Mac 提供者返回的图像仍以脚本 `UIImage` 对象表示。`canLoadLivePhoto()` 和 `loadLivePhoto()` 仅支持 iOS，macOS 的 `NSItemProvider` 不支持加载 `PHLivePhoto`。
+Mac 提供者返回的图像仍以脚本 `UIImage` 对象表示。在 Mac 上，`canLoadLivePhoto()` 返回 `false`，`loadLivePhoto()` 返回 `null`。从 `NSItemProvider` 加载实况照片由 iOS 提供。
 
 `ItemProvider` 支持加载对象、文本、URL、原始数据以及文件路径，并对文件访问施加了明确的安全访问边界。
 

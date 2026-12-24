@@ -14,11 +14,36 @@ It enables:
 ```ts
 type NavigationStackProps = {
   path?: Observable<string[]>
+  backGesture?: {
+    enabled?: boolean
+    onEnded?: (event: { completed: boolean }) => void
+  }
   ...
 }
 
 declare const NavigationStack: FunctionComponent<NavigationStackProps>
 ```
+
+---
+
+## Mac trackpad back gestures
+
+Pass `backGesture` to enable swiping in a Mac app script window on macOS 14 or later. Place the pointer within 28 points of the stack’s left edge and swipe right with two fingers. Enable page swipes in System Settings. You can swipe immediately without pausing. When a touch count is available, the app requires two fingers. Otherwise, a mouse that sends the same precise horizontal scroll gestures may also trigger Back. Built-in and external trackpads use the same rules. Natural scrolling does not change the required finger direction.
+
+```tsx
+<NavigationStack
+  backGesture={{
+    enabled: true,
+    onEnded: ({ completed }) => console.log(completed)
+  }}
+>
+  <NavigationLink title="Details" destination={<Text>Details</Text>} />
+</NavigationStack>
+```
+
+The host moves the page and handles snapback. Reduce Motion skips the interactive displacement. `onEnded` receives `completed: true` after one page pops, or `false` when a recognized gesture is cancelled. A bound `path` updates automatically. Do not pop it a second time. A `NavigationLink` without a bound path works too. The root page, ordinary Back button and unrecognized input do not trigger the callback.
+
+Omit the option to keep the existing behavior. Horizontal scrolling, tables and text editing take precedence. Set `enabled: false` during custom canvas interactions or text selection. Mouse drags and ordinary wheel scrolling do not trigger Back. A `DragGesture` cannot identify a two-finger swipe. The native Back button remains available with VoiceOver or when swiping is disabled or unavailable. Other platforms and widgets ignore this option.
 
 ---
 

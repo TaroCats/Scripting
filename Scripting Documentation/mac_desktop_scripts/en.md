@@ -1,43 +1,35 @@
 ### Menu bar
 
-In the project editor’s file navigator, choose **Add Menu Bar Script** to create the two entry files. Click an empty menu bar item to choose a project containing `mac_menu_bar.tsx`. To change the project or its parameter, right-click or Control-click the item and choose **Select Menu Bar Script**. With a project selected, a normal click opens its popover. Click the item again or press Escape to close it.
+Choose **Add Menu Bar Script** in the project editor to create `mac_menu_bar_status.tsx`. Enable up to five slots in Tools → Script Integrations → Menu Bar Scripts. Click an empty slot to choose a project. Right-click or Control-click any slot to configure it, edit its entry, or refresh its session. Turning off a slot keeps its script and parameters.
 
-In Tools → Script Integrations → Menu Bar Scripts, turn up to five menu bar items on or off and choose or clear their scripts. An enabled item with no script shows a default icon. Turning an item off keeps its selection and parameters. Each item can use its own JSON parameter, even when two items run the same project.
+Call `MacMenuBarStatus.present(<View />)` once per run. It resolves when the JSX has mounted in the status item. Hooks such as `useState` and `useEffect` keep the view live, and its controls handle left clicks. Keep status views compact and give icon-only buttons an accessibility label.
 
-| Entry | Purpose |
-| --- | --- |
-| `mac_menu_bar.tsx` | Call `MacMenuBar.present(<View />)` to show JSX when the item is clicked. |
-| `mac_menu_bar_status.tsx` | Optional. Return dynamic text, an SF Symbol name, or both using `Script.exit({ text, systemImage })`. Without this file, the item shows the project’s icon. |
+`MacMenuBarStatus.parameter` returns the raw JSON text for the current slot and project. It is an empty string if the slot has no saved parameter. Two slots can run the same project with separate parameters and state.
 
-Choose the project and save its JSON parameter in the same view. Both entries read the saved text from `MacMenuBar.parameter`. Leave the field empty to run without a parameter. Each slot remembers the parameter for each project. If you switch from project A to project B, B reads its own saved parameter or an empty string. Switching back restores A’s parameter.
+From a status control, use `MacMenuBar.present(<View />)` for an anchored popover, `Navigation.present` for a window, or `Navigation.presentPanel` for a floating panel. Each slot can open one top-level presentation at a time. Closing it keeps the status session running. Its promise resolves with the value passed to `Navigation.useDismiss()`, or `undefined` on normal close.
 
-The status refreshes when Scripting starts, when the slot is enabled, when you change the project or save its parameter, and when you choose **Refresh Status** from the item’s context menu. If a refresh fails, the item keeps the selected project’s last successful status in that slot.
+The popover accepts optional `{ width, height }` in points. Use positive finite values. Its minimum size is 320 × 180 points, subject to the display’s usable area. Escape, outside clicks, and switching apps dismiss it.
 
-Save `{"label":"Focus"}` as the slot’s JSON parameter and use these two files to show the same label in the menu bar and its popover. `MacMenuBar.present()` resolves when the popover closes.
-
-Pass `{ width, height }` as the optional second argument to size the popover in points. You can set either dimension independently. Values must be positive and finite. The popover uses a minimum of 320 × 180 points and fits within the display’s usable area. Use the root view’s frame alignment to position content inside the popover.
-
-Select the built-in **Menu Bar Timer** in a slot’s script settings. Save a JSON parameter such as `{"label":"Focus","minutes":25}` to set its name and duration. Use Start, Pause, Resume, and Stop in the popover. Closing the popover keeps the countdown running.
+Select the built-in **Menu Bar Timer** and save a parameter such as `{"label":"Focus","minutes":25}`. Click the countdown to open the controls. Start, pause, resume, or stop the timer there. The countdown continues in the menu bar while its popover is closed.
 
 ```tsx
 // mac_menu_bar_status.tsx
-import { MacMenuBar, Script } from "scripting"
+import { Button, MacMenuBar, MacMenuBarStatus, Text, useState } from "scripting"
 
-const options = JSON.parse(MacMenuBar.parameter.trim() || "{}")
-Script.exit({ text: options?.label ?? Script.name, systemImage: "sparkles" })
-```
+const { label = "Focus" } = JSON.parse(MacMenuBarStatus.parameter || "{}")
 
-```tsx
-// mac_menu_bar.tsx
-import { MacMenuBar, Script, Text } from "scripting"
+function Status() {
+  const [count, setCount] = useState(0)
+  return <Button title={`${label} · ${count}`} buttonStyle="plain" action={() => {
+    setCount(count + 1)
+    MacMenuBar.present(<Text>{`${label} · ${count + 1}`}</Text>, {
+      width: 360,
+      height: 200,
+    }).catch(console.error)
+  }} />
+}
 
-const options = JSON.parse(MacMenuBar.parameter.trim() || "{}")
-MacMenuBar.present(
-  <Text frame={{ maxWidth: "infinity", maxHeight: "infinity", alignment: "topLeading" }} padding={16}>
-    {options?.label ?? Script.name}
-  </Text>,
-  { width: 380, height: 240 },
-).then(() => Script.exit())
+MacMenuBarStatus.present(<Status />).catch(console.error)
 ```
 
 ### Global shortcut
@@ -46,7 +38,7 @@ Right-click a script card and choose Set Global Shortcut to record, change or re
 
 ### Floating panel
 
-In the Mac app, call `Navigation.presentPanel({ element, placement, width, height })` from a project. Placement defaults to `center` and also accepts `left`, `right`, and `bottom`. Width and height are optional and measured in points. For a custom position, pass `placement: { x, y }` in points from the upper-left corner of the usable display area. Coordinates locate the upper-left corner of the panel and are constrained to keep the panel onscreen. `await Navigation.getPanelAvailableSize()` returns `{ width, height }` in points, excluding the menu bar and Dock. Both APIs use the script window’s display when available, otherwise the pointer’s display. The panel has a transparent background. A JSX component can draw a translucent background and keep its text and controls opaque.
+In the Mac app, call `Navigation.presentPanel({ element, placement, width, height })` from a project. Placement defaults to `center` and also accepts `left`, `right`, and `bottom`. Width and height are optional and measured in points. For a custom position, pass `placement: { x, y }` in points from the upper-left corner of the usable display area. Coordinates locate the upper-left corner of the panel and are constrained to keep the panel onscreen. `await Navigation.getPanelAvailableSize()` returns `{ width, height }` in points, excluding the menu bar and Dock. Both APIs use the script window’s display when available, then the menu bar slot’s display, then the pointer’s display. The panel has a transparent background. A JSX component can draw a translucent background and keep its text and controls opaque.
 
 Use the callback from `Navigation.useDismiss()` to close the panel and return a value. Escape resolves the promise with `undefined`. The script can continue after the panel closes. Pass `dismissOnClickOutside: true` to close the panel when the user clicks another window or the desktop. This resolves with `undefined`, like Escape. The default is `false`. Repeating a project’s shortcut focuses its existing panel.
 

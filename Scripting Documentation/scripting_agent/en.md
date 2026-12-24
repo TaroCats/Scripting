@@ -9,7 +9,9 @@ Keyboard scripts require Full Access. `openNewChat` and `openSession` save a nat
 | Method | What it does |
 | --- | --- |
 | `listProviders()` | Lists the IDs, names, and model information of configured providers. |
-| `setProvider(request)` | Opens a confirmation to create or update a custom provider. Returns its public summary, or `null` if cancelled. |
+| `setProvider(request)` | Confirms a create or update for a custom provider and its optional middleware order. Returns its public summary, or `null` if cancelled. |
+| `getProviderMiddleware(providerId)` | Reads the middleware order, eligible scripts, and revision for a saved provider connection. |
+| `setProviderMiddleware(providerId, { revision, scriptNames })` | Confirms a replacement middleware order for a saved connection. Returns its new state, or `null` if cancelled. |
 | `listWorkspaces()` | Lists managed Agent workspaces. The default workspace has ID `default`. |
 | `createWorkspace(options?)` | Opens a form with optional `name`, `icon`, and `color`. Returns the saved workspace, or `null` if cancelled. |
 | `listSkills({ workspaceId?, includeDisabled? })` | Lists available skill IDs. Pass `includeDisabled: true` to include installed skills disabled in that workspace. |
@@ -54,6 +56,41 @@ main()
 ```
 
 The draft can also contain `{ type: "image", image }` with a `UIImage` or `{ type: "file", path }` with an absolute local file path your script can read. The user can review and edit the draft before sending. A new draft appears in history after the Agent saves the conversation.
+
+## Manage provider middleware
+
+Pass `middleware: { scriptNames }` alongside `config` when creating a provider. When updating, pass `middleware: { revision, scriptNames }` alongside `changes`. Omitting `middleware` starts a new provider with an empty list or preserves the existing list on update. An empty `scriptNames` clears the list. The provider and middleware changes are confirmed together.
+
+```ts
+async function createLocalProvider(scriptNames: string[]) {
+  return ScriptingAgent.setProvider({
+    operation: "create",
+    config: {
+      name: "Local Gateway",
+      baseURL: "http://127.0.0.1:8080/v1",
+      apiType: "openAIChatCompletions",
+      auth: { type: "none" },
+      models: [{ id: "local-model", contextWindow: 32768 }]
+    },
+    middleware: { scriptNames }
+  })
+}
+
+async function updateMiddleware(providerId: string, scriptNames: string[]) {
+  const { revision } = await ScriptingAgent.getProviderMiddleware(providerId)
+  return ScriptingAgent.setProviderMiddleware(providerId, { revision, scriptNames })
+}
+```
+
+Use `getProviderMiddleware` with the ID from `listProviders`. `added` follows execution order. Each item has a `scriptName` (installed name), `name` (display name), and `isAvailable`. `available` lists eligible scripts that have yet to be added, with `scriptName` and `name`. If users edit the list in your script's UI, keep the `revision` from the list they started editing. For general discovery, use `Script.list({ entry: "agent_provider_middleware" })` and pass the returned `name` values.
+
+`scriptNames` is the full list in execution order. An unchanged list whose bindings are all available returns the current state without a save prompt. Submitting an unchanged list with an unavailable entry still validates that entry. `setProviderMiddleware` works with saved built-in and custom connections. Run middleware writes from the app. They use the `scriptingAgent` permission, and the saved order applies wherever the connection is used.
+
+Scripting saves middleware names and order by connection ID in `agent-provider-middleware.json` alongside the Provider settings. The file follows the Agent Settings storage location and syncs through iCloud or WebDAV when selected. Each device uses its own installed scripts. If an entry is unavailable on the device, `isAvailable` is `false` and requests that reach it report a middleware error.
+
+A failed provider save restores the previous middleware list when the written revision still matches. An unreadable or invalid middleware file returns `storageUnavailable`.
+
+Invalid arguments and duplicate names reject the change with `invalidArgument`. An uninstalled script or a script with no valid middleware entry rejects the entire write with `middlewareUnavailable`. The error includes `scriptName` and `reason` (`notInstalled` or `missingEntry`). If the revision, provider, or installation changes while a write is pending, reread the state after `conflict` and review the new order before retrying.
 
 ## Send the initial message automatically
 

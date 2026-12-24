@@ -41,6 +41,19 @@ The `ToggleProps` type defines the configuration options for the `Toggle` compon
 
 ---
 
+#### **image**
+
+Pass an absolute path to a local image file alongside `title`. Omit `systemImage`.
+
+#### **label**
+
+Supply a single custom view in place of the title, image and children. Both examples give the toggle a readable name.
+
+```tsx
+const local = <Toggle title="Notifications" image={path} value={enabled} />
+const custom = <Toggle label={<Label title="Notifications" icon={<SVG filePath={logo} />} />} value={enabled} />
+```
+
 #### **children**
 - **Type**: `(VirtualNode | undefined | null | (VirtualNode | undefined | null)[])[] | VirtualNode`
 - **Description**: A custom view that describes the purpose of the toggle, offering a more flexible alternative to `title`.

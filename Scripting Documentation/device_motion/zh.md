@@ -1,5 +1,7 @@
 全局 API `DeviceMotion` 在 iPhone 或 iPad 主 App 的前台脚本中读取本机融合运动数据，可获取设备姿态、旋转速率和去除重力后的加速度。
 
+macOS 上，`getCapabilities()` 返回 `available: false`，频率上限为 0，参考系列表为空。`authorizationStatus` 和 `latest()` 均为 `null`。开始采样会以 `unavailable` 错误拒绝，停止采样无效果。下文的采样行为适用于 iOS 和 iPadOS。
+
 ## 检查能力并开始采样
 
 `DeviceMotion.getCapabilities()` 返回 `available`、`maxRequestedHz` 和 `referenceFrames`。可请求的频率上限为 100 Hz。要测量实际频率，请比较连续样本的时间戳。

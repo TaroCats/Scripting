@@ -1,6 +1,10 @@
 `MediaLibrary` 模块用于访问用户设备中的本地媒体资料库数据, 允许脚本查询歌曲、专辑、歌手与播放列表，并获取对应的封面图。
 
-适用于 iPhone 和 iPad。原生 Mac App 无法访问此系统媒体资料库接口。
+适用于 iPhone、iPad 和 Mac 主应用。查询需要 Scripting PRO。
+
+在 Mac 上，首次查询时系统可能会请求音乐资料库访问权限。若用户拒绝，查询的 Promise 会被拒绝。脚本只能读取元数据和封面，不能控制「音乐」App。Mac 不提供 `SystemMusicPlayer`。
+
+Mac 上请使用当前资料库返回的十进制字符串 `persistentID`。时长以秒为单位，不返回 `playbackStoreID`。播放列表仅包含可见列表，排除文件夹和资料库总表。列表中的曲目数和查询结果只计歌曲。
 
 使用前请注意：
 
@@ -175,7 +179,7 @@ type SongFilter = {
 
 说明：
 
-* 支持精确匹配过滤
+* 文本字段支持部分匹配，`persistentID` 按 ID 精确匹配。
 * 可组合多个字段
 
 ---
@@ -398,4 +402,4 @@ if (image) {
 * 大量查询时应使用 `limit` 控制返回数量。
 * 对于播放场景，建议仅保存 `persistentID`，避免缓存完整对象。
 * 获取封面图建议按需加载，不要批量预加载。
-* 若需要播放歌曲，请配合 `SystemMusicPlayer.setQueueByPersistentIDs` 使用。
+* 在 iPhone 和 iPad 上播放歌曲时，请配合 `SystemMusicPlayer.setQueueByPersistentIDs` 使用。

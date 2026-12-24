@@ -1,5 +1,9 @@
 `LiveActivity` API 允许你的脚本在 iOS 的锁屏界面以及支持的设备上的动态岛中展示实时数据。通过该 API，你可以创建、更新并结束 Live Activity，同时监听其生命周期状态和系统支持情况。
 
+macOS 上 `areActivitiesEnabled()` 返回 `false`，两种列表查询均返回空数组，`getActivityState()` 返回 `null`。`endAllActivities()` 可重复调用，始终返回 `true`，不会影响其他设备上的活动。启动和更新实时活动需在 iOS 上执行。
+
+在 macOS 上，可以调用添加和移除监听的方法。App 不会保存这些监听，也不会发送可用性或活动更新事件。
+
 本文件详细介绍 Scripting app 中的 **LiveActivity API**，包括：
 
 - Live Activity 的生命周期与核心概念
@@ -358,6 +362,8 @@ await LiveActivity.endAllActivities({ scope: "currentScript", dismissTimeInterva
 省略 `scope` 时沿用现有行为。旧版本创建的活动可能没有可验证的归属，本次批量清理会跳过这些条目。若之前已保存具体活动 ID，可照常单独结束。
 
 `end()` 返回 `true` 表示结束调用已完成。`waitForDismissal(activityId)` 等待 ActivityKit 确认移除，返回 `dismissed`、`timedOut` 或 `unknown`，默认最多等待五秒。观察结果只在当前原生进程有效。`getActivityState()` 查不到 ID 时仍返回 `null`，无法据此确认移除。`staleDate` 只将内容标为过期，倒计时归零也不会结束活动。
+
+`AudioRecordingIntent` 应先停止采集并释放本次录音管理的音频会话，再结束对应的活动。如果 `end()` 或 `endAllActivities()` 报告 `AUDIO_RECORDING_LIVE_ACTIVITY_REQUIRED`，请保持活动处于活跃状态，等管理会话的流程确认已释放后，再尝试结束本次录音的活动。[AppIntent 录音流程](scripting://doc?title=AppIntent)
 
 ---
 

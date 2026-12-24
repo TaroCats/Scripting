@@ -67,9 +67,9 @@ If the first local-network permission prompt consumes the discovery deadline, al
 ## API reference
 
 
-`supportedServiceTypes` lists the types declared by this App. Currently these include `_http._tcp`, `_scripting._tcp`, `_remotepairing._tcp` and `_remotepairing-pairable-host._tcp`. An optional trailing dot is accepted. Only `local.` services and declared types are supported; arbitrary types require an App update.
+`supportedServiceTypes` lists the types declared by this build, including `_http._tcp` and `_scripting._tcp`. An optional trailing dot is accepted. Only `local.` services and declared types are supported; arbitrary types require an App update.
 
-Use `_scripting._tcp` for custom script services; choose the service instance name with `name`. Apple pairing compatibility also requires `_remotepairing-pairable-host._tcp` to advertise a pairable host and `_remotepairing._tcp` to discover a device. These types follow Apple’s pairing protocol; scripts implement the pairing handshake.
+Use `_scripting._tcp` for custom script services. Choose the service instance name with `name`.
 
 `publish({name,type,port,txtRecord?,includePeerToPeer?})` resolves after system publication. The returned publication has read-only `name`, `type`, `domain`, `port` and an idempotent `stop()`. A name collision rejects instead of silently renaming. Port is 1–65535; a name is 1–63 UTF-8 bytes. `includePeerToPeer` defaults to false.
 
@@ -83,4 +83,5 @@ Each context supports four publications, four browsers, eight simultaneous resol
 
 ## Handling access errors
 
-Network operations check access before starting and may throw or reject with `error.code === "ERR_PRO_REQUIRED"`. Attach socket/server error handlers before connecting or listening, and catch promises from Bonjour and VPN APIs. Keep cleanup in `finally`: closing sockets and RSD sessions, stopping Bonjour resources, `VPN.stop()` and disabling `VPN.localDevVPN` remain available after access expires.
+Network operations check access before starting and may throw or reject with `error.code === "ERR_PRO_REQUIRED"`. Attach socket/server error handlers before connecting or listening and handle Bonjour promise rejections. Close sockets and stop Bonjour resources in `finally`. Cleanup remains available after access expires.
+

@@ -1,5 +1,9 @@
 The `LiveActivity` API enables you to display real-time, dynamic information from your script on the Lock Screen and, where supported, in the Dynamic Island on iOS devices. It provides a structured interface to start, update, and end Live Activities, and observe their state throughout their lifecycle.
 
+On macOS, `areActivitiesEnabled()` resolves to `false`, both list queries resolve to empty arrays, and `getActivityState()` resolves to `null`. You can call `endAllActivities()` repeatedly. It resolves to `true` without changing anything on other devices. Starting or updating a Live Activity requires iOS.
+
+On macOS, you can add and remove listeners for availability and activity updates. The app does not retain these listeners or send events.
+
 This document provides a complete guide to using the **LiveActivity API** in the Scripting app, including:
 
 - Core concepts and lifecycle
@@ -360,6 +364,8 @@ await LiveActivity.endAllActivities({ scope: "currentScript", dismissTimeInterva
 Omitting `scope` keeps the existing behavior. Activities created with older versions may lack verified ownership. They are skipped by scoped cleanup. Use a previously saved activity ID to end one of those activities individually.
 
 `end()` returning `true` means the end call completed. Call `waitForDismissal(activityId)` to wait for ActivityKit to report removal. It returns `dismissed`, `timedOut`, or `unknown`, and waits up to five seconds by default. The observation is local to the native process. A missing ID in `getActivityState()` still returns `null` and cannot confirm removal. `staleDate` only marks the content as outdated. A timer reaching zero also leaves the activity running until it ends.
+
+For an `AudioRecordingIntent`, stop capture and release the recording session you manage before ending the activity for that recording. If `end()` or `endAllActivities()` reports `AUDIO_RECORDING_LIVE_ACTIVITY_REQUIRED`, keep the activity active and coordinate with the code that owns the session. After it confirms release, retry ending the specific recording activity. [AppIntent recording workflow](scripting://doc?title=AppIntent)
 
 ---
 

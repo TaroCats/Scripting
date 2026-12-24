@@ -12,12 +12,30 @@
 |----------------------|------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------|
 | `title`             | `string`                                                                                       | 按钮上显示的文本标签。                                                                                             |
 | `systemImage`       | `string` *(可选)*                                                                              | 按钮标题旁边显示的系统图标名称。                                                                                   |
+| `image` | `string` | 本地图片文件的绝对路径。与 `title` 搭配使用，与 `systemImage` 互斥。 |
+| `label` | `VirtualNode` | 完整的按钮标签。与 `title`、`systemImage`、`image` 和 `children` 互斥。 |
 | `children`          | `VirtualNode` 或 `VirtualNode[]`                                                               | 用作按钮标签的自定义视图，替代 `title`。                                                                           |
 | `role`              | `'destructive' \| 'cancel' \| 'close' \| 'confirm'` *(可选)*                                                            | 描述按钮的用途。`destructive` 用于标记执行潜在危险操作的按钮，`cancel` 表示取消操作。                                 |
 | `intent`            | `AppIntent<any>`                                                                               | 当按钮被触发时执行的意图。适用于 `Widget` 或 `LiveActivity`。详情见 `Interactive Widget and LiveActivity`。         |
 | `action`            | `() => void`                                                                                   | 用户触发按钮时执行的函数。                                                                                         |
 
 ---
+
+### 自定义图标和标签
+
+在 iOS 和 macOS App 中，`Button` 和 `Label` 的 `image` 都接受本地文件绝对路径。以下示例假设临时目录中已有 `save.png`，且 `save` 是保存操作。
+
+```tsx
+const path = Path.join(FileManager.temporaryDirectory, "save.png")
+
+const saveButton = <Button title="保存" image={path} action={save} />
+const namedLabel = <Label title="保存" image={path} />
+const customButton = <Button action={save} label={
+  <Label title={<Text>保存</Text>} icon={<Image filePath={path} />} />
+} />
+```
+
+用 `Label.icon` 自定义图标时，`title` 可以是字符串或视图。为标签提供清楚的操作名称，避免 VoiceOver 重复朗读装饰图标。也可以继续将自定义标签写在 `Button` 的子视图中。
 
 ### `ButtonStyle`
 定义按钮的视觉外观。

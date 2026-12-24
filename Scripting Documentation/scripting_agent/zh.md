@@ -9,7 +9,9 @@ Home 脚本在承载它的窗口中打开页面。Intent 操作需要页面或�
 | 方法 | 用途 |
 | --- | --- |
 | `listProviders()` | 列出已配置服务商的 ID、名称和模型信息。 |
-| `setProvider(request)` | 打开确认页面，创建或更新自定义服务商。返回公开摘要，取消时返回 `null`。 |
+| `setProvider(request)` | 一次确认创建或更新自定义服务商及其可选的中间件顺序。返回公开摘要，取消时返回 `null`。 |
+| `getProviderMiddleware(providerId)` | 读取已保存的服务商连接的中间件顺序、可添加脚本和版本。 |
+| `setProviderMiddleware(providerId, { revision, scriptNames })` | 确认并替换连接的完整中间件顺序。返回新状态，取消时返回 `null`。 |
 | `listWorkspaces()` | 列出 App 托管的 Agent 工作区。默认工作区 ID 为 `default`。 |
 | `createWorkspace(options?)` | 打开原生表单，可预填 `name`、`icon` 和 `color`。返回保存的工作区，取消时返回 `null`。 |
 | `listSkills({ workspaceId?, includeDisabled? })` | 列出可用技能 ID。传入 `includeDisabled: true` 也会列出已安装但在该工作区停用的技能。 |
@@ -54,6 +56,41 @@ main()
 ```
 
 草稿可以包含 `{ type: "image", image }`，其中 `image` 是 `UIImage`，或 `{ type: "file", path }`，其中 `path` 是脚本可读取的本地绝对路径。用户可核对并编辑草稿，再点击发送。Agent 保存聊天后，这条会话会出现在历史中。
+
+## 管理服务商中间件
+
+创建服务商时，可以在 `config` 同级传入 `middleware: { scriptNames }`。更新时，在 `changes` 同级传入 `middleware: { revision, scriptNames }`。省略 `middleware` 时，新连接的中间件列表为空，已有连接沿用当前列表。传入空 `scriptNames` 清空列表。服务商和中间件变更在同一页面确认。
+
+```ts
+async function createLocalProvider(scriptNames: string[]) {
+  return ScriptingAgent.setProvider({
+    operation: "create",
+    config: {
+      name: "本地网关",
+      baseURL: "http://127.0.0.1:8080/v1",
+      apiType: "openAIChatCompletions",
+      auth: { type: "none" },
+      models: [{ id: "local-model", contextWindow: 32768 }]
+    },
+    middleware: { scriptNames }
+  })
+}
+
+async function updateMiddleware(providerId: string, scriptNames: string[]) {
+  const { revision } = await ScriptingAgent.getProviderMiddleware(providerId)
+  return ScriptingAgent.setProviderMiddleware(providerId, { revision, scriptNames })
+}
+```
+
+将 `listProviders` 返回的 ID 传给 `getProviderMiddleware`。`added` 按执行顺序返回，每项包含安装名 `scriptName`、显示名 `name` 和是否可用 `isAvailable`。`available` 列出符合条件且尚未添加的脚本，每项包含 `scriptName` 和 `name`。如果用户在脚本界面编辑列表，保存时使用打开列表时获得的 `revision`。也可使用 `Script.list({ entry: "agent_provider_middleware" })` 发现脚本，传入其返回的 `name`。
+
+`scriptNames` 是完整的执行顺序。列表相同且所有绑定均可用时，直接返回当前状态。原样提交含有失效绑定的列表时，仍会校验该条目。`setProviderMiddleware` 支持已保存的内置和自定义连接。通过主 App 的脚本入口写入中间件，使用 `scriptingAgent` 权限。凡是使用这条连接的请求均按同一顺序执行。
+
+中间件的安装名和顺序按连接 ID 保存在服务商设置目录下的 `agent-provider-middleware.json`。该文件跟随 Agent 设置的存储位置，选择 iCloud 或 WebDAV 后会随设置同步。各设备使用本机安装的同名脚本。设备上的脚本或入口不可用时，`isAvailable` 为 `false`，请求执行到该条目时会报中间件错误。
+
+联合保存时，如果服务商保存失败且中间件版本仍与本次写入一致，Scripting 会恢复此前的列表。中间件文件无法读取或格式无效时会报 `storageUnavailable`。
+
+无效参数或重复安装名报 `invalidArgument`。脚本未安装或缺少有效入口时，整次保存报 `middlewareUnavailable`，错误附带 `scriptName` 和 `reason`（`notInstalled` 或 `missingEntry`）。等待确认期间若列表版本、连接或安装身份变化，会报 `conflict`。请重新读取状态并确认新顺序后再提交。
 
 ## 自动发送首条消息
 

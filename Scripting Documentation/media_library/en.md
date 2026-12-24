@@ -1,6 +1,10 @@
 The `MediaLibrary` module provides read-only access to the user's local media library, allowing scripts to query songs, albums, artists, and playlists, and retrieve artwork.
 
-Available on iPhone and iPad. The native Mac app does not have access to this system media-library API.
+Available on iPhone, iPad and in the Mac main app. Queries require Scripting PRO.
+
+On Mac, the first query may prompt for music library access. If access is denied, the promise rejects. Scripts can read metadata and artwork without controlling the Music app. The Mac app does not expose `SystemMusicPlayer`.
+
+On Mac, use the decimal `persistentID` strings returned by this library. Durations are in seconds. The Mac API omits `playbackStoreID` and lists visible playlists, excluding folders and the main library. Playlist counts and results include songs only.
 
 Important notes:
 
@@ -175,7 +179,7 @@ type SongFilter = {
 
 Notes:
 
-* Supports exact match filtering.
+* Text filters match part of a field. The `persistentID` filter matches a single ID.
 * Multiple fields may be combined.
 
 ---
@@ -398,4 +402,4 @@ if (image) {
 * Use `limit` to control result size for large queries.
 * For playback workflows, store `persistentID` instead of entire item objects.
 * Load artwork on demand rather than preloading in bulk.
-* To play songs, combine this module with `SystemMusicPlayer.setQueueByPersistentIDs`.
+* On iPhone and iPad, combine this module with `SystemMusicPlayer.setQueueByPersistentIDs`.

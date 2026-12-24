@@ -1,6 +1,6 @@
 The `MessageUI` namespace provides functions to detect messaging capabilities and present a system message compose view from within a script. You can send SMS or MMS messages with optional subject and attachments, depending on device capabilities.
 
-`MessageUI` requires the iOS in-app message composer and is unavailable in the native Mac app.
+On macOS, `isAvailable`, `canSendSubject` and `canSendAttachments` are `false`. Calling `present()` rejects without sending a message.
 
 ## Availability Properties
 

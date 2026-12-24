@@ -1,5 +1,15 @@
 The `controlGroupStyle` property allows you to set the visual and interactive style for control groups within your view, reflecting the look and feel found in SwiftUI. By defining a `ControlGroupStyle`, you can influence how related controls—such as buttons, toggles, or other interactable elements—are grouped and presented to the user.
 
+## Control group labels
+
+In iOS and macOS app views, `ControlGroup` can omit the label or pair `title` with `image` (an absolute local file path) or `systemImage`. Use `label` alone for a custom view. The children remain the controls in the group. The style determines whether the label appears.
+
+```tsx
+<ControlGroup title="Actions" image={path} controlGroupStyle="menu">
+  <Button title="Save" action={save} />
+</ControlGroup>
+```
+
 ## Overview
 
 In SwiftUI, you might set a `controlGroupStyle` like this:

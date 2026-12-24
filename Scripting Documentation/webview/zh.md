@@ -85,7 +85,7 @@
 #### 界面呈现
 
 - **`present(options?: { fullscreen?: boolean, navigationTitle?: string }): Promise<void>`**
-  - 以模态形式呈现 WebView。Mac 上需要先打开脚本窗口，WebView 会以弹层呈现。设置 `fullscreen: true` 会使 Promise 被拒绝。
+  - 以模态形式呈现 WebView。Mac 上需要先打开脚本窗口，即使设置了 `fullscreen: true`，WebView 也会以弹层呈现。
 
 - **`dismiss(): void`**
   - 如果 WebView 当前正在显示，关闭它。

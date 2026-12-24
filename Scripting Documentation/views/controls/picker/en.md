@@ -9,6 +9,7 @@ The `Picker` component is used to select a single value from a set of mutually e
   - `children`: The option views, where each child must have a `tag` property to indicate its value. This can be a `JSX.Element` or an array of `JSX.Element`s.
   - `title`: A string describing the option's purpose, used in certain cases.
   - `systemImage`: The name of the system image resource, used in certain cases.
+  - `image` takes an absolute path to a local image. Use it with `title`, as in `<Picker title="Category" image={path} value={selection}>`. Omit `systemImage` and `label`. The picker style determines whether the icon appears. For example, on iOS a menu-style picker in a plain VStack may show only the selected value. In a Form it can also show the icon and title.
   - `label`: A `JSX.Element` that describes the purpose of the selection, used in certain cases.
 
 ## Component Functionality

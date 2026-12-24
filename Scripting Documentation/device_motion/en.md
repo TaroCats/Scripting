@@ -1,5 +1,7 @@
 The global `DeviceMotion` API reads fused motion from the iPhone or iPad while your script runs in the foreground app. It provides orientation, rotation rate, and movement with gravity removed.
 
+On macOS, `getCapabilities()` reports `available: false`, zero Hz and no reference frames. `authorizationStatus` and `latest()` are `null`. Starting updates rejects with code `unavailable`. Stopping updates has no effect. The sampling details below apply to iOS and iPadOS.
+
 ## Check availability and start
 
 `DeviceMotion.getCapabilities()` returns `available`, `maxRequestedHz`, and `referenceFrames`. The request limit is 100 Hz. To measure the actual rate, compare successive sample timestamps.

@@ -152,8 +152,6 @@ return <VStack
           found = true
           attachment.loadFilePath("public.movie").then(filePath => {
             if (filePath != null) {
-              // Create a bookmark for the security-scoped file
-              FileManager.addFileBookmark(filePath)
               videos.push(filePath)
             }
           })
@@ -170,57 +168,9 @@ return <VStack
 
 ---
 
-## Security-Scoped File Access
+## Working with dropped files
 
-File paths obtained via `onDropContent` are typically **security-scoped resources**.
-
-These paths may become invalid when:
-
-- `perform` returns
-- The app restarts
-- The script lifecycle ends
-
-To retain long-term access, you should create a file bookmark as soon as the path is obtained.
-
----
-
-## FileManager.addFileBookmark
-
-```ts
-FileManager.addFileBookmark(path: string, name?: string): string | null
-```
-
-Description:
-
-- Creates a security-scoped bookmark for a file or folder
-- Intended for paths obtained via APIs such as `Photos` or `onDropContent`
-- Returns the bookmark name, or `null` if creation fails
-
-Example:
-
-```ts
-const bookmarkName = FileManager.addFileBookmark(filePath)
-```
-
----
-
-## FileManager.removeFileBookmark
-
-```ts
-FileManager.removeFileBookmark(name: string): boolean
-```
-
-Description:
-
-- Removes a previously created file bookmark
-- Should be called when access to the file is no longer needed
-- Returns whether the removal was successful
-
-Example:
-
-```ts
-FileManager.removeFileBookmark(bookmarkName)
-```
+`ItemProvider.loadFilePath(type)` returns a local temporary copy of the dropped file. Use that path during the current run. To keep the file for later runs, use `FileManager.copyFile` to save it in a persistent directory the script can access. Manage access to original files and folders in Tools → External File Access.
 
 ---
 
@@ -230,5 +180,3 @@ FileManager.removeFileBookmark(bookmarkName)
 - Use `perform` only to start loading, not to wait for results
 - Load images and lightweight data as objects when appropriate
 - Prefer file paths for large resources such as videos or documents
-- Create bookmarks for files that require long-term access
-- Remove bookmarks when the associated files are no longer needed

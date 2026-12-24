@@ -1,6 +1,6 @@
 `AppIntentManager` is used to **register and manage AppIntents** in the **Scripting** app. It serves as the core mechanism for executing script logic behind controls in **Widgets**, **Live Activities**, and **ControlWidgets**.
 
-All `AppIntent`s **must** be defined in the `app_intents.tsx` file. When an intent is executed, the script runs in the `"app_intents"` environment (`Script.env === "app_intents"`).
+All `AppIntent`s **must** be defined in the `app_intents.tsx` file.
 
 Once registered, these intents can be triggered by **Button** and **Toggle** controls within Widgets, Live Activities, or ControlWidgets, allowing users to define interactive behavior via script.
 
@@ -49,7 +49,7 @@ An enumeration that defines the behavior type of the intent.
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `AppIntent` (0)            | A general-purpose AppIntent for typical operations.                                                                                                                                                                                                                                                                             |
 | `AudioPlaybackIntent` (1)  | An intent that plays, pauses, or otherwise modifies audio playback.                                                                                                                                                                                                                                                             |
-| `AudioRecordingIntent` (2) | *(iOS 18.0+)* An intent that starts, stops, or modifies audio recording. **Note**: On iOS/iPadOS, when using the `AudioRecordingIntent` protocol, you must start a **Live Activity** at the beginning of the recording and keep it active for the entire session. If you don't, the recording will be automatically stopped. |
+| `AudioRecordingIntent` (2) | *(iOS and iPadOS 18.0+)* An intent that starts, stops, or modifies audio recording. Start a Live Activity at the beginning of the recording and keep it active until recording cleanup completes. |
 | `LiveActivityIntent` (3)   | An intent that starts, pauses, or modifies a Live Activity.                                                                                                                                                                                                                                                                     |
 
 ---
@@ -126,12 +126,17 @@ In a widget file (`widget.tsx`):
 
 ## 3. Execution Environment
 
-All AppIntents registered via `AppIntentManager` are executed in the `"app_intents"` environment.
-This allows safe use of APIs suitable for background execution, such as:
+When Scripting creates a new script instance to run an intent, `Script.env` is `"app_intents"`. If Scripting reuses a running instance of the same script in the app, that instance keeps its original `Script.env` and in-memory state.
 
-* Fetching data from the network
-* Controlling Live Activities
-* Triggering control view refreshes
+Choose the intent protocol according to what `perform` does. In background callbacks, use APIs that support background execution, such as network requests, Live Activity updates, and control refreshes.
+
+### Recording from a widget
+
+1. For microphone speech recognition, grant microphone and speech recognition permissions in the foreground. If the script also plays audio, have the playback code release its session before recording, or reuse its prepared `playAndRecord` session if it already has a microphone input. [SpeechRecognition](scripting://doc?title=SpeechRecognition)
+2. Register the widget button's action with `AppIntentProtocol.AudioRecordingIntent`. At the beginning of `perform`, start a Live Activity and check that `await activity.start(...)` returned `true` before opening the microphone. Keep the activity active while recording. [Apple AudioRecordingIntent](https://developer.apple.com/documentation/appintents/audiorecordingintent)
+3. For one-shot recognition, wait for the final result, a stop request, or a timeout, then stop capture with `await SpeechRecognition.stop()`. If recognition fails to start, read `SpeechRecognition.lastError` and proceed with cleanup. Release the audio session if your recording code activated it. Once cleanup finishes, end the Live Activity started for this recording.
+
+For a Stop button on the Live Activity, use a `LiveActivityIntent` to request a stop. Let the code that started recording handle cleanup and end the activity. Across script instances, you can send the request through a script session or store a stop flag keyed to the current activity ID in `Storage`. [Main Script Sessions](scripting://doc?title=Main%20Script%20Sessions)
 
 ---
 

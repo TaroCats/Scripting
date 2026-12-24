@@ -14,7 +14,9 @@ Mac 小组件脚本可以直接使用全局 `Device`，包括 `Device.systemLoca
 
 `networkInterfaces()` 在两个平台都可用，结果按系统接口名称分组，名称可能因设备而异。`batteryLevel` 和 `batteryState` 读取 Mac 的内置电池。没有内置电池时分别返回 `-1` 和 `"unknown"`；接通电源但暂停充电时也可能返回 `"unknown"`。
 
-亮度、屏幕捕获、接近传感器、方向控制与监听、`getNetworkState` 和网络变化监听目前仅在 iOS 可用。在 Mac 上，`orientation` 返回 `"unknown"`，`statusBar` 和 `interfaceOrientation` 返回 `null`，`occlusionRegions` 返回空数组。
+在 macOS 上，`proximityState` 为 `false`，两个界面方向列表均为空。设置方向、添加和移除方向或接近状态监听均不执行操作。`orientation` 返回 `'unknown'`，`statusBar` 和 `interfaceOrientation` 返回 `null`，`occlusionRegions` 为空数组。`Device.brightness` 返回 `null`。传入有效亮度值时，`Device.setBrightness()` 返回 `false`，不会更改显示器亮度。`Device.onBrightnessChanged()` 返回一个不执行任何操作的取消函数。
+
+在 macOS 上，`Device.isScreenCaptured` 返回 `null`，表示无法判断屏幕是否正在被捕获。`Device.onScreenCaptureChanged()` 返回一个不执行任何操作的取消函数，不会触发回调。
 
 ---
 
@@ -145,7 +147,7 @@ Script.exit()
 
 ## 网络状态与变化监听
 
-`Device` 和 `Dialog` 是全局 API，无需导入；用于结束脚本的 `Script` 从 `"scripting"` 导入。这三个网络方法用于主 App 中的活跃脚本。
+`Device` 和 `Dialog` 是全局 API，无需导入；用于结束脚本的 `Script` 从 `"scripting"` 导入。这三个网络方法可用于 iOS 和 macOS 主 App 中的活跃脚本。
 
 ```ts
 import { Script } from "scripting"
@@ -185,7 +187,7 @@ void main()
 
 `getNetworkState()` 等待真实系统路径回调，最多 10 秒；新建 monitor 不会伪造初始断网。监听异步发送初始快照，此后仅在公开字段变化时发送；同一函数重复注册会忽略。省略参数调用 `removeNetworkChangeListener()` 可移除当前 Device 对象的全部网络监听。脚本退出会清理监听和未完成查询；监听不会延长后台执行，也不保证挂起期间投递。
 
-路径 `satisfied` **不代表** Internet、目标 TCP 服务、Bonjour 或 RSD 一定可达，应实际请求验证。接口不提供 SSID、蜂窝代际或飞行模式设置。原有 `Device.networkInterfaces()` 仍用于获取接口地址列表。
+路径 `satisfied` 后仍应实际请求，验证 Internet、目标 TCP 服务和 Bonjour 的可达性。接口不提供 SSID、蜂窝代际或飞行模式设置。原有 `Device.networkInterfaces()` 仍用于获取接口地址列表。
 
 查询拒绝时可读取错误的 `code`：`ERR_NETWORK_STATE_TIMEOUT`（未收到首次系统事件）、`ERR_NETWORK_STATE_LIMIT`（超过 32 个待完成查询或 32 个不同监听）、`ERR_PLATFORM_NOT_SUPPORTED`（上下文不可用）、`ERR_PRO_REQUIRED`（访问被拒绝）。添加监听可能同步抛出适用的访问/数量错误和 `ERR_INVALID_ARG_TYPE`。移除始终可用于清理。访问被撤销后，下一次更新或调用会释放监听，不会把错误伪装成网络状态事件。
 

@@ -23,7 +23,9 @@ function Example() {
     "red", "green", "blue", "orange", "purple"
   ]
 
-  return <NavigationStack>
+  return <NavigationStack backGesture={{
+    onEnded: ({ completed }) => console.log("Back gesture completed", completed)
+  }}>
     <List
       navigationTitle={"NavigationStack with links"}
       navigationBarTitleDisplayMode={"inline"}

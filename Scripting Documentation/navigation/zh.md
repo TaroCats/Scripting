@@ -15,7 +15,7 @@ await Navigation.present(<Text>Hello</Text>)
 | 选项 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `element` | `VirtualNode` | 必填 | 要展示的根视图。 |
-| `newWindow` | `boolean` | `true` | Mac 默认使用脚本窗口；iPad 开启多窗口时，首个页面默认使用独立窗口。传 `false` 在发起运行的窗口内展示弹层。Mac 后台运行时没有宿主窗口则使用独立脚本窗口。iPhone 沿用原呈现方式。 |
+| `newWindow` | `boolean` | `true` | Mac 和启用多窗口的 iPad 默认在脚本窗口中打开首个页面。传 `false` 可在发起运行的窗口内展示首个页面。在已呈现的脚本页面中再次调用时，Mac 会打开弹层，iPad 会沿用指定的模态样式。Mac 后台运行时没有宿主窗口则使用独立脚本窗口。iPhone 沿用原呈现方式。 |
 | `width` / `height` | `number` | 系统尺寸 | 可分别指定的内容宽度和高度，单位为点，取有限正数。 |
 | `modalPresentationStyle` | `ModalPresentationStyle` | `"pageSheet"` | 页面呈现样式。 |
 | `modalTransitionStyle` | `"coverVertical" \| "crossDissolve"` | `"coverVertical"` | 模态页面的入场和关闭动画。用 `"crossDissolve"` 实现淡入淡出。 |

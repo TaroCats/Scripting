@@ -2,7 +2,7 @@
 
 Scripting 3.2.2 新增。`AirPlay`、`AVRouteDetector`、`SharedAudioSession` 和 `AVPlayer` 是原生全局 API；JSX 控件 `AirPlayRoutePicker` 从 `"scripting"` 导入。
 
-在 macOS 上，`AirPlay.presentRoutePicker()` 在脚本窗口或启动运行的脚本库窗口打开表单，`AirPlayRoutePicker` 将同一系统控件嵌入脚本界面，`AVRouteDetector` 可以检测额外的播放路由。Mac 由系统排列输出设备。`SharedAudioSession` 仅适用于 iPhone 和 iPad。
+在 macOS 上，`AirPlay.presentRoutePicker()` 在脚本窗口或启动运行的脚本库窗口打开表单，`AirPlayRoutePicker` 将同一系统控件嵌入脚本界面，`AVRouteDetector` 可以检测额外的播放路由。Mac 由系统排列输出设备。Mac 上的 `SharedAudioSession` 兼容调用不会改变音频路由。
 
 选择面板、路由检测器和新增会话操作需要主 App 脚本环境。选择与播放路由准备还要求脚本处于前台且可见。小组件、App 扩展、远程渲染和后台 JS 线程不提供这些 UI 能力。原有音频会话方法保持既有行为。
 

@@ -2,4 +2,4 @@
 
 Mac Share scripts and notification content scripts expose the same system feedback methods.
 
-On macOS, Scripting uses the system’s Force Touch feedback performer. All five impact methods use the same system impact pattern. `selection()` and `notificationSuccess()` use the alignment pattern. `notificationError()` and `notificationWarning()` use the level-change pattern. Feedback depends on the current device and system preferences. `vibrate()` throws on Mac.
+On macOS, Scripting uses the system’s Force Touch feedback performer. All five impact methods use the same system impact pattern. `selection()` and `notificationSuccess()` use the alignment pattern. `notificationError()` and `notificationWarning()` use the level-change pattern. Feedback depends on the current device and system preferences. On Mac, `vibrate()` uses the same feedback as `mediumImpact()`.

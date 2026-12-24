@@ -6,9 +6,19 @@ Scripting runs JavaScriptCore with a Node compatibility layer. This page describ
 
 In the Agent Shell tool, choose `action=exec` and pass the bundled runtime and its arguments separately. For example, `runtime=node`, `argv=["index.js", "hello world"]` passes one argument containing a space. The entry file and working directory must be in the approved workspace. Node uses the Agent workspace’s script permissions and the configured Shell environment. Batch runs close standard input and report output and the exit code.
 
+For CPU-heavy scripts, pass `argv=["--execution=background", "index.js"]`. The job runs on a separate thread with the same workspace file permissions. It can use CommonJS, timers, Node file APIs, and `node:net` TCP listeners. Use `--execution=main` for the Scripting SDK, standalone TCP clients, `node:http`, TLS, worker threads, or nested VM contexts. Cancellation returns control to Agent immediately. The worker is reclaimed when its current synchronous JavaScript call returns.
+
 Use `runtime=npm`, `argv=["install"]` to install dependencies from the current project, or pass package names after `install`. The package store is local to the Mac. The project’s manifest and lockfile are written in its working directory. `argv=["run", "build"]` runs the project’s build script, including its pre- and post-scripts. A plain Node invocation in a package script uses the bundled runtime. Shell expressions, pipelines, shell files and commands typed in the terminal use the macOS shell and its configured executables.
 
-The Mac runtime includes the bundled JavaScript modules, Buffer, timers and applicable native crypto and file operations. The socket, TLS, Bonjour, worker and nested VM APIs described below apply to the full iOS/iPadOS runtime.
+The Mac runtime includes the bundled JavaScript modules, Buffer, timers and applicable native crypto and file operations. See the compatibility table for individual modules and execution contexts.
+
+## Starting a background job from a script
+
+Call the global `Node.start("./server", { execution: "background" })` in a script running in the main Scripting app on iPhone, iPad, or Mac. The path is relative to the script project. The extension is optional, or you can specify `.ts`, `.js`, `.cjs`, or `.mjs`. The program can use `import`, `import()`, `require()`, and installed npm dependencies. Scripting reuses valid compiled output and compiles changed files as needed.
+
+Jobs run on a separate thread by default. On iPhone and iPad, jobs pause when the system suspends the app. Pass `args` to supply values in `process.argv` after the entry path. See [Node.start](../node_start/en.md).
+
+Await `Node.start()` inside an async function to get a job handle. The server's `listening` event reports when the port is ready. Use `await job.stop()` to wait for listeners and connections to close, and `await job.wait()` to get the exit result and bounded output. When a script ends, it stops the jobs it started.
 
 ## Where to import from
 
@@ -63,7 +73,7 @@ console.log(process.version, process.platform, process.cwd())
 | `http` | Streaming responses with `request/get`; `createServer` supports streaming HTTP/1.1 requests and responses, persistent connections, and graceful or forced closure | Servers require the full script runtime. Client Agent/socket fields are simplified. Server protocol upgrades are unavailable. |
 | `https` | `request/get` with system HTTPS networking | `https.createServer` shares the HTTP adapter and does **not** configure certificate TLS. Use Scripting's separate HttpServer TLS API for HTTPS hosting |
 | `net` | TCP `Socket/connect/createConnection`, streams, `Server/createServer`, numeric IPv4/IPv6 listening | Full App main-context server, bounded resources, no Unix sockets/UDP/cluster. [Complete local echo example](../node_tcp/en.md) |
-| `tls` | Verified certificate TLS client `connect`, secureConnect, streams, SNI/ALPN/custom CA | No TLS server, STARTTLS/socket wrapping, PSK or insecure certificate bypass. [Complete HTTPS example](../node_tls/en.md) |
+| `tls` | Verified clients, TLS servers, STARTTLS over a Duplex, session resumption, PSK, TLS 1.2 renegotiation and TLS 1.3 cipher selection | See [Node TLS](../node_tls/en.md) for supported suites and authentication options. |
 | `timers`, `timers/promises` | Timeout/Immediate handles, abortable delay, async interval, scheduler.wait/yield | Global timers return numbers; module timers return handles. No real-time or iOS background execution guarantee. [Examples](../script_timers/en.md) |
 | `process` | Global process metadata/env/argv/cwd, nextTick, hrtime, shell I/O adapters where provided | No OS process management; nextTick uses the JSC microtask queue rather than V8's separate priority queue |
 | `vm` | `Script`, createContext/isContext, runInContext/runInNewContext/runInThisContext | Same VM with isolated globals; not a security boundary or worker. `compileFunction` is unsupported |

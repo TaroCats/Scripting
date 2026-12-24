@@ -126,6 +126,21 @@ pos.positionedByUser    // 最近一次变化是否由用户手势触发
 `systemImage` 与 `monogram` 互斥。`tint` 接受桥层统一的颜色字符串(系统色、
 `"#RRGGBB"`、`"rgba(...)"` 等)。
 
+可用 `image` 指定本地图片的绝对路径，包括临时目录中的文件。请先将图片写入该路径。`title` 可省略。需要自定义标签时，在 `label` 中传入 `Label`，也可以传入返回 `Label` 的函数组件。
+
+```tsx
+const path = Path.join(FileManager.temporaryDirectory, "cafe.png")
+const pin = <Marker coordinate={point} title="咖啡店" image={path} />
+const custom = <Marker
+  coordinate={point}
+  label={<Label title="集合点" icon={<SVG code={svg} />} />}
+/>
+```
+
+`image` 与 `systemImage`、`monogram`、`label` 互斥。使用 `label` 时，标题和图标都由标签提供，省略外层 `title`、`image`、`systemImage` 和 `monogram`。MapKit 控制气泡内的图标大小与着色。需要完全自定义外形或布局时，请使用 `Annotation`。
+
+同一地点动态切换图标或标签时，如果旧图案未及时刷新，可给不同显示模式设置不同的 `key`，例如 `key={mode}`。用于选择的 `tag` 保持不变。
+
 ### `MapPolyline`
 
 ```tsx

@@ -4,7 +4,7 @@ The API respects system permissions, user-selected accuracy levels, and platform
 
 ## macOS
 
-The Mac app uses Core Location for coordinates, location updates and geocoding. Grant both per-script Location permission and system Location Services access. A heading read may return no value. The heading stream, iOS background location mode, background indicator and map picker are unavailable on macOS. Enabling either background setting throws, and `pickFromMap()` rejects.
+The Mac app uses Core Location for coordinates, location updates and geocoding. Grant both per-script Location permission and system Location Services access. A heading read may return no value. The heading stream, iOS background location mode, background indicator and map picker are unavailable on macOS. Mac ignores `setShowsBackgroundLocationIndicator(true)` and logs a warning once per script run. `setAllowsBackgroundLocationUpdates(true)` throws, and `pickFromMap()` rejects.
 
 Mac widgets also expose `Location`. Grant the script and system permissions in the main app. Check `Location.isAuthorizedForWidgetUpdates` before requesting the current location in a widget. Mac Share scripts and notification content scripts use existing system Location Services authorization.
 

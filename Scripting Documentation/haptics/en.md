@@ -1,6 +1,6 @@
 `Haptics` exposes Core Haptics for scripts that need custom tactile patterns beyond the lightweight `HapticFeedback` helpers.
 
-Available in the iPhone, iPad, and Mac apps. Check the native capability flags before playing a pattern. On Mac, leave `audioSession` unset or pass `null` to use the native engine. `SharedAudioSession` is unavailable.
+Available in the iPhone, iPad and Mac apps and the Mac share extension. Check the hardware capability flags before playback. On Mac, passing `SharedAudioSession`, `null` or omitting `audioSession` uses the default native engine.
 
 Use `Haptics.transient()` or `Haptics.continuous()` for simple one-shot effects. Use `HapticEngine`, `HapticPattern`, `HapticEvent`, and parameter objects when you need precise timing, envelopes, dynamic parameters, AHAP data, or reusable pattern players.
 

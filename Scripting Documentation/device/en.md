@@ -14,7 +14,9 @@ In the native Mac app, `hardwareModel` is the Mac’s hardware identifier. `scre
 
 `networkInterfaces()` is available on both platforms. Network interfaces are grouped by their system interface names, which can differ across devices. `batteryLevel` and `batteryState` read the internal Mac battery. Without an internal battery, they return `-1` and `"unknown"`. A battery that is plugged in and paused may also report `"unknown"`.
 
-Brightness, screen capture, proximity APIs, orientation controls and listeners, `getNetworkState`, and network change listeners are currently iOS-only. On Mac, `orientation` is `"unknown"`, `statusBar` and `interfaceOrientation` are `null`, and `occlusionRegions` is empty.
+On macOS, `proximityState` is `false` and both interface orientation lists are empty. Setting orientations and adding or removing proximity and orientation listeners have no effect. `orientation` is `'unknown'`, `statusBar` and `interfaceOrientation` are `null`, and `occlusionRegions` is empty. `Device.brightness` returns `null`. For valid levels, `Device.setBrightness()` returns `false` without changing display brightness. `Device.onBrightnessChanged()` returns a no-op cancellation function.
+
+On macOS, `Device.isScreenCaptured` returns `null` because the capture state is unknown. `Device.onScreenCaptureChanged()` returns a no-op cancellation function and never calls the listener.
 
 ---
 
@@ -145,7 +147,7 @@ Script.exit()
 
 ## Network state and changes
 
-`Device` and `Dialog` are global APIs and need no import. Import `Script` from `"scripting"` to end the script. These methods run in an active main-app script.
+`Device` and `Dialog` are global APIs and need no import. Import `Script` from `"scripting"` to end the script. These methods run in active main-app scripts on iOS and macOS.
 
 ```ts
 import { Script } from "scripting"
@@ -185,7 +187,7 @@ The snapshot contains:
 
 `getNetworkState()` waits for an actual system path callback, with a 10-second timeout. A newly started monitor never reports a made-up initial offline value. A listener receives an asynchronous initial snapshot, then updates when these fields change; duplicate registration of the same function is ignored. `removeNetworkChangeListener()` without an argument removes all this Device object's network listeners. Listeners and pending queries are cleaned up when the script exits. Monitoring does not keep a script running in the background or guarantee delivery while suspended.
 
-A satisfied path does **not** prove Internet, a particular TCP server, Bonjour or RSD is reachable. Test the operation itself. The API does not return SSID, cellular generation or airplane-mode settings. `Device.networkInterfaces()` remains the separate address-list API.
+A satisfied path alone cannot confirm Internet, TCP server or Bonjour reachability. Test the operation itself. The API does not return SSID, cellular generation or airplane-mode settings. `Device.networkInterfaces()` remains the separate address-list API.
 
 Queries reject with an error whose `code` identifies the failure: `ERR_NETWORK_STATE_TIMEOUT` (no initial system event), `ERR_NETWORK_STATE_LIMIT` (over 32 pending queries or 32 distinct listeners), `ERR_PLATFORM_NOT_SUPPORTED` (unsupported/inactive context), or `ERR_PRO_REQUIRED` (access denied). Listener registration can throw the same applicable access/limit errors and `ERR_INVALID_ARG_TYPE`. Removal remains available for cleanup. If access is revoked, the next update or call releases monitoring; no synthetic network-state callback is emitted for that error.
 

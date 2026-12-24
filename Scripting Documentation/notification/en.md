@@ -1,6 +1,6 @@
 The `Notification` module in the **Scripting** app allows you to schedule, manage, and display local notifications with advanced trigger types, interactive actions, and rich UI capabilities.
 
-Mac widget, Share, and notification content scripts can access the notification value types and calendar and time-interval triggers. Schedule and manage notifications from a main-app script on Mac.
+Mac widget, Share, and notification content scripts use the same notification APIs as the Mac app. Scheduling uses the notification permissions granted by macOS.
 
 The native Mac app uses the same notification requests and supports calendar and time-interval triggers. `LocationNotificationTrigger` is available on iOS.
 

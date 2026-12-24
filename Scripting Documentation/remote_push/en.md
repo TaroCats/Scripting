@@ -98,7 +98,7 @@ Content-Type: application/json
 }
 ```
 
-`remaining` and `daily_limit` in the body reflect your quota after this push. The `X-Push-Limit-Remaining` response header carries the same remaining count (measured before the push) and is also present on rate-limit errors.
+An ordinary send uses one unit per account if APNs accepts at least one delivery, regardless of how many devices receive it. All definite failures release the reservation. An unresolved send without an acceptance holds one unit for that UTC day. The response body reports `remaining` and `daily_limit` after the push. The `X-Push-Limit-Remaining` header reports the balance before the push.
 
 ---
 
@@ -172,7 +172,7 @@ Returns overall and daily push statistics, including totals and success rate.
 
 ### `GET /push/logs`
 
-Returns recent push history. Accepts an optional `limit` query parameter (1–100, default 50).
+Returns recent push history. The optional `limit` counts per-device delivery logs (1–1000, default 200). Pass a full page's `next_before_id` as `before_id` to read older logs. The app applies the activity limit after grouping deliveries for the same App Store event within each thread.
 
 ```
 GET /push/logs?limit=20

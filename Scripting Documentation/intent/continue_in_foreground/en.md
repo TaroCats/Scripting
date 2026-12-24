@@ -1,4 +1,4 @@
-`Intent.continueInForeground` is an API that leverages the **iOS 26+ AppIntents framework** to request the system to bring the **Scripting app** to the foreground while a Shortcut is running.
+`Intent.continueInForeground` asks the system to bring **Scripting** to the foreground while a shortcut is running.
 
 This method is used when a script—invoked from Shortcuts—requires full UI interaction within the Scripting app (for example: presenting a form, editing content, picking files, showing a full screen navigation flow, etc.).
 
@@ -10,7 +10,7 @@ When invoked:
 
 Because this is a system-level capability of AppIntents:
 
-**This API requires iOS 26 or later.**
+**This API requires iOS 26 or macOS 26 or later.**
 
 ---
 
@@ -180,7 +180,7 @@ runIntent()
 
 ## Notes and Recommendations
 
-1. **Requires iOS 26+**
+1. **Requires iOS 26+ or macOS 26+**
    Do not call this API on older systems.
 
 2. **Use dialogs to explain why foreground interaction is required**
@@ -201,7 +201,7 @@ runIntent()
 
 `Intent.continueInForeground` enables scripts invoked from Shortcuts to request foreground execution when UI interaction is required. It is:
 
-* Based on iOS 26 AppIntents capabilities
+* Based on App Intents capabilities in iOS 26 and macOS 26
 * A system-confirmed context switch
 * Essential for workflows involving full UI interactions
 * Safely integrated via a structured `Dialog` system

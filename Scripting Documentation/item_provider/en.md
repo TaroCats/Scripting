@@ -3,7 +3,7 @@ It is commonly used in scenarios like drag and drop, file importing, and content
 
 The Mac widget script runtime also provides `ItemProvider`.
 
-In the native Mac app, images from a provider are exposed as script `UIImage` objects. `canLoadLivePhoto()` and `loadLivePhoto()` are iOS-only because macOS does not support loading `PHLivePhoto` from `NSItemProvider`.
+In the native Mac app, images from a provider are exposed as script `UIImage` objects. On Mac, `canLoadLivePhoto()` returns `false` and `loadLivePhoto()` resolves to `null`. Loading Live Photos from `NSItemProvider` is available on iOS.
 
 An `ItemProvider` does not store the data itself. Instead, it describes **how and under what constraints the data can be accessed**.
 

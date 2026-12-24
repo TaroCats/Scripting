@@ -1,6 +1,6 @@
 在 iPhone 和 iPad 上，`BluetoothBackground` 通过已安装脚本注册的 `bluetooth.tsx` 处理 BLE 中心设备事件。符合条件的事件可以唤醒 Scripting，也可以在系统回收 App 进程后重新启动它。
 
-在 Mac 上，脚本可以在 Scripting 运行期间使用 `BluetoothCentralManager` 和 `BluetoothPeripheralManager`。Mac App 未注册 `BluetoothBackground`。退出 Scripting 后，BLE 事件无法启动脚本的 `bluetooth.tsx` 处理器。
+macOS 上，`getCapabilities()` 返回 `supported: false` 和 `restoration: "unsupported"`。`list()` 返回空数组，`get()` 返回 `null`。注册、变更及后台事件处理会报错。前台脚本仍可使用 `BluetoothCentralManager` 和 `BluetoothPeripheralManager`。
 
 ## 注册
 

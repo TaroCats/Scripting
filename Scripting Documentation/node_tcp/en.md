@@ -86,4 +86,4 @@ This is a TCP subset. Unix sockets, listen hostnames, cluster/handle sharing, re
 
 ## Handling access errors
 
-Network operations check access before starting and may throw or reject with `error.code === "ERR_PRO_REQUIRED"`. Attach socket/server error handlers before connecting or listening, and catch promises from Bonjour and VPN APIs. Keep cleanup in `finally`: closing sockets and RSD sessions, stopping Bonjour resources, `VPN.stop()` and disabling `VPN.localDevVPN` remain available after access expires.
+Network operations check access before starting and may throw or reject with `error.code === "ERR_PRO_REQUIRED"`. Attach socket/server error handlers before connecting or listening, and handle Bonjour promise rejections. Close sockets and stop Bonjour resources in `finally`. Cleanup remains available after access expires.

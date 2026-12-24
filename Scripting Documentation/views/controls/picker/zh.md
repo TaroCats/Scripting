@@ -9,6 +9,7 @@
   - `children`: 选项视图，每个子元素都必须使用 `tag` 属性来标记其值，可以是一个 `JSX.Element` 或多个 `JSX.Element` 的数组。
   - `title`: 字符串类型，表示选择项的描述标题，仅在某些情况下使用。
   - `systemImage`: 系统图标的名称，仅在某些情况下使用。
+  - `image`：本地图片的绝对路径。与 `title` 搭配使用，例如 `<Picker title="分类" image={path} value={selection}>`。与 `systemImage`、`label` 互斥。图标是否可见取决于选择器样式。例如在 iOS 上，菜单样式的 Picker 在普通 VStack 中可能只显示选中值，放入 Form 后可同时显示图标和标题。
   - `label`: 用于描述选择项的 `JSX.Element` 视图，仅在某些情况下使用。
 
 ## 组件功能

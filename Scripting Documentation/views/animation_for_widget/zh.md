@@ -1,5 +1,39 @@
 这些API让你在小组件中播放动图或者使用位移和旋转动画。
 
+## 小组件循环动画 · `widgetAnimation`
+
+在 iOS 的小组件预览中查看动效。主屏播放目前在 iOS 18、26 和 27 上提供实验支持，系统可能暂停动画。请把小组件添加到主屏幕确认实际播放效果。此属性不适用于锁屏小组件或实时活动。开启“减弱动态效果”或环境不支持时，显示原始视图。
+
+每次使用选择一种效果。`duration` 表示单程秒数，必须大于零。默认持续正向循环，也可以显式写 `repeat: "forever"`。设置 `autoreverses: true` 后来回播放，完整周期是单程时间的两倍。
+
+- `rotation` 以度为单位旋转。
+- `scale` 等比缩放，1 为原始大小。
+- `opacity` 在 0 到 1 之间改变不透明度。
+- `offset` 使用以点为单位的 x 和 y 坐标。
+
+动画不改变布局或系统点击区域。请为移动范围留出空间，保持按钮或链接的位置固定，只为内部图标添加动画。
+
+```tsx
+import { HStack, Image, Widget } from "scripting"
+
+Widget.present(
+  <HStack spacing={12}>
+    <Image systemName="arrow.clockwise"
+      widgetAnimation={{ rotation: { from: 0, to: 360 }, duration: 2 }} />
+    <Image systemName="star.fill"
+      widgetAnimation={{ scale: { from: 0.6, to: 1.2 }, duration: 1, autoreverses: true }} />
+    <Image systemName="sun.max.fill"
+      widgetAnimation={{ opacity: { from: 0.3, to: 1 }, duration: 1, autoreverses: true }} />
+    <Image systemName="circle.fill"
+      widgetAnimation={{
+        offset: { from: { x: 0, y: -4 }, to: { x: 0, y: 4 } },
+        duration: 0.8,
+        autoreverses: true
+      }} />
+  </HStack>
+)
+```
+
 ## `AnimatedFrames` 组件
 
 ### 描述

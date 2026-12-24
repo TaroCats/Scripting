@@ -127,7 +127,7 @@ console.log(Script.queryParameters.id)   // "123"
 
 ### `metadata: { ... }`
 
-Metadata of the current script.
+Metadata of the current script on iOS and macOS. Running a script from a Control Widget's **Run Script** button also provides its metadata to `index.tsx`.
 
 * `icon`: The icon of the script. Can be a SFSymbol name.
 * `color`: The color of the script. Can be a hex color string like `#FF0000` or a CSS color name like `"red"`.
@@ -156,6 +156,23 @@ console.log(Script.metadata.version)       // e.g., "1.2.0"
 ---
 
 ## Methods
+
+### `Script.list(options?): Promise<ScriptListItem[]>`
+
+Lists installed scripts in the iPhone, iPad, or Mac app. Each result includes `name` (the installed name used by script APIs), `localizedName` (the display name), and `entries`. Pass `{ entry }` to return only scripts that provide the selected entry. Supported filters are `"widget"`, `"intent"`, `"app_intents"`, and `"agent_provider_middleware"`.
+
+```ts
+import { Script } from "scripting"
+
+async function findScripts() {
+  const all = await Script.list()
+  const widgets = await Script.list({ entry: "widget" })
+  const middleware = await Script.list({ entry: "agent_provider_middleware" })
+  return { all, widgets, middleware }
+}
+```
+
+An empty result means no installed scripts match. An unsupported filter rejects with `invalidArgument`. Listing a script only reads its entry metadata. The usual host restrictions still apply when running an entry.
 
 ### `Script.exit(result?): void`
 
@@ -202,7 +219,7 @@ process.on("uncaughtExceptionMonitor", (error, origin) => {
 
 ### `Script.run<T>(options): Promise<T | null>`
 
-On native Mac, a foreground script can call an installed JavaScript, TypeScript or Python project in the selected script library. If the caller has not presented its own window, the approval appears in the script library window that started the run. A Python target runs its `index.py` with the supplied query parameters and returns its exit value. Mac uses the same call approval, saved rules, `singleMode`, query parameters, and `Script.exit(value)` result as iOS. You can review saved rules in Settings → Script Permissions. Protected projects require their platform runtime support.
+On native Mac, scripts can call an installed JavaScript, TypeScript, or Python project in the selected script library, including when the caller has no visible window. When confirmation is needed, it appears in an available foreground window. JavaScript and TypeScript targets open a window only when they present an interface. A Python target needs approval to run the current installation, then reads the supplied query parameters in `index.py` and returns its exit value. You can review saved rules in Settings → Script Permissions. Protected projects require their platform runtime support.
 
 Runs another script programmatically and waits for its result.
 

@@ -33,7 +33,7 @@ Because JavaScript normally runs on the main thread, you usually do not need to 
 * A system API callback happens on a background thread and you need to update the UI
 * You want to strictly ensure that a specific piece of logic runs on the main thread
 
-This method does not return a value and does not switch back to the previous thread. It simply guarantees synchronous execution on the main thread.
+This method schedules the function on the main thread and returns immediately, without waiting for it to finish.
 
 ```ts
 Thread.runInMain(() => {
@@ -45,8 +45,9 @@ Thread.runInMain(() => {
 
 ## `Thread.runInBackground<T>(execute: () => T | Promise<T>): Promise<T>`
 
-Runs the provided function on a background thread and returns its result as a Promise.
-Once the background task completes, the result is delivered back on the thread that initiated the call (typically the main thread).
+Starts the function on a background thread and settles the outer Promise on the main thread. Inside the function, code after an `await` may resume on a different thread. Keep synchronous work that needs a background thread together in one synchronous closure.
+
+The script shares one JavaScript virtual machine. If the main thread needs to run other JavaScript in the same script, it may wait for the background function to finish.
 
 This is ideal for:
 

@@ -130,6 +130,21 @@ The following are valid children of `<Map>`:
 color strings as the rest of the bridge (system colors, `"#RRGGBB"`,
 `"rgba(...)"`, etc.).
 
+Pass an absolute path to an existing local file in `image`. The file can be in the temporary directory. The title is optional. For a custom label, pass a `Label` or a function component that returns one.
+
+```tsx
+const path = Path.join(FileManager.temporaryDirectory, "cafe.png")
+const pin = <Marker coordinate={point} title="Cafe" image={path} />
+const custom = <Marker
+  coordinate={point}
+  label={<Label title="Meet here" icon={<SVG code={svg} />} />}
+/>
+```
+
+Use `image` without `systemImage`, `monogram`, or `label`. When using `label`, supply the title and icon inside the label and omit the marker's `title`, `image`, `systemImage`, and `monogram`. MapKit controls the size and color of the glyph inside the pin. Use `Annotation` for a fully custom shape or layout.
+
+When switching the same location between different labels or icons, use a distinct `key` for each mode (for example, `key={mode}`) if the previous glyph persists. Keep the selection `tag` stable.
+
 ### `MapPolyline`
 
 ```tsx

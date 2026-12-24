@@ -67,6 +67,7 @@ Used for adapting the image resource for light/dark modes. Supported in:
 
 * **`imageUrl`** *(string | DynamicImageSource\<string\>, required)*
   The URL of the image to load. Supports dynamic sources via `DynamicImageSource`.
+  Mac desktop widgets load HTTP and HTTPS images when preparing the widget timeline.
 
 * **`placeholder`** *(VirtualNode, optional)*
   A view displayed while the image is loading.

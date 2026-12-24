@@ -28,6 +28,8 @@ import { SVG } from 'scripting'
 
 > These three props are mutually exclusive — only one should be provided.
 
+Mac desktop widgets load HTTP and HTTPS SVGs when preparing the widget timeline.
+
 ---
 
 ### Rendering Behavior (`ImageRenderingBehaviorProps`)

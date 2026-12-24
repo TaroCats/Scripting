@@ -1,11 +1,17 @@
-本节说明 `Script` 模块中与脚本最小化及恢复相关的 API，用于在 iPhone 端支持“UI 可收起但脚本实例不终止”的运行模式，以及在脚本实例存活期间对恢复与再次触发行为进行监听。
+本节说明 `Script` 模块中与脚本最小化及恢复相关的 API，用于在 iPhone 和 Mac 上支持“UI 可收起但脚本实例不终止”的运行模式，以及在脚本实例存活期间对恢复与再次触发行为进行监听。
 
 这些能力适用于：
 
 * 带有 UI 的长生命周期脚本，需要在用户收起界面后保持状态
 * 不提供 UI 但希望常驻运行的脚本，例如仅发送通知或等待外部触发
 
-在 Mac 上，`Script.supportsMinimization()` 和 `Script.isMinimized()` 返回 `false`，`Script.minimize()` 的 Promise 也返回 `false`。下拉设置和脚本最小化、恢复监听适用于 iPhone 和 iPad App。Mac 窗口可以继续使用系统自带的控制按钮。
+### Mac 独立脚本窗口
+
+在 Mac 主 App 中，点击黄色按钮、按 ⌘M 或调用 `Script.minimize()` 都会最小化独立脚本窗口并触发一次 `onMinimize`。点击运行中图标或从程序坞恢复时，原页面及其状态会保留，`onResume` 收到的 `resumeFromMinimized` 为 `true`。点击已显示窗口的运行中图标只会将窗口置前。
+
+再次点击脚本卡片或通过运行链接启动时，App 会优先复用可恢复的脚本实例。如果实例已注册 `onResume` 且当前没有窗口，点击运行中图标会传入 `resumeFromMinimized: false`，脚本可以再次调用 `Navigation.present()`。
+
+最小化仅适用于独立根窗口。附加到其他窗口的表单、浮动面板、菜单栏弹窗和扩展不支持此操作。
 
 ---
 
@@ -73,7 +79,7 @@ if (Script.isMinimized()) {
 行为规则：
 
 * 若脚本已处于最小化状态，不会重复执行
-* 若启用了多窗口模式，该方法会被忽略
+* 在 iOS 上启用多窗口模式后，该方法会被忽略
 * 返回值：
 
   * `true` 表示最小化成功
@@ -94,16 +100,18 @@ async function handleMinimize() {
 
 ### `Script.enableMinimize(enabled?: boolean): void`
 
-为脚本的**根界面**（用 `Navigation.present` 展示的第一个页面，无论是 sheet 还是全屏页面）开启“下拉关闭即最小化”。
+在 Mac 上调用 `Script.enableMinimize()` 后，点击独立根窗口的红色关闭按钮或按 ⌘W 也会最小化窗口。默认保留正常关闭行为。传入 `false` 可恢复正常关闭，黄色按钮仍能最小化。
+
+在 iOS 上，为脚本的**根界面**（用 `Navigation.present` 展示的第一个页面，无论是 sheet 还是全屏页面）开启“下拉关闭即最小化”。
 
 开启后，当用户通过**手势下拉关闭根页面**时，脚本会被最小化而不是结束：界面隐藏、脚本实例继续运行、触发 `Script.onMinimize`，并可从运行中脚本列表恢复——效果等同于调用了 `Script.minimize()`。
 
 行为规则：
 
-* 仅影响根页面的交互式下拉关闭。通过 `Navigation.useDismiss()(result)` 进行的程序化关闭仍会正常关闭页面，并以 `result` 兑现 `present` 的 promise。
+* 仅影响根页面的交互式关闭。通过 `Navigation.useDismiss()(result)` 进行的程序化关闭仍会正常关闭页面，并以 `result` 兑现 `present` 的 promise。
 * `Script.exit()` 仍会完全终止脚本。
-* 在多窗口模式下不生效。
-* 传入 `false` 可再次关闭该行为；默认值为 `true`。
+* 在 iOS 多窗口模式下不生效。
+* 默认不开启。调用时省略参数等同于传入 `true`，传入 `false` 可关闭该行为。
 * 脚本处于最小化状态时，原 `Navigation.present` 的 promise 会保持 pending（与 `Script.minimize()` 一致）。请用 `Script.onResume()` 在脚本恢复时进行处理。
 
 ```ts

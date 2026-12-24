@@ -86,4 +86,4 @@ Socket 是 Duplex，支持写回调、`drain`、`pause` / `resume`、`pipe`、�
 
 ## 处理访问错误
 
-网络操作会在开始前检查访问权限，可能抛出或拒绝并返回 `error.code === "ERR_PRO_REQUIRED"`。连接或监听前应安装 socket/server 错误回调，并捕获 Bonjour、VPN API 的 Promise 拒绝。请将清理放在 `finally` 中：访问权限到期后仍可关闭 socket 和 RSD 会话、停止 Bonjour 资源、调用 `VPN.stop()` 或关闭 `VPN.localDevVPN`。
+网络操作会在开始前检查访问权限，可能抛出或拒绝并返回 `error.code === "ERR_PRO_REQUIRED"`。连接或监听前应安装 socket/server 错误回调，并处理 Bonjour 的 Promise 拒绝。在 `finally` 中关闭 socket、停止 Bonjour 资源。访问权限到期后仍可清理。

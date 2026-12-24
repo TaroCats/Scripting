@@ -1,6 +1,6 @@
 Scripting App 中的 `Notification` 模块用于安排、管理和展示本地通知，支持多种触发方式、交互操作按钮和富交互界面（自定义 UI）。
 
-Mac 小组件、分享和通知内容扩展中的脚本可使用通知值类型、日历和时间间隔触发器。安排和管理通知请在 Mac 主 App 中运行脚本。
+Mac 小组件、分享和通知内容扩展使用与 Mac 主 App 相同的通知 API。安排通知需要获得 macOS 的通知授权。
 
 原生 Mac App 复用相同的通知请求，支持日历和时间间隔触发器。`LocationNotificationTrigger` 仅适用于 iOS。
 

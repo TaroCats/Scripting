@@ -1,6 +1,6 @@
 `AlarmManager` (iOS 26+) 是 Scripting 提供的全局 API，用于创建和管理基于 AlarmKit 的闹钟、定时器和倒计时提醒。它不需要导入，可直接在脚本中使用。
 
-原生 Mac App 不提供 `AlarmManager`。此 API 依赖 iOS 的 AlarmKit。
+在 macOS 上，`AlarmManager.isAvailable` 为 `false`，查询或修改闹钟会拒绝 Promise。创建配置或添加监听前，请先检查可用性。
 
 这个 API 适合以下场景：
 

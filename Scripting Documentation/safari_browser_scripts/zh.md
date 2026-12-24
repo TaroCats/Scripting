@@ -70,7 +70,17 @@ GM.log("loaded", location.href)
 
 `@weight` 用于控制多个匹配脚本的执行顺序，数值越大越先执行。如果没有写 `@run-at`，默认在 `document-end` 运行。
 
-`@inject-into` 默认为 `auto`。在 `auto` 下，声明了任意 `@grant`（`GM.*` 或 `Scripting.*`）的脚本运行在 **content world**（可用特权 API，与页面 JavaScript 隔离）；而 `@grant none` 或未声明 grant 的脚本运行在 **page world**（共享页面真实 `window`，可读页面全局变量）。可用 `@inject-into content` 或 `@inject-into page` 显式指定世界。`GM.*`、`Scripting.*` 和扩展消息能力只在 content world 可用；page world 下 grant 会被忽略。在 Content-Security-Policy 拦截注入脚本的页面上，`auto` 的 page-world 脚本会自动回退到 content world。
+### 注入环境与执行时机
+
+- `@inject-into page` 使用 Safari 的原生 MAIN 环境，与网页共享真实的 `window`。此模式需要 Safari 18.4 或更高版本和目标网站的访问权限。脚本可以操作页面的 `fetch` 和 `JSON.parse`，也可能受到页面代码干扰。可以读取 `GM_info`、`GM.info`，无法使用扩展的特权 API。
+- `@inject-into content` 在隔离环境运行。使用 `GM.*` 或 `Scripting.*` 时请在这里通过 `@grant` 声明权限。
+- 默认的 `auto` 将申请特权的脚本放在隔离环境。没有申请权限或声明 `@grant none` 时优先使用 MAIN。只有确认脚本尚未开始执行时才会回退到隔离环境。显式指定 `page` 时，注入失败会报错。
+
+MAIN 初次注入不创建 DOM 脚本元素。脚本自身写入 DOM、调用 `eval` 等操作仍受页面 CSP 和 Trusted Types 约束。`@require` 与正文共享函数作用域。要把变量公开给网页，请显式写到 `window` 上。
+
+`document-start` 会尽早调度。加载脚本和跨进程注入需要时间，页面首个脚本可能已经运行。匹配的 iframe 会独立执行脚本。仅在顶层执行时请添加 `@noframes`。
+
+若脚本未生效，请检查 Safari 对该网站的授权、脚本开关和匹配规则，再重新加载页面。在扩展弹窗中查看脚本状态和运行日志。`MAIN scripting.executeScript` 记录了注入结果、错误和是否回退。Safari 有时会把函数堆栈显示为 `anonymous`，可通过日志中的脚本名称定位。
 
 ---
 

@@ -75,3 +75,5 @@ In this example:
 ## iOS 27 cross-fade transition
 
 `navigationTransition="crossFade"` applies the system cross-fade navigation transition. It requires iOS 27.0+; earlier systems use `automatic`. The existing `zoom` configuration remains available.
+
+On macOS 15.0 or later, the Mac app supports `navigationTransition="automatic"`.

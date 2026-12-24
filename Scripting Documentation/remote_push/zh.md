@@ -98,7 +98,7 @@ Content-Type: application/json
 }
 ```
 
-body 中的 `remaining` 与 `daily_limit` 反映本次推送后的配额。响应头 `X-Push-Limit-Remaining` 携带相同的剩余次数（按发送前计算），并且在触发限流错误时同样会带上。
+同一账号一次普通推送只要有一台设备获 APNs 接受，就扣 1 次额度。所有设备均明确失败时不扣；没有成功且结果未明时，当天暂占 1 次额度。响应体中的 `remaining` 与 `daily_limit` 反映推送后的配额，响应头 `X-Push-Limit-Remaining` 按发送前计算。
 
 ---
 
@@ -172,7 +172,7 @@ body 中的 `remaining` 与 `daily_limit` 反映本次推送后的配额。响�
 
 ### `GET /push/logs`
 
-返回最近的推送历史。可选 `limit` 查询参数（1–100，默认 50）。
+返回最近的推送历史。可选查询参数 `limit` 按设备投递记录计数（1–1000，默认 200）。将满页响应中的 `next_before_id` 作为下一次请求的 `before_id` 可读取更早的记录。App 中的活动数量上限按合并后计数，同一分组内同一 App Store 事件的多台设备记录合并为一项活动。
 
 ```
 GET /push/logs?limit=20

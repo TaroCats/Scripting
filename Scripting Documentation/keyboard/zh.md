@@ -1,6 +1,6 @@
 `Keyboard` API 与 `useKeyboardVisible` 钩子一起，可以在 Scripting 应用中与软件键盘交互。您可以检查键盘是否可见、隐藏键盘、监听键盘的可见性变化，并在函数组件中以响应式方式访问当前可见状态。
 
-`Keyboard` 全局对象和 `useKeyboardVisible` 依赖 iOS 软件键盘，原生 Mac App 不提供这两项能力。
+在 macOS 上，`Keyboard.visible` 和 `useKeyboardVisible()` 始终返回 `false`。隐藏软件键盘、添加和移除监听均不执行操作，也不会触发可见性事件。
 
 ---
 

@@ -8,7 +8,7 @@ statusBarHidden?: boolean
 
 // 系统覆盖层(如 Home 指示器)的首选可见性。
 // "hidden" 让系统自动隐藏;"visible" 保持显示;"automatic" 交由系统决定。
-// 需要 iOS 16.0 或更高版本。
+// 需要 iOS 16.0 或更高版本，或在 Mac App 中运行。
 persistentSystemOverlays?: "automatic" | "visible" | "hidden"
 ```
 
@@ -28,7 +28,8 @@ persistentSystemOverlays?: "automatic" | "visible" | "hidden"
 
 说明:
 
-- `persistentSystemOverlays="visible"` 就是默认状态,设置它不会有可观察的变化。想看到效果请用 `"hidden"`。
+- 在 Mac 上，系统将 `persistentSystemOverlays` 应用于其支持的覆盖层。
+- 在 iOS 上，`persistentSystemOverlays="visible"` 是默认状态。使用 `"hidden"` 可让系统自动隐藏 Home 指示器。
 - iOS 不允许永久移除 Home 指示器 —— `"hidden"` 只是让它变淡并自动隐藏,手指交互时又会出现。
 
 ## 示例

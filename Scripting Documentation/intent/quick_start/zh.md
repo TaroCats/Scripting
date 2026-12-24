@@ -102,13 +102,15 @@ run()
 2. 分享列表中选择 **Scripting**。
 3. 显示支持当前输入类型的脚本列表，供用户执行。
 
+在 Mac 上，从系统分享菜单选择 **Share to Scripting**。脚本开启 **在 App 中运行** 时，Scripting 会打开并将分享内容传给脚本的 `intent.tsx`。关闭时，脚本在分享扩展中运行。两种方式都可以用 `Navigation.present()` 在当前运行环境中展示脚本界面。脚本需要调用仅在主 App 中可用的 API 时，请开启 **在 App 中运行**。
+
 ---
 
 ## 六、与 Shortcuts 集成
 
 你可以在 Shortcuts 应用中调用 Scripting 脚本：
 
-* **运行脚本（Run Script）**：后台执行，无 UI。
+* **在快捷指令中运行脚本（Run Script in Shortcuts）**：在 iOS 和 Mac 后台运行 `intent.tsx`，并将结果交给下一项操作。如果脚本需要在 macOS 26 或更高版本展示窗口，请先调用 `Intent.continueInForeground()`。
 * **在 App 中运行脚本（Run Script in App）**：前台执行，支持 UI 展示。
 
 操作步骤：

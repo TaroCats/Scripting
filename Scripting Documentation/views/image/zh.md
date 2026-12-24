@@ -65,6 +65,7 @@ type DynamicImageSource<T> = {
 
 * **`imageUrl`** *(string | DynamicImageSource\<string\>, 必填)*
   图片的网络 URL 地址。支持使用 `DynamicImageSource` 实现浅色/深色模式下切换图片。
+  Mac 桌面小组件会在准备时间线时加载 HTTP 和 HTTPS 图片。
 
 * **`placeholder`** *(VirtualNode, 可选)*
   图片加载完成前显示的占位视图。

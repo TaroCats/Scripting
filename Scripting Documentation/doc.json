@@ -28,6 +28,73 @@
         "children": [
           {
             "title": {
+              "en": "Native Pages with UIKit and AppKit",
+              "zh": "UIKit 与 AppKit 原生页面"
+            },
+            "subtitle": {
+              "en": "Added UIKit on iPhone and iPad and AppKit on Mac. Build native interfaces in TypeScript. UIKit supports full-screen pages, resizable sheets and navigation stacks.",
+              "zh": "新增 UIKit 和 AppKit 模块，可用 TypeScript 在 iPhone、iPad 和 Mac 上构建原生界面。UIKit 支持全屏展示、可调高度的 Sheet 和导航栈。"
+            },
+            "keywords": [
+              "UIKit",
+              "AppKit",
+              "UINavigationController",
+              "present",
+              "Sheet"
+            ],
+            "readme": "native_ui/"
+          },
+          {
+            "title": {
+              "en": "Widget Timelines with Widget.presentTimeline",
+              "zh": "小组件时间线 Widget.presentTimeline"
+            },
+            "subtitle": {
+              "en": "Added Widget.presentTimeline to schedule multiple widget updates in a single script run on iPhone and iPad.",
+              "zh": "新增 Widget.presentTimeline，在 iPhone 和 iPad 上运行一次脚本即可安排小组件在多个时间点切换内容。"
+            },
+            "keywords": [
+              "Widget.presentTimeline",
+              "WidgetReloadPolicy",
+              "timeline",
+              "时间线",
+              "课表"
+            ],
+            "readme": "widget/timeline/"
+          },
+          {
+            "title": {
+              "en": "Node.start on iPhone, iPad, and Mac",
+              "zh": "Node.start 后台作业"
+            },
+            "subtitle": {
+              "en": "Added Node.start to run JavaScript or TypeScript files on a separate thread on iPhone, iPad, and Mac. You can pass arguments, wait for results, and stop jobs.",
+              "zh": "新增 Node.start，iPhone、iPad 和 Mac 上的脚本可在独立线程运行 JavaScript 或 TypeScript 文件，支持传参、等待结果和停止作业。"
+            },
+            "keywords": [
+              "Node.start",
+              "NodeJob",
+              "TypeScript",
+              "background",
+              "iOS",
+              "iPadOS",
+              "Mac"
+            ],
+            "readme": "node_start/"
+          },
+          {
+            "title": {
+              "en": "Agent Provider Middleware",
+              "zh": "Agent Provider 中间件"
+            },
+            "subtitle": {
+              "en": "Added Agent provider middleware for requests including model lists, ordered middleware configuration in ScriptingAgent, and installed entry discovery in Script.list.",
+              "zh": "新增 Agent 服务商中间件，覆盖模型列表等请求，支持通过 ScriptingAgent 配置中间件顺序，并通过 Script.list 查询已安装脚本的入口。"
+            },
+            "readme": "agent_provider_middleware/"
+          },
+          {
+            "title": {
               "en": "Video Playback",
               "zh": "视频播放"
             },
@@ -388,18 +455,18 @@
             "pro": true
           },
           {
-        "title": {
-          "en": "AV1 MP4 Decoding",
-          "zh": "AV1 MP4 解码"
-        },
-        "subtitle": {
-          "en": "Choose system or software decoding and inspect the selected backend.",
-          "zh": "选择系统或软件解码，并查看实际使用的后端。"
-        },
-        "readme": "sample_buffer_rendering/av1/",
-        "example": "sample_buffer_rendering/av1/index",
-        "pro": true
-      },
+            "title": {
+              "en": "AV1 MP4 Decoding",
+              "zh": "AV1 MP4 解码"
+            },
+            "subtitle": {
+              "en": "Choose system or software decoding and inspect the selected backend.",
+              "zh": "选择系统或软件解码，并查看实际使用的后端。"
+            },
+            "readme": "sample_buffer_rendering/av1/",
+            "example": "sample_buffer_rendering/av1/index",
+            "pro": true
+          },
           {
             "title": {
               "en": "WebView Browser Controls",
@@ -634,22 +701,16 @@
           },
           {
             "title": {
-              "en": "Device Services and AFC",
-              "zh": "设备服务与 AFC"
+              "en": "Device Services",
+              "zh": "设备服务"
             },
             "subtitle": {
-              "en": "Added native device-service connections, lossless 64-bit plist integers, native RSD service-name discovery, AFC file transfers and independent service sessions. Matching RSD tunnels can be shared across scripts; close now releases only the calling handle. See the updated LocalDevVPN documentation.",
-              "zh": "新增原生设备服务连接、64 位 plist 整数无损读写、原生 RSD 服务名称发现、AFC 文件传输及独立服务会话。匹配的 RSD 隧道可跨脚本共享；close 现在仅释放调用句柄，请参照最新 LocalDevVPN 文档调整。"
+              "en": "Native device-service connections and lossless 64-bit plist integers.",
+              "zh": "原生设备服务连接和 64 位 plist 整数无损读写。"
             },
             "keywords": [
               "DeviceServices",
-              "AFC",
-              "plist",
-              "openRSDSession",
-              "listServices",
-              "resolveService",
-              "VPNRSDTunnel",
-              "closeConnections"
+              "plist"
             ],
             "readme": "device_services/"
           },
@@ -671,72 +732,175 @@
             "readme": "bluetooth/background/"
           },
           {
-            "title": {"en": "RSD Opening Controls", "zh": "RSD 打开控制"},
-            "subtitle": {"en": "Added native Data input and stream methods, configurable opening deadlines and cancellation with cleanup before retrying.", "zh": "新增原生 Data 输入与流读写方法、可配置的打开期限与显式取消，完成清理后可重试。"},
-            "readme": "local_dev_vpn/"
-          },
-          {
-            "title": {"en": "Live Activity Region Priority", "zh": "实时活动区域优先级"},
-            "subtitle": {"en": "Added priority to expanded regions for ordinary and Alarm Live Activities.", "zh": "普通与闹钟实时活动展开区域新增 priority。"},
+            "title": {
+              "en": "Live Activity Region Priority",
+              "zh": "实时活动区域优先级"
+            },
+            "subtitle": {
+              "en": "Added priority to expanded regions for ordinary and Alarm Live Activities.",
+              "zh": "普通与闹钟实时活动展开区域新增 priority。"
+            },
             "readme": "live_activity/"
           },
           {
-            "title": {"en": "Main Script Sessions", "zh": "主脚本会话通信"},
-            "subtitle": {"en": "Added public script services with reusable instances and independent replies; same-script extension requests remain supported.", "zh": "新增可复用实例、独立返回结果的公开脚本服务，保留同脚本扩展请求通信。"},
+            "title": {
+              "en": "Main Script Sessions",
+              "zh": "主脚本会话通信"
+            },
+            "subtitle": {
+              "en": "Added public script services with reusable instances and independent replies; same-script extension requests remain supported.",
+              "zh": "新增可复用实例、独立返回结果的公开脚本服务，保留同脚本扩展请求通信。"
+            },
             "readme": "script_session/"
           },
           {
-            "title": {"en": "Device Network State", "zh": "Device 网络状态"},
-            "subtitle": {"en": "Added asynchronous system network-path snapshots and change listeners with complete import examples.", "zh": "新增异步系统网络路径查询与变化监听，提供完整导入示例。"},
-            "keywords": ["Device", "getNetworkState", "addNetworkChangeListener", "wifi", "network"],
+            "title": {
+              "en": "Device Network State",
+              "zh": "Device 网络状态"
+            },
+            "subtitle": {
+              "en": "Added asynchronous system network-path snapshots and change listeners with complete import examples.",
+              "zh": "新增异步系统网络路径查询与变化监听，提供完整导入示例。"
+            },
+            "keywords": [
+              "Device",
+              "getNetworkState",
+              "addNetworkChangeListener",
+              "wifi",
+              "network"
+            ],
             "readme": "device/"
           },
           {
-            "title": {"en": "Network and Cryptography Errors", "zh": "网络与加密错误处理"},
-            "subtitle": {"en": "Improved access error reporting and cleanup for Bonjour, TCP/TLS, VPN and extended cryptography.", "zh": "改进 Bonjour、TCP/TLS、VPN 和扩展加密的访问错误处理及资源清理。"},
-            "keywords": ["Bonjour", "TCP", "TLS", "VPN", "crypto", "errors"],
+            "title": {
+              "en": "Network and Cryptography Errors",
+              "zh": "网络与加密错误处理"
+            },
+            "subtitle": {
+              "en": "Access error reporting and cleanup for Bonjour, TCP/TLS, and extended cryptography.",
+              "zh": "Bonjour、TCP/TLS 和扩展加密的访问错误处理及资源清理。"
+            },
+            "keywords": [
+              "Bonjour",
+              "TCP",
+              "TLS",
+              "crypto",
+              "errors"
+            ],
             "readme": "bonjour/"
           },
           {
-            "title": { "en": "Device App Version", "zh": "Device App 版本信息" },
-            "subtitle": { "en": "Added Device.appVersion and Device.appBuildNumber for Scripting version information.", "zh": "新增 Device.appVersion 和 Device.appBuildNumber，读取 Scripting 的版本号与构建号。" },
-            "keywords": ["Device", "appVersion", "appBuildNumber"],
+            "title": {
+              "en": "Device App Version",
+              "zh": "Device App 版本信息"
+            },
+            "subtitle": {
+              "en": "Added Device.appVersion and Device.appBuildNumber for Scripting version information.",
+              "zh": "新增 Device.appVersion 和 Device.appBuildNumber，读取 Scripting 的版本号与构建号。"
+            },
+            "keywords": [
+              "Device",
+              "appVersion",
+              "appBuildNumber"
+            ],
             "example": "device/index",
             "readme": "device/"
           },
           {
-            "title": { "en": "MapReader Coordinate Conversion", "zh": "MapReader 坐标转换" },
-            "subtitle": { "en": "Added native point and coordinate conversion for rotated and pitched maps, with complete import and gesture examples.", "zh": "新增旋转、倾斜地图的原生点与经纬度转换，提供完整导入与手势示例。" },
-            "keywords": ["MapReader", "MapProxy", "convertPoint", "convertCoordinate"],
+            "title": {
+              "en": "MapReader Coordinate Conversion",
+              "zh": "MapReader 坐标转换"
+            },
+            "subtitle": {
+              "en": "Added native point and coordinate conversion for rotated and pitched maps, with complete import and gesture examples.",
+              "zh": "新增旋转、倾斜地图的原生点与经纬度转换，提供完整导入与手势示例。"
+            },
+            "keywords": [
+              "MapReader",
+              "MapProxy",
+              "convertPoint",
+              "convertCoordinate"
+            ],
             "example": "mapkit/map_reader/index",
             "readme": "mapkit/map_reader/"
           },
           {
-            "title": {"en": "Custom Keyboard Reliability", "zh": "自定义键盘稳定性"},
-            "subtitle": {"en": "Improved repeated switching and reopening, and fixed Rime sessions retaining database resources after script exit. Keyboard scripts restart when reopened; persist state you need to retain and see the updated documentation.", "zh": "改进反复切换与重新打开键盘的稳定性，修复脚本退出后 Rime 会话仍持有数据库资源的问题。重新打开键盘会重启脚本，需要保留的状态请持久化，详见更新后的文档。"},
+            "title": {
+              "en": "Custom Keyboard Reliability",
+              "zh": "自定义键盘稳定性"
+            },
+            "subtitle": {
+              "en": "Improved repeated switching and reopening, and fixed Rime sessions retaining database resources after script exit. Keyboard scripts restart when reopened; persist state you need to retain and see the updated documentation.",
+              "zh": "改进反复切换与重新打开键盘的稳定性，修复脚本退出后 Rime 会话仍持有数据库资源的问题。重新打开键盘会重启脚本，需要保留的状态请持久化，详见更新后的文档。"
+            },
             "readme": "custom_keyboard/"
           },
           {
-            "title": {"en": "Node API Compatibility Guide", "zh": "Node API 兼容性指南"},
-            "subtitle": {"en": "Added module support tables, explicit imports and complete network, crypto and timer examples.", "zh": "新增模块支持范围、明确导入方式，以及完整的网络、加密和定时器示例。"},
-            "keywords": ["Node.js", "npm", "node:", "import", "require", "compatibility"],
+            "title": {
+              "en": "Node API Compatibility Guide",
+              "zh": "Node API 兼容性指南"
+            },
+            "subtitle": {
+              "en": "Added module support tables, explicit imports and complete network, crypto and timer examples.",
+              "zh": "新增模块支持范围、明确导入方式，以及完整的网络、加密和定时器示例。"
+            },
+            "keywords": [
+              "Node.js",
+              "npm",
+              "node:",
+              "import",
+              "require",
+              "compatibility"
+            ],
             "readme": "node_compat/"
           },
           {
-            "title": {"en": "Script Timers and Scheduling", "zh": "脚本定时器与调度"},
-            "subtitle": {"en": "Added global intervals and improved cancellation and Node timer promises. Updated the default minimum to 1 ms and Immediate handles; see the migration notes.", "zh": "新增全局 interval，改进取消和 Node 定时器 Promise；兜底延迟改为1毫秒，Immediate 返回 handle，迁移方式见文档。"},
-            "keywords": ["setTimeout", "setInterval", "setImmediate", "nextTick", "timers/promises", "AbortSignal"],
+            "title": {
+              "en": "Script Timers and Scheduling",
+              "zh": "脚本定时器与调度"
+            },
+            "subtitle": {
+              "en": "Added global intervals and improved cancellation and Node timer promises. Updated the default minimum to 1 ms and Immediate handles; see the migration notes.",
+              "zh": "新增全局 interval，改进取消和 Node 定时器 Promise；兜底延迟改为1毫秒，Immediate 返回 handle，迁移方式见文档。"
+            },
+            "keywords": [
+              "setTimeout",
+              "setInterval",
+              "setImmediate",
+              "nextTick",
+              "timers/promises",
+              "AbortSignal"
+            ],
             "readme": "script_timers/"
           },
           {
-            "title": {"en": "Bonjour Service Discovery", "zh": "Bonjour 服务发现"},
-            "subtitle": {"en": "Added system service publication, browsing and resolution with binary TXT records.", "zh": "新增系统服务发布、浏览与解析，支持二进制 TXT 记录。"},
-            "keywords": ["Bonjour", "DNS-SD", "publish", "browse", "resolve", "includePeerToPeer"],
+            "title": {
+              "en": "Bonjour Service Discovery",
+              "zh": "Bonjour 服务发现"
+            },
+            "subtitle": {
+              "en": "Added system service publication, browsing and resolution with binary TXT records.",
+              "zh": "新增系统服务发布、浏览与解析，支持二进制 TXT 记录。"
+            },
+            "keywords": [
+              "Bonjour",
+              "DNS-SD",
+              "publish",
+              "browse",
+              "resolve",
+              "includePeerToPeer"
+            ],
             "readme": "bonjour/"
           },
           {
-            "title": {"en": "HKDF and ChaCha20-Poly1305", "zh": "HKDF 与 ChaCha20-Poly1305"},
-            "subtitle": {"en": "Added HKDF key derivation and authenticated ChaCha20-Poly1305 encryption for ordinary scripts.", "zh": "新增适用于普通脚本的 HKDF 密钥派生和 ChaCha20-Poly1305 认证加密。"},
+            "title": {
+              "en": "HKDF and ChaCha20-Poly1305",
+              "zh": "HKDF 与 ChaCha20-Poly1305"
+            },
+            "subtitle": {
+              "en": "Added HKDF key derivation and authenticated ChaCha20-Poly1305 encryption for ordinary scripts.",
+              "zh": "新增适用于普通脚本的 HKDF 密钥派生和 ChaCha20-Poly1305 认证加密。"
+            },
             "readme": "crypto_hkdf_chacha/"
           },
           {
@@ -796,59 +960,27 @@
           },
           {
             "title": {
-              "en": "VPN and LocalDevVPN Script APIs",
-              "zh": "VPN 与 LocalDevVPN 脚本 API"
+              "en": "BackgroundKeeper State",
+              "zh": "后台保活状态"
             },
             "subtitle": {
-              "en": "Global VPN control, reflection state and RSD sessions through Scripting or an external VPN, with lifecycle and transport diagnostics. Migrate LocalDevVPN calls to VPN.localDevVPN.",
-              "zh": "全局 VPN 启停、反射状态及支持外部 VPN 的 RSD 会话，提供生命周期与传输诊断；旧 LocalDevVPN 调用迁移至 VPN.localDevVPN。"
+              "en": "BackgroundKeeper.getState() reports audio and location activity on iOS and always reports idle on macOS.",
+              "zh": "BackgroundKeeper.getState() 在 iOS 上报告音频和定位状态，在 macOS 上始终返回空闲状态。"
             },
             "keywords": [
-              "VPN",
-              "VPN.localDevVPN",
-              "openRSDTunnel",
-              "attachRSDTunnel",
-              "readData",
-              "writeData",
-              "listServices",
-              "resolveService",
+              "BackgroundKeeper",
               "getState",
-              "setEnabled",
-              "expectedState"
+              "isActive",
+              "keepAlive",
+              "interrupted"
             ],
-            "readme": "local_dev_vpn/"
-          },
-          {
-            "title": {
-              "en": "VPN HTTP API",
-              "zh": "VPN HTTP API"
-            },
-            "subtitle": {
-              "en": "Configure HTTP access with one API key and optional HTTPS, and use VPN routing, policy groups, feature switches and traffic endpoints.",
-              "zh": "在配置中设置单一 API 密钥与可选 HTTPS，调用 VPN 路由、策略组、功能开关及流量端点。"
-            },
-            "keywords": [
-              "VPN",
-              "HTTP",
-              "HTTPS",
-              "X-Key",
-              "outbound",
-              "policy_groups",
-              "http-api"
-            ],
-            "readme": "vpn_http_api/"
-          },
-          {
-            "title": { "en": "BackgroundKeeper State", "zh": "后台保活状态" },
-            "subtitle": {
-              "en": "Inspect actual audio activity, interruptions and your script's keep-alive request with BackgroundKeeper.getState().",
-              "zh": "通过 BackgroundKeeper.getState() 检查实际音频活动、中断和当前脚本的保活申请。"
-            },
-            "keywords": ["BackgroundKeeper", "getState", "isActive", "keepAlive", "interrupted"],
             "readme": "background_keeper/"
           },
           {
-            "title": { "en": "Safari Script Loading on macOS", "zh": "macOS Safari 脚本加载" },
+            "title": {
+              "en": "Safari Script Loading on macOS",
+              "zh": "macOS Safari 脚本加载"
+            },
             "subtitle": {
               "en": "Fixed userscript loading through directory and file aliases, preserving valid linked scripts and rejecting unsafe file replacements.",
               "zh": "修复目录及文件别名下的用户脚本加载，保留合法文件链接兼容性，并拒绝不安全的文件替换。"
@@ -856,7 +988,10 @@
             "readme": "safari_browser_scripts/"
           },
           {
-            "title": { "en": "Safari Page Cookies", "zh": "Safari 页面 Cookie" },
+            "title": {
+              "en": "Safari Page Cookies",
+              "zh": "Safari 页面 Cookie"
+            },
             "subtitle": {
               "en": "Fixed GM.cookie reads, writes and deletion to use the script tab's Safari cookie store, including profiles and private browsing.",
               "zh": "修复 GM.cookie 读取、写入和删除未使用脚本标签页对应 Safari Cookie store 的问题，支持个人资料及无痕会话隔离。"
@@ -864,12 +999,23 @@
             "readme": "safari_browser_scripts/"
           },
           {
-            "title": { "en": "No-UI Translation (iOS/macOS 26+)", "zh": "无 UI 翻译（iOS/macOS 26+）" },
+            "title": {
+              "en": "No-UI Translation (iOS/macOS 26+)",
+              "zh": "无 UI 翻译（iOS/macOS 26+）"
+            },
             "subtitle": {
               "en": "Translation.translateInstalled and translateInstalledBatch use already-installed languages without a translation host or download prompts. Requires explicit source. Safari exposes only these new methods through Scripting.Translation with its grant.",
               "zh": "Translation.translateInstalled 和 translateInstalledBatch 无需翻译宿主或下载提示，使用已安装语言；源语言必填。Safari 仅通过带授权的 Scripting.Translation 提供这两个新方法。"
             },
-            "keywords": ["Translation", "translateInstalled", "translateInstalledBatch", "Scripting.Translation", "Safari", "iOS26", "macOS26"],
+            "keywords": [
+              "Translation",
+              "translateInstalled",
+              "translateInstalledBatch",
+              "Scripting.Translation",
+              "Safari",
+              "iOS26",
+              "macOS26"
+            ],
             "readme": "translation/"
           },
           {
@@ -881,7 +1027,15 @@
               "en": "iOS 18+: onTouchGesture receives per-finger UIKit began, moved, ended and cancelled events with local positions, translation, measured velocity and native timing. Supports JSX and chained modifiers; existing DragGesture behavior is unchanged.",
               "zh": "iOS 18+：onTouchGesture 接收 UIKit 的逐指开始、移动、结束和取消事件，提供 local 位置、位移、实测速度与原生时间。支持 JSX 和链式修饰符；已有 DragGesture 行为不变。"
             },
-            "keywords": ["onTouchGesture", "TouchGestureProps", "TouchGestureEvent", "touchId", "UIKit", "keyboard", "cancelled"],
+            "keywords": [
+              "onTouchGesture",
+              "TouchGestureProps",
+              "TouchGestureEvent",
+              "touchId",
+              "UIKit",
+              "keyboard",
+              "cancelled"
+            ],
             "example": "view_modifiers/on_touch_gesture/index",
             "readme": "view_modifiers/on_touch_gesture/"
           },
@@ -894,7 +1048,13 @@
               "en": "LiveActivityUI.keylineTint and per-mode dynamicIslandContentMargins configure WidgetKit's native Dynamic Island appearance. Custom Alarm Live Activity UI shares this support.",
               "zh": "LiveActivityUI.keylineTint 与分模式 dynamicIslandContentMargins 配置 WidgetKit 原生灵动岛外观，Alarm 自定义实时活动 UI 同样支持。"
             },
-            "keywords": ["LiveActivityUI", "keylineTint", "dynamicIslandContentMargins", "DynamicIsland", "AlarmLiveActivity"],
+            "keywords": [
+              "LiveActivityUI",
+              "keylineTint",
+              "dynamicIslandContentMargins",
+              "DynamicIsland",
+              "AlarmLiveActivity"
+            ],
             "example": "live_activity/appearance",
             "readme": "live_activity/"
           },
@@ -907,7 +1067,14 @@
               "en": "iOS 17+: GeometryProxy.frame(space) reads layout snapshots in local, global, named and scroll-view spaces. Declare additional spaces with coordinateSpaces. Includes a position-change example.",
               "zh": "iOS 17+：GeometryProxy.frame(space) 读取 local、global、命名及滚动坐标空间的布局快照，使用 coordinateSpaces 声明额外空间。包含位置变化示例。"
             },
-            "keywords": ["GeometryReader", "GeometryProxy", "frame", "coordinateSpaces", "coordinateSpace", "scrollViewAxis"],
+            "keywords": [
+              "GeometryReader",
+              "GeometryProxy",
+              "frame",
+              "coordinateSpaces",
+              "coordinateSpace",
+              "scrollViewAxis"
+            ],
             "example": "views/geometry_reader/index",
             "readme": "views/geometry_reader/"
           },
@@ -941,7 +1108,14 @@
               "en": "Replaces four shortcut slots and Button.shortcut with an editable Shortcuts list and zero-based Button.shortcutIndex. Adds Widget.shortcutCount. Reconfigure actions in existing test widgets; deleting or reordering items changes their indices.",
               "zh": "以可添加、删除和排序的 Shortcuts 列表及从 0 开始的 Button.shortcutIndex 替换四槽位和 Button.shortcut，新增 Widget.shortcutCount。旧测试小组件需要重新配置动作；删除或排序会改变索引。"
             },
-            "keywords": ["Widget", "Button", "SystemShortcut", "shortcutIndex", "shortcutCount", "breaking change"],
+            "keywords": [
+              "Widget",
+              "Button",
+              "SystemShortcut",
+              "shortcutIndex",
+              "shortcutCount",
+              "breaking change"
+            ],
             "readme": "widget/"
           },
           {
@@ -991,14 +1165,27 @@
               "en": "Fixes preferredColorScheme in Navigation.present and documents presentation scope, dynamic updates and inheritance when cleared. Adds environments.colorScheme for local overrides and explains EnvironmentValuesReader versus useColorScheme.",
               "zh": "修复 Navigation.present 中的 preferredColorScheme，并说明呈递作用范围、动态切换和清除后的外观继承。新增 environments.colorScheme 局部覆盖，说明 EnvironmentValuesReader 与 useColorScheme 的区别。"
             },
-            "keywords": ["preferredColorScheme", "colorScheme", "environments", "Navigation.present", "EnvironmentValuesReader", "useColorScheme"],
+            "keywords": [
+              "preferredColorScheme",
+              "colorScheme",
+              "environments",
+              "Navigation.present",
+              "EnvironmentValuesReader",
+              "useColorScheme"
+            ],
             "children": [
               {
-                "title": {"en": "Preferred Presentation Color Scheme", "zh": "首选弹窗配色模式"},
+                "title": {
+                  "en": "Preferred Presentation Color Scheme",
+                  "zh": "首选弹窗配色模式"
+                },
                 "readme": "view_modifiers/preferred_color_scheme/"
               },
               {
-                "title": {"en": "Local Environment Color Scheme", "zh": "局部环境配色模式"},
+                "title": {
+                  "en": "Local Environment Color Scheme",
+                  "zh": "局部环境配色模式"
+                },
                 "readme": "view_modifiers/environments/"
               }
             ]
@@ -3617,6 +3804,27 @@
       },
       {
         "title": {
+          "en": "Widget Timelines with Widget.presentTimeline",
+          "zh": "小组件时间线 Widget.presentTimeline"
+        },
+        "subtitle": {
+          "en": "Build a class schedule that changes throughout the day and choose when to request a new timeline.",
+          "zh": "以课表为例，按时间切换小组件内容，并设置何时请求下一条时间线。"
+        },
+        "keywords": [
+          "Widget.presentTimeline",
+          "WidgetReloadPolicy",
+          "timeline",
+          "atEnd",
+          "after",
+          "never",
+          "时间线",
+          "课表"
+        ],
+        "readme": "widget/timeline/"
+      },
+      {
+        "title": {
           "en": "Tinted Mode Adaptation Guide",
           "zh": "小组件染色模式适配指南"
         },
@@ -3662,7 +3870,13 @@
           "en": "The views and view modifiers for displaying animation in widget and LiveActivity",
           "zh": "在小组件和灵动岛中播放动画的视图或者视图属性"
         },
-        "readme": "views/animation_for_widget/"
+        "readme": "views/animation_for_widget/",
+        "keywords": [
+          "widgetAnimation",
+          "AnimatedFrames",
+          "swingAnimation",
+          "clockHandRotationEffect"
+        ]
       }
     ]
   },
@@ -3679,6 +3893,7 @@
     "readme": "control_widget/"
   },
   {
+    "pro": true,
     "title": {
       "en": "Mac desktop scripts",
       "zh": "Mac 桌面脚本"
@@ -3825,7 +4040,14 @@
               "en": "Use Navigation.present to present a simple view.",
               "zh": "使用Navigation.present展示视图。"
             },
-            "keywords": ["Navigation.present", "swipeBackBehavior", "fullScreen", "overFullScreen", "边缘返回", "最小化"],
+            "keywords": [
+              "Navigation.present",
+              "swipeBackBehavior",
+              "fullScreen",
+              "overFullScreen",
+              "边缘返回",
+              "最小化"
+            ],
             "example": "views/present_views/present_a_simple_view/index",
             "readme": "views/present_views/present_a_simple_view/"
           },
@@ -4981,7 +5203,13 @@
           "en": "Read container size, safe area, corner insets and frame snapshots in declared coordinate spaces.",
           "zh": "读取容器尺寸、安全区域、圆角内边距及指定坐标空间的 frame 布局快照。"
         },
-        "keywords": ["GeometryProxy", "frame", "coordinateSpaces", "coordinateSpace", "scrollViewAxis"],
+        "keywords": [
+          "GeometryProxy",
+          "frame",
+          "coordinateSpaces",
+          "coordinateSpace",
+          "scrollViewAxis"
+        ],
         "example": "views/geometry_reader/index",
         "readme": "views/geometry_reader/"
       },
@@ -6912,9 +7140,21 @@
   },
   {
     "pro": true,
-    "title": { "en": "Remote Widget and Live Activity Updates", "zh": "远程更新小组件和 Live Activity" },
-    "subtitle": { "en": "Authorize targets, prepare renderers, and send remote state from scripts and servers.", "zh": "授权目标、准备渲染模板，并从脚本和服务器提交远程状态。" },
-    "keywords": ["RemotePush", "Widget.remoteUpdates", "LiveActivity", "targetId", "远程更新"],
+    "title": {
+      "en": "Remote Widget and Live Activity Updates",
+      "zh": "远程更新小组件和 Live Activity"
+    },
+    "subtitle": {
+      "en": "Authorize targets, prepare renderers, and send remote state from scripts and servers.",
+      "zh": "授权目标、准备渲染模板，并从脚本和服务器提交远程状态。"
+    },
+    "keywords": [
+      "RemotePush",
+      "Widget.remoteUpdates",
+      "LiveActivity",
+      "targetId",
+      "远程更新"
+    ],
     "children": [
       {
         "pro": true,
@@ -6988,13 +7228,35 @@
   },
   {
     "title": {
+      "en": "Agent Provider Middleware",
+      "zh": "Agent Provider 中间件"
+    },
+    "subtitle": {
+      "en": "Call installed scripts before sending and customize Agent provider requests and responses.",
+      "zh": "发包前调用已安装的脚本，并自定义 Agent Provider 的请求和响应。"
+    },
+    "keywords": [
+      "Agent",
+      "provider",
+      "callScriptSession",
+      "ScriptSession"
+    ],
+    "readme": "agent_provider_middleware/"
+  },
+  {
+    "title": {
       "en": "ScriptingAgent",
       "zh": "ScriptingAgent"
     },
     "subtitle": {
-      "en": "Configure custom providers, manage skills, and open Agent chats from a script.",
-      "zh": "从脚本配置自定义服务商、管理技能并打开 Agent 聊天。"
+      "en": "Configure providers and middleware, manage skills, and open Agent chats from a script.",
+      "zh": "从脚本配置服务商和中间件、管理技能并打开 Agent 聊天。"
     },
+    "keywords": [
+      "setProvider",
+      "getProviderMiddleware",
+      "setProviderMiddleware"
+    ],
     "readme": "scripting_agent/"
   },
   {
@@ -7091,6 +7353,68 @@
       },
       {
         "title": {
+          "en": "Native Pages with UIKit and AppKit",
+          "zh": "UIKit 与 AppKit 原生页面"
+        },
+        "subtitle": {
+          "en": "Present a controller from TypeScript, handle events and map Objective-C APIs to script calls.",
+          "zh": "在 TypeScript 中展示控制器、处理事件，并把 Objective-C API 映射为脚本调用。"
+        },
+        "keywords": [
+          "UIKit",
+          "AppKit",
+          "UIViewController",
+          "UINavigationController",
+          "modalPresentationStyle",
+          "fullScreen",
+          "pageSheet",
+          "detents",
+          "pushViewController",
+          "popViewControllerAnimated",
+          "NSViewController",
+          "present",
+          "dismiss",
+          "getClass",
+          "send",
+          "selector",
+          "Objective-C",
+          "delegate",
+          "dataSource"
+        ],
+        "readme": "native_ui/"
+      },
+      {
+        "title": {
+          "en": "Call C Functions with FFI",
+          "zh": "用 FFI 调用 C 函数"
+        },
+        "subtitle": {
+          "en": "Declare and call C functions by name with FFI on iPhone, iPad and Mac. TypeScript checks arguments and infers the return type from your declaration.",
+          "zh": "新增 FFI 模块，可在 iPhone、iPad 和 Mac 上按名称自行声明并调用 C 函数。TypeScript 会根据声明检查参数并推导返回值。"
+        },
+        "keywords": [
+          "FFI",
+          "cRuntime",
+          "defineFunction",
+          "out",
+          "buffer",
+          "IOKit",
+          "CGRect",
+          "qsort",
+          "defineStruct",
+          "pointer",
+          "defineHandle",
+          "owned",
+          "borrowed",
+          "consumed",
+          "callback",
+          "block",
+          "bsearch"
+        ],
+        "readme": "ffi/"
+      },
+      {
+        "title": {
           "en": "Script",
           "zh": "Script"
         },
@@ -7100,7 +7424,8 @@
         },
         "readme": "script/api/",
         "keywords": [
-          "URL Scheme"
+          "URL Scheme",
+          "Script.list"
         ]
       },
       {
@@ -7167,21 +7492,60 @@
     },
     "children": [
       {
-        "title": {"en": "Main Script Sessions", "zh": "主脚本会话通信"},
-        "subtitle": {"en": "Call another script's public service, or exchange requests with the same script's main session and supported App extensions.", "zh": "调用其他脚本的公开服务，或与同脚本主会话和支持的 App 扩展收发请求。"},
-        "keywords": ["ScriptSession", "serve", "call", "register", "request", "unregister", "AppIntent"],
+        "title": {
+          "en": "Main Script Sessions",
+          "zh": "主脚本会话通信"
+        },
+        "subtitle": {
+          "en": "Call another script's public service, or exchange requests with the same script's main session and supported App extensions.",
+          "zh": "调用其他脚本的公开服务，或与同脚本主会话和支持的 App 扩展收发请求。"
+        },
+        "keywords": [
+          "ScriptSession",
+          "serve",
+          "call",
+          "register",
+          "request",
+          "unregister",
+          "AppIntent"
+        ],
         "readme": "script_session/"
       },
       {
-        "title": {"en": "ScriptSession (Python)", "zh": "ScriptSession（Python）"},
-        "subtitle": {"en": "Provide a Python service and call Python or JavaScript services on iOS and iPadOS.", "zh": "在 iOS 和 iPadOS 上提供 Python 服务，调用 Python 或 JavaScript 服务。"},
-        "keywords": ["Python", "ScriptSession", "ScriptSession.serve", "ScriptSession.call", "ScriptSession.unregister"],
+        "title": {
+          "en": "ScriptSession (Python)",
+          "zh": "ScriptSession（Python）"
+        },
+        "subtitle": {
+          "en": "Provide a Python service and call Python or JavaScript services on iOS and iPadOS.",
+          "zh": "在 iOS 和 iPadOS 上提供 Python 服务，调用 Python 或 JavaScript 服务。"
+        },
+        "keywords": [
+          "Python",
+          "ScriptSession",
+          "ScriptSession.serve",
+          "ScriptSession.call",
+          "ScriptSession.unregister"
+        ],
         "readme": "script_session/python_api/"
       },
       {
-        "title": {"en": "Node API Compatibility", "zh": "Node API 兼容性"},
-        "subtitle": {"en": "Built-in modules, API subsets, imports and npm package limitations.", "zh": "内置模块、API 子集、导入方式与 npm 包限制。"},
-        "keywords": ["Node.js", "npm", "node:", "import", "require", "compatibility"],
+        "title": {
+          "en": "Node API Compatibility",
+          "zh": "Node API 兼容性"
+        },
+        "subtitle": {
+          "en": "Built-in modules, API subsets, imports and npm package limitations.",
+          "zh": "内置模块、API 子集、导入方式与 npm 包限制。"
+        },
+        "keywords": [
+          "Node.js",
+          "npm",
+          "node:",
+          "import",
+          "require",
+          "compatibility"
+        ],
         "readme": "node_compat/"
       },
       {
@@ -7333,7 +7697,15 @@
               "en": "Create reusable joint hierarchies and define masks and IK rigs.",
               "zh": "创建可复用的关节层级，定义关节遮罩和 IK rig。"
             },
-            "keywords": ["SkeletonResource", "withEvaluation", "joint mask", "blend mask", "IKRig", "独立骨架", "关节遮罩"],
+            "keywords": [
+              "SkeletonResource",
+              "withEvaluation",
+              "joint mask",
+              "blend mask",
+              "IKRig",
+              "独立骨架",
+              "关节遮罩"
+            ],
             "readme": "reality_kit/skeletons/",
             "example": "reality_kit/skeletons/index"
           },
@@ -7346,7 +7718,15 @@
               "en": "Transfer sampled joint animations between biped or quadruped characters.",
               "zh": "在双足或四足角色之间迁移采样关节动画。"
             },
-            "keywords": ["RetargetingConfiguration", "automatchBiped", "automatchQuadruped", "processSkeletal", "双足", "四足", "动画重定向"],
+            "keywords": [
+              "RetargetingConfiguration",
+              "automatchBiped",
+              "automatchQuadruped",
+              "processSkeletal",
+              "双足",
+              "四足",
+              "动画重定向"
+            ],
             "readme": "reality_kit/retargeting/",
             "example": "reality_kit/retargeting/index"
           },
@@ -7359,7 +7739,14 @@
               "en": "Import and compile animation graphs, control parameters, and blend with joint masks.",
               "zh": "导入和编译动画图，控制参数，并使用关节遮罩混合动画。"
             },
-            "keywords": ["AnimationGraph", "AnimationGraphInstance", "Reality Composer Pro", "BlendMaskNodeDefinition", "动画图", "关节遮罩"],
+            "keywords": [
+              "AnimationGraph",
+              "AnimationGraphInstance",
+              "Reality Composer Pro",
+              "BlendMaskNodeDefinition",
+              "动画图",
+              "关节遮罩"
+            ],
             "readme": "reality_kit/animation_graph/",
             "example": "reality_kit/animation_graph/index"
           },
@@ -7372,7 +7759,15 @@
               "en": "Apply ordered built-in, CPU and Metal deformation stages to models, instances and parts.",
               "zh": "对模型、实例和部件按顺序应用内置、CPU 和 Metal 变形阶段。"
             },
-            "keywords": ["MeshDeformer", "setDeformationStacks", "deformationTargets", "subdivision", "Metal", "网格变形", "细分"],
+            "keywords": [
+              "MeshDeformer",
+              "setDeformationStacks",
+              "deformationTargets",
+              "subdivision",
+              "Metal",
+              "网格变形",
+              "细分"
+            ],
             "readme": "reality_kit/mesh_deformation/",
             "example": "reality_kit/mesh_deformation/index"
           },
@@ -7385,7 +7780,16 @@
               "en": "Use colliders, triggers, rigid bodies, local simulations, and capsule characters.",
               "zh": "使用碰撞体、触发器、刚体、局部模拟和胶囊角色。"
             },
-            "keywords": ["setColliders", "onCollision", "setPhysicsBody", "setPhysicsSimulation", "moveCharacter", "碰撞", "刚体", "角色"],
+            "keywords": [
+              "setColliders",
+              "onCollision",
+              "setPhysicsBody",
+              "setPhysicsSimulation",
+              "moveCharacter",
+              "碰撞",
+              "刚体",
+              "角色"
+            ],
             "readme": "reality_kit/physics/",
             "example": "reality_kit/physics/index"
           },
@@ -8073,9 +8477,27 @@
         ]
       },
       {
-        "title": { "en": "PixelBuffer", "zh": "PixelBuffer" },
-        "subtitle": { "en": "Create native image buffers, update regions, convert images and display pixels.", "zh": "创建原生图像缓冲、更新区域、转换图像并显示像素。" },
-        "keywords": ["PixelBuffer", "CVPixelBuffer", "bgra8", "gray8", "gray16Float", "copyPlanes", "fromImage", "outputBackings", "CoreML", "原生像素", "图像缓冲"],
+        "title": {
+          "en": "PixelBuffer",
+          "zh": "PixelBuffer"
+        },
+        "subtitle": {
+          "en": "Create native image buffers, update regions, convert images and display pixels.",
+          "zh": "创建原生图像缓冲、更新区域、转换图像并显示像素。"
+        },
+        "keywords": [
+          "PixelBuffer",
+          "CVPixelBuffer",
+          "bgra8",
+          "gray8",
+          "gray16Float",
+          "copyPlanes",
+          "fromImage",
+          "outputBackings",
+          "CoreML",
+          "原生像素",
+          "图像缓冲"
+        ],
         "readme": "pixel_buffer/",
         "children": [
           {
@@ -8483,14 +8905,25 @@
         "readme": "socket_io/"
       },
       {
-        "title": {"en": "Tailscale", "zh": "Tailscale"},
+        "title": {
+          "en": "Tailscale",
+          "zh": "Tailscale"
+        },
         "subtitle": {
           "en": "Connect to your computer or NAS without enabling VPN.",
           "zh": "不开启 VPN，连接自己的电脑或 NAS。"
         },
         "readme": "tailscale/",
         "example": "tailscale/index",
-        "keywords": ["Tailscale", "Tailnet", "NAS", "SSH", "SFTP", "HTTP", "HTTPS"]
+        "keywords": [
+          "Tailscale",
+          "Tailnet",
+          "NAS",
+          "SSH",
+          "SFTP",
+          "HTTP",
+          "HTTPS"
+        ]
       },
       {
         "pro": true,
@@ -9622,12 +10055,22 @@
         "readme": "shared_audio_session/"
       },
       {
-        "title": { "en": "Accessibility", "zh": "无障碍播报" },
+        "title": {
+          "en": "Accessibility",
+          "zh": "无障碍播报"
+        },
         "subtitle": {
           "en": "Announce important foreground script results through VoiceOver without moving focus.",
           "zh": "通过旁白播报前台脚本的重要结果，不主动移动焦点。"
         },
-        "keywords": ["Accessibility", "announce", "VoiceOver", "announcement", "无障碍", "播报"],
+        "keywords": [
+          "Accessibility",
+          "announce",
+          "VoiceOver",
+          "announcement",
+          "无障碍",
+          "播报"
+        ],
         "readme": "accessibility/"
       },
       {
@@ -10030,19 +10473,19 @@
             "example": "sample_buffer_rendering/renderers/index",
             "pro": true
           },
-      {
-        "title": {
-          "en": "AV1 MP4 Decoding",
-          "zh": "AV1 MP4 解码"
-        },
-        "subtitle": {
-          "en": "Choose system or software decoding and inspect the selected backend.",
-          "zh": "选择系统或软件解码，并查看实际使用的后端。"
-        },
-        "readme": "sample_buffer_rendering/av1/",
-        "example": "sample_buffer_rendering/av1/index",
-        "pro": true
-      }
+          {
+            "title": {
+              "en": "AV1 MP4 Decoding",
+              "zh": "AV1 MP4 解码"
+            },
+            "subtitle": {
+              "en": "Choose system or software decoding and inspect the selected backend.",
+              "zh": "选择系统或软件解码，并查看实际使用的后端。"
+            },
+            "readme": "sample_buffer_rendering/av1/",
+            "example": "sample_buffer_rendering/av1/index",
+            "pro": true
+          }
         ]
       },
       {
@@ -11484,8 +11927,8 @@
           "zh": "后台运行"
         },
         "subtitle": {
-          "en": "Request audio or location updates during a background task and inspect your script's active resources.",
-          "zh": "为后台任务申请音频或位置更新，并查看当前脚本可用的资源。"
+          "en": "Request background audio or location updates on iOS. On macOS, calls always succeed without taking any action.",
+          "zh": "在 iOS 上申请后台音频或定位。macOS 上的调用始终成功，不执行保活操作。"
         },
         "readme": "background_keeper/"
       }
@@ -11633,126 +12076,6 @@
         "readme": "screen_capture/hdr/",
         "pro": true,
         "example": "screen_capture/hdr/index"
-      }
-    ]
-  },
-  {
-    "title": {
-      "en": "HTTP Capture Scripts",
-      "zh": "HTTP 抓包脚本"
-    },
-    "subtitle": {
-      "en": "Rewrite matching requests and responses with JavaScript while capturing traffic.",
-      "zh": "抓包时用 JavaScript 改写匹配到的请求与响应。"
-    },
-    "children": [
-      {
-        "title": {
-          "en": "Overview",
-          "zh": "概览"
-        },
-        "subtitle": {
-          "en": "The capture script model: rule configuration, execution order, $request / $response / $done, $argument, and console.",
-          "zh": "抓包脚本模型:规则配置、执行顺序、$request / $response / $done、$argument 与 console。"
-        },
-        "keywords": [
-          "capture script",
-          "$request",
-          "$response",
-          "$done",
-          "$argument",
-          "抓包脚本",
-          "改写"
-        ],
-        "readme": "capture_scripts/"
-      },
-      {
-        "title": {
-          "en": "$httpClient",
-          "zh": "$httpClient"
-        },
-        "subtitle": {
-          "en": "Send HTTP requests (get/post/put/delete/head/options/patch) from a capture script.",
-          "zh": "在抓包脚本中发起 HTTP 请求(get/post/put/delete/head/options/patch)。"
-        },
-        "keywords": [
-          "$httpClient",
-          "http",
-          "request",
-          "抓包脚本"
-        ],
-        "readme": "capture_scripts_httpclient/"
-      },
-      {
-        "title": {
-          "en": "$persistentStore",
-          "zh": "$persistentStore"
-        },
-        "subtitle": {
-          "en": "A small persistent key-value store shared across capture scripts.",
-          "zh": "抓包脚本间共享的小型持久化键值存储。"
-        },
-        "keywords": [
-          "$persistentStore",
-          "store",
-          "persist",
-          "持久化"
-        ],
-        "readme": "capture_scripts_store/"
-      },
-      {
-        "title": {
-          "en": "$notification",
-          "zh": "$notification"
-        },
-        "subtitle": {
-          "en": "Post a local notification from a capture script.",
-          "zh": "在抓包脚本中发一条本地通知。"
-        },
-        "keywords": [
-          "$notification",
-          "notification",
-          "通知"
-        ],
-        "readme": "capture_scripts_notification/"
-      },
-      {
-        "title": {
-          "en": "$utils",
-          "zh": "$utils"
-        },
-        "subtitle": {
-          "en": "Helper functions: ungzip, and geoip / ipasn / ipaso.",
-          "zh": "工具函数:ungzip,以及 geoip / ipasn / ipaso。"
-        },
-        "keywords": [
-          "$utils",
-          "ungzip",
-          "gzip",
-          "geoip",
-          "工具"
-        ],
-        "readme": "capture_scripts_utils/"
-      },
-      {
-        "title": {
-          "en": "Streaming (SSE)",
-          "zh": "流式 (SSE)"
-        },
-        "subtitle": {
-          "en": "Process server-sent events frame by frame with $frame / $streamState instead of buffering the whole body.",
-          "zh": "用 $frame / $streamState 逐帧处理服务器发送事件, 不缓冲整个响应体。"
-        },
-        "keywords": [
-          "streaming",
-          "$frame",
-          "$streamState",
-          "SSE",
-          "event-stream",
-          "流式",
-          "逐帧"
-        ],
-        "readme": "capture_scripts_streaming/"
       }
     ]
   }

@@ -134,6 +134,14 @@ Widget.present(<WidgetView />, {
 
 ---
 
+#### `Widget.presentTimeline(entries, reloadPolicy?): void`
+
+在 iPhone 和 iPad 上一次提交多个小组件视图。每个条目包含生效时间 `date: Date` 和视图 `node: VirtualNode`。至少提供一条，日期必须严格递增。整条时间线共用一个刷新策略，默认为 `atEnd`。
+
+每次运行只能调用一次 `Widget.present` 或 `Widget.presentTimeline`。完整课表示例见「小组件」下的「小组件时间线 Widget.presentTimeline」。
+
+---
+
 #### `Widget.preview(options?: PreviewOptions): Promise<void>`
 
 用于在 `index.tsx` 中预览小组件效果。可以为小组件配置不同参数选项，模拟其在不同参数下的外观。

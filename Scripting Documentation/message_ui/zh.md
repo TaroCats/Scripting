@@ -1,6 +1,6 @@
 `MessageUI` 命名空间提供了一组 API，用于检测设备的短信发送能力，并展示系统级的短信撰写界面。你可以通过脚本向一个或多个联系人发送短信或彩信，还可以添加主题和附件（如果设备支持）。
 
-`MessageUI` 依赖 iOS 应用内短信撰写界面，原生 Mac App 不提供此 API。
+macOS 上，`isAvailable`、`canSendSubject` 和 `canSendAttachments` 均为 `false`。`present()` 会拒绝 Promise，不会发送短信。
 
 ## 可用性属性
 

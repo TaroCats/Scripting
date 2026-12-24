@@ -53,6 +53,8 @@ class EditMode {
 | `transient` | Temporary transitional state  |
 | `unknown`   | Undefined or unexpected state |
 
+On Mac, `EditButton` and `EnvironmentValuesReader` share the edit mode supplied by the script. In a `Form`, an observable `ForEach` with `editActions="move"` or `"all"` shows a reorder handle while editing. Drop the handle on another row to update the array once, or use the Move Up and Move Down accessibility actions.
+
 ---
 
 ## editMode Example

@@ -1,6 +1,13 @@
 The `SharedAudioSession` interface provides a convenient way to manage and interact with the shared audio session in your script. The audio session acts as an intermediary between your script, the Scripting app, the operating system, and the underlying audio hardware, enabling you to configure and control audio behavior effectively.
 
-The native Mac app does not provide `SharedAudioSession` because the macOS SDK does not expose `AVAudioSession`.
+## macOS
+
+- `configure()`, `setCategory()`, `setMode()`, `setActive()`, `setAllowHapticsAndSystemSoundsDuringRecording()` and `setPrefersNoInterruptionsFromSystemAlerts()` resolve without changing playback. Listener registration and removal have no effect.
+- `outputVolume` and `preferredSampleRate` read the default output device's volume and nominal sample rate. `availableInputs` lists Core Audio inputs. `currentRoute` reports the system default devices. Port types use Core Audio transport codes. Unavailable hardware properties report errors.
+- Category and mode lists and category options are empty. The route sharing policy is `"unknown"`. Preference flags and the silencing hint are `false`.
+- Reading `category`, `mode` or `isOtherAudioPlaying` rejects. Setting the sample rate, choosing an input, preferring the built-in microphone, overriding output or preparing route selection also rejects. The script cannot change system audio devices through this API.
+
+## iOS
 
 ## Features
 
@@ -13,6 +20,8 @@ The native Mac app does not provide `SharedAudioSession` because the macOS SDK d
 ---
 
 ## Methods and Properties
+
+System errors from `setCategory`, `setMode`, and `setActive` include `operation`, `nativeDomain`, and `nativeCode`. An OSStatus error also includes `osStatus`. When the system returns `!int` (560557684), the error has `code: "cannotInterruptOthers"`.
 
 ### 1. **Session Category and Options**
 
@@ -164,15 +173,18 @@ console.log(prefersNoInterruptions) // Example: false
 #### `setActive(active: boolean, options?: AudioSessionSetActiveOptions[])`
 Activate or deactivate the shared audio session with optional options.
 
-- `active`: Set to `true` to activate the session, `false` to deactivate it.
-- `options`: An array of optional activation options, such as 'interruptSpokenAudioAndMixWithOthers'.
+- Pass `true` to activate the session or `false` to deactivate it.
+- On deactivation, pass `["notifyOthersOnDeactivation"]` to let the system notify other audio apps that they may resume.
 
 ```typescript
-await SharedAudioSession.setActive(
-  true,
-  ['notifyOthersOnDeactivation']
-)
+await SharedAudioSession.setActive(true)
+// Stop your audio I/O before deactivating the session.
+await SharedAudioSession.setActive(false, ["notifyOthersOnDeactivation"])
 ```
+
+Scripts and players in the same Scripting app process share this audio session. Let the code that activated it stop its audio I/O and release it when finished. Coordinate with the playback service if it owns the session.
+
+While a playback session is active, iOS can reject a change to a recording category in the background with OSStatus `560557684` (`!int`), even with `mixWithOthers` enabled. Have the playback service release its session before starting recording, or prepare a `playAndRecord` session before playback starts if both operations need to run together. [SpeechRecognition](scripting://doc?title=SpeechRecognition)
 
 ---
 
@@ -220,6 +232,8 @@ for (const port of inputs) {
 #### `currentRoute`
 
 The currently selected input and output ports.
+
+After activation, inspect `currentRoute.inputs` to check which microphone is routed to your recording session. Use `availableInputs` to list the candidates for selection. The category and mode describe configuration. When handing off from playback to recording, use the playback code's release result to confirm that its session was deactivated.
 
 ```typescript
 const route = await SharedAudioSession.currentRoute

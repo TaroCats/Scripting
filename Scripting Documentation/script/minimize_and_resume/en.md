@@ -1,11 +1,17 @@
-This section describes the Script APIs related to script minimization and resume behavior. These APIs allow a script running on iPhone to hide its UI without terminating the script instance, and to listen for resume or re-trigger events while the instance remains alive.
+This section describes the Script APIs related to script minimization and resume behavior. These APIs allow a script running on iPhone or Mac to hide its UI without terminating the script instance, and to listen for resume or re-trigger events while the instance remains alive.
 
 These capabilities are suitable for:
 
 * UI-based scripts that need to preserve runtime state after the user hides the interface
 * Non-UI scripts that remain alive in the background (for example, notification-driven scripts)
 
-On Mac, `Script.supportsMinimization()` and `Script.isMinimized()` return `false`, and `Script.minimize()` resolves to `false`. The swipe setting and script minimize and resume listeners are available in the iPhone and iPad app. Mac windows still have their standard system controls.
+### Standalone script windows on Mac
+
+Click the yellow button, press ⌘M, or call `Script.minimize()` to minimize a standalone script window. Each transition fires `onMinimize` once. Restoring the window from Running Scripts or the Dock preserves its UI state and fires `onResume` with `resumeFromMinimized: true`. Clicking the Running Scripts icon for a visible window only brings it forward.
+
+Launching from a script card or run URL reuses an eligible running instance when available. If a script has an `onResume` listener and no open window, clicking its Running Scripts icon delivers `resumeFromMinimized: false`. The listener can call `Navigation.present()` again.
+
+Minimization applies to standalone root windows. Sheets attached to another window, floating panels, menu bar popovers, and extensions do not support this operation.
 
 ---
 
@@ -74,7 +80,7 @@ After minimization:
 Behavior rules:
 
 * If the script is already minimized, nothing happens.
-* If multiple windows mode is enabled, the method is ignored.
+* On iOS, the method is ignored in multiple windows mode.
 * Return value:
 
   * `true` if minimization succeeds
@@ -95,16 +101,18 @@ async function handleMinimize() {
 
 ### `Script.enableMinimize(enabled?: boolean): void`
 
-Enables minimize-on-swipe-dismiss for the script's **root presented UI** (the first page presented with `Navigation.present`, whether a sheet or a full-screen page).
+On Mac, calling `Script.enableMinimize()` makes the red close button and ⌘W minimize the standalone root window. Pass `false` to restore normal closing. The yellow button still minimizes the window.
+
+On iOS, this enables minimize-on-swipe-dismiss for the script's **root presented UI** (the first page presented with `Navigation.present`, whether a sheet or a full-screen page).
 
 Once enabled, when the user interactively **swipes the root page down to dismiss it**, the script is minimized instead of being ended: the UI is hidden, the script instance keeps running, `Script.onMinimize` is triggered, and the script can be resumed from the running scripts list — exactly as if `Script.minimize()` had been called.
 
 Behavior rules:
 
-* Affects only interactive swipe-down dismissal of the root page. Programmatic dismissal via `Navigation.useDismiss()(result)` still closes the page and resolves the `present` promise with `result` as usual.
+* Affects only interactive dismissal of the root page. Programmatic dismissal via `Navigation.useDismiss()(result)` still closes the page and resolves the `present` promise with `result` as usual.
 * `Script.exit()` still fully terminates the script.
-* Has no effect when multiple windows mode is enabled.
-* Pass `false` to disable the behavior again. Defaults to `true`.
+* Has no effect in iOS multiple windows mode.
+* This behavior starts disabled. Calling the method without an argument enables it. Pass `false` to disable it again.
 * While the script is minimized, the original `Navigation.present` promise stays pending (the same as after `Script.minimize()`). Use `Script.onResume()` to react when the script is restored.
 
 ```ts

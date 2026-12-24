@@ -66,6 +66,26 @@ iOS 27、macOS 27 及更高版本中，系统提供竖向超大尺寸时，`Widg
 
 使用受 SwiftUI 启发的内置组件（如 `VStack`、`HStack`、`Text`、`Image` 等）构建小组件界面。你也可以将逻辑与视图分离到多个文件中进行组织，通过模块导入使用。
 
+### 用 Widget.presentTimeline 预排内容
+
+在 iPhone 和 iPad 上，一次运行可以提交多个已知状态。下面的课表先显示「准备」，再安排「上课」和「课间休息」。
+
+```tsx
+import { Text, Widget } from "scripting"
+
+const now = Date.now()
+const minute = 60_000
+Widget.presentTimeline([
+  { date: new Date(now), node: <Text>准备</Text> },
+  { date: new Date(now + 10 * minute), node: <Text>上课</Text> },
+  { date: new Date(now + 55 * minute), node: <Text>课间休息</Text> },
+], { policy: "after", date: new Date(now + 60 * minute) })
+```
+
+传入至少一条 `{ date: Date, node: VirtualNode }`，日期必须有效且严格递增。建议第一条使用当前时间。第二个参数是整条时间线的刷新策略，默认 `{ policy: "atEnd" }`，也可传 `{ policy: "never" }` 或示例中的 `after`。后者指定最早请求新时间线的时间。实际切换和刷新均由 WidgetKit 调度，可能延迟。
+
+每次运行只能调用一次 `Widget.present` 或 `Widget.presentTimeline`。各条目会占用内存，只安排近期需要的变化，尽量复用图片。App 内预览和当前 Mac 版本只显示日期不晚于现在的最后一条，全部在未来时显示第一条。
+
 ---
 
 ## 5. 开发限制与最佳实践
@@ -84,13 +104,9 @@ iOS 对小组件有约 **30MB** 的内存限制。为了不超出限制：
 
 如果渲染失败或显示空白，通常是内存问题导致的。
 
-### 小组件上下文立即销毁
+### 提交前准备好数据
 
-调用 `Widget.present(...)` 后，当前执行上下文会被 **立即销毁**，因此：
-
-* 所有数据准备应在调用前完成。
-* 避免在 `Widget.present` 之后编写逻辑，因为这些代码不会执行。
-* 将小组件函数视为一次性 UI 渲染器。
+请在调用 `Widget.present` 或 `Widget.presentTimeline` 前完成数据准备。静态视图交接后可以释放 JS 环境，`GeometryReader` 等需要布局信息的回调可能稍后执行。请勿依赖提交后的后台代码更新内容。
 
 ---
 

@@ -22,7 +22,7 @@ Mac widget scripts can construct and serialize `TabViewCustomization` values in 
 
 In the simplest case, `TabView` hosts multiple `Tab` elements. Each `Tab` defines:
 
-* A title and system image for the tab item
+* A title with a system symbol or local image, or a custom label
 * A value used for selection
 * An optional role (for example `search`)
 * The actual view content
@@ -69,6 +69,32 @@ Key points:
 * `TabView selection={selection}` binds the **current tab** to an observable value.
 * Each `Tab`’s `value` must match the observable’s type (`number` or `string`).
 * Tabs with `role="search"` integrate with `tabViewSearchActivation` behavior (see below).
+
+### Local images and custom labels
+
+On iOS 18+ and macOS 15+, use `title` with `image` for a local icon. Pass the absolute path of an existing image file, including one in the script or temporary directory. For a system symbol, use `systemImage` instead of `image`.
+
+To supply the entire tab label, use `label` on its own. It accepts a single view, such as a `Label` or a custom component. Use `Label.icon` for a view such as an SVG. The children of `Tab` always provide the page content.
+
+```tsx
+import { Label, Path, Script, SVG, Tab, TabView, Text } from "scripting"
+
+const star = Path.join(FileManager.temporaryDirectory, "star.png")
+const logo = Path.join(Script.directory, "logo.svg")
+
+function Tabs() {
+  return <TabView>
+    <Tab title="Favorites" image={star}>
+      <Text>Favorites page</Text>
+    </Tab>
+    <Tab label={<Label title="Projects" icon={<SVG filePath={logo} />} />}>
+      <Text>Projects page</Text>
+    </Tab>
+  </TabView>
+}
+```
+
+The system adapts the label to the tab bar or sidebar style. On Mac, the default tab bar may show only the title. Use `<TabView tabViewStyle="sidebarAdaptable">` to show icons alongside titles in the sidebar. Use a compact icon and a short, meaningful title that VoiceOver can announce.
 
 ### Tab roles
 

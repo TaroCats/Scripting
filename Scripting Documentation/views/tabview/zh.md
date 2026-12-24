@@ -14,8 +14,7 @@ Scripting 提供了与最新 iOS TabView 体系一致的 API：
 在最基本的形式中，`TabView` 作为容器，内部包含多个 `Tab`。
 每个 `Tab` 定义：
 
-* 标签标题
-* 图标
+* 标签标题和图标，或自定义标签
 * 标识值（value）
 * 角色（如 search）
 * 对应的内容视图
@@ -64,6 +63,32 @@ function RootView() {
 * `selection` 通过 Observable 控制当前激活的标签
 * `value` 必须与 `selection` 的泛型类型匹配（string 或 number）
 * Search Tab 可使用 `role="search"` 与搜索相关行为联动
+
+### 本地图片和自定义标签
+
+在 iOS 18+ 和 macOS 15+ 中，给 `Tab` 传入 `title` 和 `image` 可以使用自己的图标。`image` 是本地图片文件的绝对路径，可以指向脚本目录或临时目录。请在显示前准备好文件。系统符号仍使用 `systemImage`，两者互斥。
+
+要自定义整个标签，单独使用 `label`。它接收一个视图，例如 `Label` 或自定义组件。标签中的 `Label` 可以用 `icon` 放置 SVG 等视图。`Tab` 的子视图始终是页面内容。
+
+```tsx
+import { Label, Path, Script, SVG, Tab, TabView, Text } from "scripting"
+
+const star = Path.join(FileManager.temporaryDirectory, "star.png")
+const logo = Path.join(Script.directory, "logo.svg")
+
+function Tabs() {
+  return <TabView>
+    <Tab title="收藏" image={star}>
+      <Text>收藏页面</Text>
+    </Tab>
+    <Tab label={<Label title="项目" icon={<SVG filePath={logo} />} />}>
+      <Text>项目页面</Text>
+    </Tab>
+  </TabView>
+}
+```
+
+系统会根据标签栏或侧边栏的样式调整显示内容。在 Mac 上，默认标签栏可能只显示标题。要在侧边栏中同时显示图标和标题，可以设置 `<TabView tabViewStyle="sidebarAdaptable">`。建议使用简短的可读标题和尺寸合适的图标，让 VoiceOver 能读出标签名称。
 
 ### Tab 角色
 

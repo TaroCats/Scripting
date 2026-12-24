@@ -8,7 +8,7 @@ statusBarHidden?: boolean
 
 // Preferred visibility of system overlays such as the Home indicator.
 // "hidden" lets the system auto-hide them; "visible" keeps them shown; "automatic" lets the system decide.
-// Requires iOS 16.0 or later.
+// Requires iOS 16.0 or later, or the Mac app.
 persistentSystemOverlays?: "automatic" | "visible" | "hidden"
 ```
 
@@ -28,7 +28,8 @@ For these to take effect:
 
 Notes:
 
-- `persistentSystemOverlays="visible"` is the default state, so it produces no observable change. Use `"hidden"` to see an effect.
+- On Mac, the system applies `persistentSystemOverlays` to overlays it supports.
+- On iOS, `persistentSystemOverlays="visible"` is the default state. Use `"hidden"` to let the system auto-hide the Home indicator.
 - iOS never removes the Home indicator permanently — `"hidden"` only dims and auto-hides it; it reappears on interaction.
 
 ## Example

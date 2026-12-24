@@ -9,7 +9,7 @@ Mac 小组件脚本可以使用 `UIImage` 加载、转换和编码图片。
 
 原生 Mac App 也支持 `renderingMode`、`withRenderingMode`、`withTintColor` 和 `withBaselineOffset`。Mac 着色使用图像当前的像素尺寸。使用 `"alwaysOriginal"` 可在视图中保留着色，使用 `"alwaysTemplate"` 则由视图的前景样式着色。在布局容器中选择 `firstTextBaseline` 或 `lastTextBaseline`，即可按 `withBaselineOffset` 设置的图像基线对齐。
 
-`imageOrientation`、`isSymbolImage` 和 `flipsForRightToLeftLayoutDirection` 目前仅在 iOS 可用。
+在 Mac 上，图像已按显示方向绘制，`imageOrientation` 返回 `"up"`。`isSymbolImage` 标记由 `fromSFSymbol()` 创建并保留符号配置的图片，栅格化后为 `false`。包装层不会额外镜像图片，`flipsForRightToLeftLayoutDirection` 返回 `false`。
 
 ---
 

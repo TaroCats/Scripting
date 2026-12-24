@@ -2,6 +2,16 @@
 
 ---
 
+## 控件组标签
+
+在 iOS 和 macOS App 中，`ControlGroup` 可以不传标签，也可以使用 `title` 搭配 `image`（本地图片绝对路径）或 `systemImage`。要自定义整个标签，单独传入 `label`。子视图仍是组内控件。系统根据样式决定是否显示标签。
+
+```tsx
+<ControlGroup title="操作" image={path} controlGroupStyle="menu">
+  <Button title="保存" action={save} />
+</ControlGroup>
+```
+
 ## 概述
 
 在 SwiftUI 中，你可以像这样设置 `controlGroupStyle`：

@@ -74,19 +74,23 @@
 
 ---
 
+### 最近一次麦克风识别错误
+
+`SpeechRecognition.lastError` 在没有错误时为 `null`。`start()` 返回 `false` 时，可读取其中的 `code` 和 `message`。启动后的识别错误也会更新它。系统错误可提供 `operation`、`nativeDomain`、`nativeCode` 和 `osStatus`。再次调用 `start()` 会清除上一条错误。
+
 ## 方法
 
 ### 开始实时识别
 **`start(options: object): Promise<boolean>`**  
-从设备麦克风开始进行语音识别。
+从设备麦克风开始进行语音识别。返回 `true` 表示识别已启动，识别文本随后通过 `onResult` 返回。
 
 #### Options 参数
 - `locale`: 识别所用的语言区域字符串（可选）。
-- `partialResults`: 是否返回中间结果（默认为 `true`）。
+- 将 `partialResults` 设为 `true` 可接收中间结果，默认为 `false`。
 - `addsPunctuation`: 是否自动添加标点符号（默认为 `false`）。
-- `requestOnDeviceRecognition`: 是否将音频数据留在本地进行识别（默认为 `false`）。
+- 将 `requestOnDeviceRecognition` 设为 `true` 可在受支持时请求本机识别，默认为 `false`。
 - `taskHint`: 指定识别任务类型（`'confirmation'`, `'dictation'`, `'search'`, `'unspecified'`）。
-- `useDefaultAudioSessionSettings`: 是否使用默认的音频会话设置（默认为 `true`）。
+- `useDefaultAudioSessionSettings` 默认为 `true`。脚本已配置并激活带麦克风输入的录音会话时，可以设为 `false`。
 - `preferredInput`: 首选输入端口。`'auto'`（默认）让系统自动选择；`'builtInMic'` 强制使用
   设备内置麦克风——即便此时连接了蓝牙耳机也不走耳机麦。配合默认音频会话设置，可以做到
   「无线耳机播放 + 内置麦克风录音」的分离 I/O，避开蓝牙 HFP 链路对麦克风音质的降级。
@@ -94,9 +98,21 @@
 - `onResult`: 用于处理识别结果的回调函数（参数类型为 `SpeechRecognitionResult`）。
 - `onSoundLevelChanged`: 音量变化时触发的回调函数（可选）。
 
+本机识别支持情况取决于设备和所选语言区域。`supportedLocales` 列出语音识别支持的所有语言区域。两种识别模式使用相同的麦克风会话准备流程。[Apple 本机识别说明](https://developer.apple.com/documentation/speech/sfspeechrecognitionrequest/requiresondevicerecognition)
+
+#### 使用麦克风前的准备
+
+1. 先在 Scripting 前台运行一次麦克风识别，授予麦克风和语音识别权限。如果之前拒绝过，请在系统设置中为 Scripting 开启对应权限。
+2. 开始识别前尽量暂停音乐、播客等其他音频，并在识别期间保持暂停。这能减少麦克风收录的背景声，也有助于 iOS 激活录音会话。如果播放由脚本控制，先暂停或停止播放器，等播放流程停用其管理的音频会话后，再调用 `start()`。
+3. 从小组件启动时，使用 `AudioRecordingIntent`，并让对应的 Live Activity 一直保持活跃，直到录音清理完成。[AppIntent](scripting://doc?title=AppIntent)
+
+在 iOS 和 iPadOS 上，Scripting 配置默认录音会话时会使用 `playAndRecord` 类别和 `measurement` 模式，并保留原先已开启的 `mixWithOthers`。如果脚本必须边播放边识别，请在激活播放前配置带 `mixWithOthers` 的 `playAndRecord` 会话。在 `AudioRecordingIntent` 中，默认路径会复用已激活且有麦克风输入的 `playAndRecord` 会话，沿用其类别、模式和选项。
+
+使用 `useDefaultAudioSessionSettings: false` 时，请在配置并激活会话后确认 `SharedAudioSession.currentRoute.inputs` 中有麦克风，并由脚本释放自己激活的会话。[SharedAudioSession](scripting://doc?title=SharedAudioSession)
+
 #### 使用示例
 ```ts
-await SpeechRecognition.start({
+const started = await SpeechRecognition.start({
   locale: "en-US",
   partialResults: true,
   addsPunctuation: true,
@@ -107,7 +123,24 @@ await SpeechRecognition.start({
     console.log("Sound Level:", level)
   }
 })
+if (!started) {
+  console.log("无法启动语音识别", SpeechRecognition.lastError)
+}
 ```
+
+#### 启动失败时的排查
+
+`start()` 返回 `false` 时，先读取 `lastError` 再重试。可根据其中的 `code` 判断下一步。
+
+| 错误码 | 排查方法 |
+| --- | --- |
+| `microphonePermissionDenied` 或 `speechPermissionDenied` | 先在前台授予对应权限。 |
+| `audioInputUnavailable` | 检查 `SharedAudioSession.currentRoute.inputs`，确认当前麦克风已连接且可用。 |
+| `cannotRecordInBackground` | 确认录音意图已启动 Live Activity，并确认播放流程已释放会话。iOS 可能拒绝在后台将仍在使用的播放会话切换为录音会话，并返回 OSStatus `560557684`（`!int`）。 |
+
+如果启动成功却一直没有收到文本，再查看 `lastError` 是否记录了识别错误。需要在最终结果前收到文字时，设置 `partialResults: true`。需要区分结果是否已完成时，读取 `result.isFinal`。
+
+在 iOS 和 iPadOS 上排查失败时，可以记录 `lastError`，并对照启动前后会话的 `category`、`mode`、`categoryOptions` 和 `currentRoute`。
 
 ---
 
@@ -120,7 +153,7 @@ await SpeechRecognition.start({
 - `locale`: 识别所用的语言区域字符串（可选）。
 - `partialResults`: 是否返回中间结果（默认为 `false`）。
 - `addsPunctuation`: 是否自动添加标点符号（默认为 `false`）。
-- `requestOnDeviceRecognition`: 是否将音频数据留在本地进行识别（默认为 `false`）。
+- 将 `requestOnDeviceRecognition` 设为 `true` 可在受支持时请求本机识别，默认为 `false`。
 - `taskHint`: 指定识别任务类型（`'confirmation'`, `'dictation'`, `'search'`, `'unspecified'`）。
 - `onResult`: 用于处理识别结果的回调函数（参数类型为 `SpeechRecognitionResult`）。
 
@@ -140,7 +173,9 @@ await SpeechRecognition.recognizeFile({
 
 ### 停止识别
 **`stop(): Promise<void>`**  
-停止当前正在进行的语音识别。
+停止当前正在进行的语音识别。主动停止时可能收不到最终回调，如果需要保留尚未完成的识别文本，可以先保存最近一次中间结果。
+
+在 iOS 和 iPadOS 上，识别结束后会恢复本次识别改过且仍在管理的默认音频会话设置，并可停用为本次识别激活的会话。如果复用了现有会话，或传入了 `useDefaultAudioSessionSettings: false`，由激活会话的流程负责释放它。
 
 #### 使用示例
 ```ts

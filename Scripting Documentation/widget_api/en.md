@@ -135,6 +135,14 @@ Widget.present(<WidgetView />, {
 
 ---
 
+#### `Widget.presentTimeline(entries, reloadPolicy?): void`
+
+Submit multiple widget views at once on iPhone and iPad. Each entry pairs a start time (`date: Date`) with a view (`node: VirtualNode`). Supply at least one entry in strictly increasing date order. The reload policy applies to the entire timeline and defaults to `atEnd`.
+
+Call either `Widget.present` or `Widget.presentTimeline` once per run. For a complete class schedule example, see “Widget Timelines with Widget.presentTimeline” in the Widget section.
+
+---
+
 #### `Widget.preview(options?: PreviewOptions): Promise<void>`
 
 Previews the widget with the specified configuration. This method is available in the main Scripting App (`Script.env` is `"index"`, `"home_screen"`, or `"camera_control"`), not in `widget.tsx` or `intent.tsx` extension environments.

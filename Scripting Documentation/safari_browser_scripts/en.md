@@ -70,7 +70,17 @@ Common metadata keys:
 
 `@weight` controls execution order when multiple scripts match the page. Larger weights run first. If no `@run-at` is provided, scripts run at `document-end`.
 
-`@inject-into` defaults to `auto`. With `auto`, a script that declares any `@grant` (`GM.*` or `Scripting.*`) runs in the **content world** (privileged APIs available, isolated from the page's JavaScript), while a script with `@grant none` or no grant runs in the **page world** (shares the page's real `window`, can read page globals). Use `@inject-into content` or `@inject-into page` to force a world explicitly. `GM.*`, `Scripting.*`, and extension messaging are only available in the content world; grants are ignored in the page world. On pages whose Content-Security-Policy blocks injected scripts, `auto` page-world scripts automatically fall back to the content world.
+### Execution world and timing
+
+- `@inject-into page` runs in Safari’s native MAIN world and shares the page’s `window`. It requires Safari 18.4 or later and access to the target website. You can modify the page’s `fetch` and `JSON.parse`. Page code can also interfere with your script. You can read `GM_info` and `GM.info`. Privileged extension APIs are unavailable.
+- `@inject-into content` runs in an isolated world. Declare the `GM.*` or `Scripting.*` permissions you need with `@grant`.
+- The default, `auto`, uses the isolated world for scripts requesting privileges. Scripts with no grants or `@grant none` try MAIN first. They fall back to the isolated world only when Safari has not started running the script. Explicit `page` scripts report injection failures.
+
+MAIN injection does not create a DOM script element. The page’s CSP and Trusted Types rules still apply to the script’s own DOM writes, calls to `eval`, and similar operations. Dependencies loaded with `@require` share a function scope with the script body. Assign values to `window` to expose them to the page.
+
+`document-start` schedules the script as early as possible. Loading the script and sending it to Safari take time, so the page’s first script may run earlier. Matching frames run independently. Add `@noframes` to run only in the top document.
+
+If a script has no effect, check Safari website access, the script toggle, and the matching rules, then reload the page. Open the extension popup to check script status and runtime logs. The `MAIN scripting.executeScript` entry shows the result, any error, and whether the script fell back to the isolated world. Safari may show `anonymous` in a function stack. Use the script name in the log to identify it.
 
 ---
 

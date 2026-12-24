@@ -1,4 +1,4 @@
-Scripting’s `Health` module reads and writes HealthKit data on iPhone and on iPad running iPadOS 17 or later. macOS has no HealthKit data store, so `Health` is unavailable in Scripting for Mac, including its native desktop widgets. In a script shared across platforms, check `typeof Health !== "undefined" && Health.isHealthDataAvailable` before accessing health data. [Apple’s HealthKit availability documentation](https://developer.apple.com/documentation/healthkit/hkhealthstore/ishealthdataavailable%28%29)
+Scripting’s `Health` module reads and writes HealthKit data on iPhone and on iPad running iPadOS 17 or later. On macOS, including desktop widgets, `Health.isHealthDataAvailable` is `false`. Reads and writes reject without requesting permission. HealthKit value types are unavailable. In a script shared across platforms, check `typeof Health !== "undefined" && Health.isHealthDataAvailable` before accessing health data. [Apple’s HealthKit availability documentation](https://developer.apple.com/documentation/healthkit/hkhealthstore/ishealthdataavailable%28%29)
 
 ---
 

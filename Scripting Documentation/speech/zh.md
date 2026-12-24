@@ -2,7 +2,7 @@
 
 Mac 分享脚本在分享扩展处于活动状态期间也可调用 `Speech`。
 
-原生 Mac App 支持语音选择、朗读和合成文件，沿用现有 API。`usesApplicationAudioSession` 仅适用于 iOS。Mac 上合成文件时，如果脚本无权写入目标路径，调用会返回错误。
+Mac App 支持语音选择、朗读和合成文件。macOS 上 `usesApplicationAudioSession` 始终返回 `false`，写入不生效。合成文件时，如果脚本无权写入目标路径，调用会返回错误。
 
 ---
 

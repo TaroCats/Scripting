@@ -6,9 +6,19 @@ Scripting 在 JavaScriptCore 上提供 Node 兼容层。本文列出实际注册
 
 在 Agent 的 Shell 工具中选择 `action=exec`，分别传入内置运行时和参数。例如 `runtime=node`、`argv=["index.js", "hello world"]` 会把含空格的字符串作为一个参数传给脚本。入口文件和当前目录均须位于已批准的工作区。Node 沿用该 Agent 工作区的脚本权限和用户配置的 Shell 环境。批处理模式会关闭标准输入，并返回输出和退出码。
 
+处理计算量较大的脚本时，可以传入 `argv=["--execution=background", "index.js"]`。作业在独立线程运行，沿用同一套工作区文件权限。后台支持 CommonJS、定时器、Node 文件 API 和 `node:net` TCP 监听。使用 Scripting SDK、独立 TCP 客户端、`node:http`、TLS、Worker 或嵌套 VM 的脚本请选择 `--execution=main`。取消会立即把控制权交还给 Agent，当前同步 JavaScript 调用返回后回收线程。
+
 使用 `runtime=npm`、`argv=["install"]` 安装当前项目声明的依赖，也可在 `install` 后传入包名。包体存于 Mac 本机，项目清单和锁文件写入当前工作目录。`argv=["run", "build"]` 会执行项目的构建脚本以及相应的前置、后置脚本。项目脚本里单独的普通 Node 调用走内置运行时。Shell 表达式、管道、Shell 文件和终端中输入的命令由 macOS Shell 按当前环境解析。
 
-Mac 运行时包含随包提供的 JavaScript 模块、Buffer、定时器及已接入的原生加密和文件操作。下文的套接字、TLS、Bonjour、Worker 和嵌套 VM 接口适用于完整的 iOS/iPadOS 运行时。
+Mac 运行时包含随包提供的 JavaScript 模块、Buffer、定时器及已接入的原生加密和文件操作。各模块支持的范围见下文兼容性表格。
+
+## 从脚本启动后台作业
+
+在 iPhone、iPad 和 Mac 的 Scripting 主 App 中，脚本可调用全局 `Node.start("./server", { execution: "background" })`。路径相对于脚本项目，支持省略扩展名，也可显式传入 `.ts`、`.js`、`.cjs` 和 `.mjs`。文件内可使用 `import`、`import()`、`require()` 和已安装的 npm 依赖。启动时复用有效的编译产物，变更的文件按需编译。
+
+默认在独立线程执行。iOS 和 iPadOS 挂起 App 时，作业也会暂停。传入 `args` 后，可以在 `process.argv` 的入口路径之后读取参数。详见 [Node.start](../node_start/zh.md)。
+
+在异步函数中等待 `Node.start()` 得到作业句柄。服务的 `listening` 事件报告端口已就绪。调用 `await job.stop()` 等待关闭监听和连接，调用 `await job.wait()` 获取退出结果和有限长度的输出。脚本结束时会停止它启动的作业。
 
 ## 应该从哪里导入
 
@@ -63,7 +73,7 @@ console.log(process.version, process.platform, process.cwd())
 | `http` | `request/get` 流式响应；`createServer` 支持 HTTP/1.1 流式请求和响应、持久连接及分级关闭 | 服务端需要完整脚本运行时；客户端 Agent/socket 字段简化，服务端尚无协议升级 |
 | `https` | request/get，使用系统 HTTPS 网络栈 | https.createServer 共享 HTTP 适配器，**不会配置证书 TLS**；需要托管 HTTPS 时使用 Scripting 独立 HttpServer TLS API |
 | `net` | TCP Socket/connect/createConnection、流、Server/createServer、数字 IPv4/IPv6 监听 | 服务端需 App 主 context，有资源上限，无 Unix Socket/UDP/cluster。[完整回显示例](../node_tcp/zh.md) |
-| `tls` | 验证证书的 TLS 客户端 connect、secureConnect、流、SNI/ALPN/自定义 CA | 无 TLS 服务端、STARTTLS/Socket 包装、PSK 或跳过证书验证。[完整 HTTPS 示例](../node_tls/zh.md) |
+| `tls` | 证书验证客户端、TLS 服务端、Duplex 上的 STARTTLS、会话恢复、PSK、TLS 1.2 重协商和 TLS 1.3 套件选择 | 支持的套件与认证选项见 [Node TLS](../node_tls/zh.md)。 |
 | `timers`、`timers/promises` | Timeout/Immediate handle、可取消延时、异步 interval、scheduler.wait/yield | 全局定时器返回数字，模块定时器返回 handle；不保证实时性或 iOS 后台持续运行。[完整示例](../script_timers/zh.md) |
 | `process` | 全局元数据/env/argv/cwd、nextTick、hrtime，宿主提供的 Shell I/O 适配 | 不管理系统进程；nextTick 使用 JSC 微任务队列，不是 V8 的独立优先队列 |
 | `vm` | Script、createContext/isContext、runInContext/runInNewContext/runInThisContext | 同一 VM 内隔离全局作用域，不是安全边界或 Worker；不支持 compileFunction |

@@ -12,11 +12,36 @@
 ```ts
 type NavigationStackProps = {
   path?: Observable<string[]>
+  backGesture?: {
+    enabled?: boolean
+    onEnded?: (event: { completed: boolean }) => void
+  }
   ...
 }
 
 declare const NavigationStack: FunctionComponent<NavigationStackProps>
 ```
+
+---
+
+## Mac 触控板返回手势
+
+在 macOS 14 及以上的 Mac App 脚本窗口中，传入 `backGesture` 即可启用。将指针放在导航栈左侧 28 点内，在触控板上双指向右滑。系统需要允许翻页。双指可以直接右滑，无需停顿。系统提供触点数时，只有双指输入能触发返回。无法获取触点数时，支持相同精确横向滚动手势的鼠标也可能触发返回。内置和外接触控板使用同一判定，切换自然滚动设置不改变手指滑动方向。
+
+```tsx
+<NavigationStack
+  backGesture={{
+    enabled: true,
+    onEnded: ({ completed }) => console.log(completed)
+  }}
+>
+  <NavigationLink title="Details" destination={<Text>Details</Text>} />
+</NavigationStack>
+```
+
+宿主负责页面跟随和回弹，开启“减少动态效果”时省略跟随位移。返回一层后，`onEnded` 收到 `completed: true`，已识别的手势取消时收到 `false`。已绑定的 `path` 会自动同步，请勿再弹出一次。未绑定路径的 `NavigationLink` 也可使用。根页、普通返回按钮和未识别的输入不会触发回调。
+
+省略此选项可保留原有行为。横向滚动容器、表格和文本编辑区域优先处理输入。自定义画布或文本选择期间可设置 `enabled: false`。鼠标拖动和普通滚轮不会触发返回。`DragGesture` 不能用来识别双指返回。系统不支持、手势停用或使用 VoiceOver 时仍可用原生返回按钮。其他平台和小组件忽略此选项。
 
 ---
 

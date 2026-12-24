@@ -156,6 +156,8 @@ static from(options: {
 
 LivePhotoView 是用于 **在界面中展示 Live Photo 的原生视图组件**，行为与系统 Photos App 中的 Live Photo 播放体验一致。
 
+它可用于 iOS 和 Mac App 的视图。在 Mac 上，请通过 `LivePhoto.from` 加载配对的静态图像文件和视频文件。
+
 ---
 
 ### LivePhotoViewProps

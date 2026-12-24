@@ -1,6 +1,6 @@
 The global `ARKit` API tracks full-body motion with the rear camera and faces with the front camera on supported devices. Check `ARKit.getCapabilities()` for body tracking or `ARKit.getFaceTrackingCapabilities()` for face tracking before starting a session.
 
-The native macOS SDK does not provide the `ARSession` used here. This script API is available on supported iOS devices.
+On macOS, `getCapabilities()` reports `bodyTracking` and `bodyDetection2D` as `false`. Face and world tracking report `supported: false`. Format lists are empty. Session creation and skeleton lookup throw errors.
 
 - [ARKit Body Tracking](scripting://doc?title=ARKit%20Body%20Tracking) explains session control, joint transforms, tracking quality, and the squat-counting demo.
 

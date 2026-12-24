@@ -2,7 +2,7 @@ Location API 用于获取设备的地理位置、进行正向与反向地理编�
 
 ## macOS
 
-Mac 版通过 Core Location 获取坐标、位置更新并进行地理编码，需授予按脚本的位置权限和系统定位服务权限。单次航向读取可能没有结果。macOS 不提供持续航向流，也不提供原 iOS 后台定位模式、后台定位指示及地图选择器。尝试启用任一后台设置会抛错，调用 `pickFromMap()` 会返回错误。
+Mac 版通过 Core Location 获取坐标、位置更新并进行地理编码，需授予按脚本的位置权限和系统定位服务权限。单次航向读取可能没有结果。macOS 不提供持续航向流，也不提供原 iOS 后台定位模式、后台定位指示及地图选择器。Mac 会忽略 `setShowsBackgroundLocationIndicator(true)`，每次运行脚本只提示一次。调用 `setAllowsBackgroundLocationUpdates(true)` 会抛错，调用 `pickFromMap()` 会返回错误。
 
 Mac 小组件也提供 `Location`。请在主 App 中授予脚本权限和系统定位权限。在小组件中请求当前位置前，可通过 `Location.isAuthorizedForWidgetUpdates` 查询授权状态。Mac 分享脚本和通知内容脚本使用已取得的系统定位授权。
 

@@ -67,9 +67,9 @@ void main()
 ## API 说明
 
 
-`supportedServiceTypes` 列出 App 声明的类型，目前包括 `_http._tcp`、`_scripting._tcp`、`_remotepairing._tcp`、`_remotepairing-pairable-host._tcp`。允许尾部的点，仅支持 `local.` 域。未声明类型明确拒绝，增加任意其他类型需要 App 更新。
+`supportedServiceTypes` 列出当前构建声明的类型，包括 `_http._tcp`、`_scripting._tcp`。允许尾部的点，仅支持 `local.` 域。未声明类型明确拒绝，增加任意其他类型需要 App 更新。
 
-普通脚本的自定义服务使用 `_scripting._tcp`，服务实例名称由脚本的 `name` 指定。苹果配对兼容性另保留 `_remotepairing-pairable-host._tcp`（发布可配对主机）和 `_remotepairing._tcp`（发现设备）；这些类型由苹果配对协议约定，配对握手由脚本实现。
+普通脚本的自定义服务使用 `_scripting._tcp`，服务实例名称由脚本的 `name` 指定。
 
 `publish({name,type,port,txtRecord?,includePeerToPeer?})` 在系统发布成功后返回 publication，提供只读 `name/type/domain/port` 和可重复调用的 `stop()`。名称冲突会拒绝，不自动改名。端口为 1–65535，名称为 1–63 UTF-8 字节；`includePeerToPeer` 默认 false。
 
@@ -83,4 +83,5 @@ TXT 值支持 string/Uint8Array，解析统一返回 Uint8Array。最多32个 AS
 
 ## 处理访问错误
 
-网络操作会在开始前检查访问权限，可能抛出或拒绝并返回 `error.code === "ERR_PRO_REQUIRED"`。连接或监听前应安装 socket/server 错误回调，并捕获 Bonjour、VPN API 的 Promise 拒绝。请将清理放在 `finally` 中：访问权限到期后仍可关闭 socket 和 RSD 会话、停止 Bonjour 资源、调用 `VPN.stop()` 或关闭 `VPN.localDevVPN`。
+网络操作会在开始前检查访问权限，可能抛出或拒绝并返回 `error.code === "ERR_PRO_REQUIRED"`。连接或监听前应安装 socket/server 错误回调，并处理 Bonjour 的 Promise 拒绝。在 `finally` 中关闭 socket、停止 Bonjour 资源。访问权限到期后仍可清理。
+

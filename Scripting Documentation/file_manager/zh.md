@@ -135,6 +135,19 @@ if (FileManager.isiCloudEnabled) {
 
 #### `copyFileSync(path: string, newPath: string): void`
 
+### 克隆文件
+
+#### `cloneFile(source: string, destination: string): Promise<void>`
+
+在同一卷上为普通文件创建写时复制（Copy-on-Write）副本。两个文件最初共享数据块，修改其中一个不会影响另一个。重写整个副本仍可能占用与完整拷贝相同的额外空间。
+
+目标已存在（`EEXIST`）、路径跨卷（`EXDEV`）或文件系统不支持克隆（`ENOTSUP`）时，Promise 会被拒绝。此操作不会覆盖已有目标，也不会在克隆失败时改用完整拷贝。
+
+```ts
+const dir = FileManager.documentsDirectory
+await FileManager.cloneFile(`${dir}/set.m4a`, `${dir}/set-edit.m4a`)
+```
+
 ### 读取目录
 
 #### `readDirectory(path: string, recursive?: boolean): Promise<string[]>`

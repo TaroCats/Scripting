@@ -2,7 +2,7 @@
 
 Added in Scripting 3.2.2. Use `AirPlay`, `AVRouteDetector`, `SharedAudioSession` and `AVPlayer` as globals; import the JSX `AirPlayRoutePicker` from `"scripting"`.
 
-On macOS, `AirPlay.presentRoutePicker()` opens a sheet in the running script's window or the script library window that started it. `AirPlayRoutePicker` embeds the same system control in script UI, and `AVRouteDetector` observes additional playback routes. The system orders destinations on Mac. `SharedAudioSession` is available on iPhone and iPad only.
+On macOS, `AirPlay.presentRoutePicker()` opens a sheet in the running script's window or the script library window that started it. `AirPlayRoutePicker` embeds the same system control in script UI, and `AVRouteDetector` observes additional playback routes. The system orders destinations on Mac. On Mac, `SharedAudioSession` compatibility calls do not change the audio route.
 
 The selection panel, route detector and new session operations require the main App script context. Selection and playback preparation require a foreground, visible script. Widgets, App extensions, remote renderers and background JS threads do not provide these UI capabilities. Existing audio-session methods retain their behavior.
 

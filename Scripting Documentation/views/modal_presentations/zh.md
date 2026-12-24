@@ -68,7 +68,7 @@ sheet?: ModalPresentation | ModalPresentation[]
 
 ## Full Screen Cover（全屏覆盖视图）
 
-展示一个覆盖全屏的模态视图。可传入多个视图配置。
+在 iOS 上展示覆盖全屏的模态视图。在 macOS 上，视图以附加到当前窗口的模态面板（Sheet）呈现。可传入多个视图配置。
 
 ```ts
 fullScreenCover?: ModalPresentation | ModalPresentation[]

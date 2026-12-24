@@ -57,6 +57,8 @@ class EditMode {
 | `transient` | 临时状态（如交互中切换） |
 | `unknown`   | 非预期状态，通常不需使用 |
 
+在 Mac 上，`EditButton` 和 `EnvironmentValuesReader` 共享脚本传入的编辑状态。在 `Form` 中，使用可观察数组且设置了 `editActions="move"` 或 `"all"` 的 `ForEach` 会在编辑时显示排序手柄。将手柄拖到另一行并松开后，数组更新一次。也可使用辅助功能操作“上移”和“下移”。
+
 ### 与 `Observable` 配合使用
 
 由于 editMode 是动态值，必须使用 `Observable<EditMode>` 传递，以便视图随编辑状态变化而刷新。
