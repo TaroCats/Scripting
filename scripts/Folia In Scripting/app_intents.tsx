@@ -8,6 +8,22 @@ const TOGGLE_TIMEOUT_MS = 2000
 
 type SessionReply = { ok?: boolean; result?: string } | null
 
+function reloadWidgetsSafely(): void {
+  try {
+    Widget.reloadAll()
+  } catch (error) {
+    console.log("Folia intent: widget reload failed " + String(error))
+  }
+}
+
+function queuePendingSafely(action: TransportAction): void {
+  try {
+    enqueuePendingCommand(action)
+  } catch (error) {
+    console.log("Folia intent: enqueue failed " + String(error))
+  }
+}
+
 /**
  * Ask the running player to perform a transport command.
  *
@@ -22,32 +38,40 @@ type SessionReply = { ok?: boolean; result?: string } | null
  * double-toggle. State changes only ever come back from the app through `writePlayback`.
  */
 async function dispatch(action: TransportAction): Promise<boolean> {
-  const session = Storage.get<string>(KEY_SESSION, { shared: true })
-  if (session) {
-    try {
-      const reply = (await ScriptSession.request(session, { action }, { timeout: TOGGLE_TIMEOUT_MS })) as SessionReply
-      if (reply?.ok === true) {
-        Widget.reloadAll()
-        return true
+  try {
+    const session = Storage.get<string>(KEY_SESSION, { shared: true })
+    if (session) {
+      try {
+        const reply = (await ScriptSession.request(session, { action }, { timeout: TOGGLE_TIMEOUT_MS })) as SessionReply
+        if (reply?.ok === true) {
+          reloadWidgetsSafely()
+          return true
+        }
+        // Session answered but refused (empty queue / player not ready / unknown action).
+        // Do not pretend it worked — log the exact result and let the widget re-read real state.
+        console.log("Folia intent: player rejected " + action + " -> " + String(reply?.result ?? "unknown"))
+        reloadWidgetsSafely()
+        return false
+      } catch (error) {
+        // Stale session id: the script was suspended or exited. This is a platform limitation —
+        // register/request do not wake a suspended app. Queue the command for next launch below.
+        console.log("Folia intent: player session unreachable " + String(error))
       }
-      // Session answered but refused (empty queue / player not ready / unknown action).
-      // Do not pretend it worked — log the exact result and let the widget re-read real state.
-      console.log("Folia intent: player rejected " + action + " -> " + String(reply?.result ?? "unknown"))
-      Widget.reloadAll()
-      return false
-    } catch (error) {
-      // Stale session id: the script was suspended or exited. This is a platform limitation —
-      // register/request do not wake a suspended app. Queue the command for next launch below.
-      console.log("Folia intent: player session unreachable " + String(error))
     }
-  }
 
-  // The only honest fallback: remember the intent and replay it when the app boots. Never
-  // mutate the shared playback snapshot here — that is the app's state, not the widget's.
-  enqueuePendingCommand(action)
-  console.log("Folia intent: " + action + " queued for next launch")
-  Widget.reloadAll()
-  return false
+    // The only honest fallback: remember the intent and replay it when the app boots. Never
+    // mutate the shared playback snapshot here — that is the app's state, not the widget's.
+    queuePendingSafely(action)
+    console.log("Folia intent: " + action + " queued for next launch")
+    reloadWidgetsSafely()
+    return false
+  } catch (error) {
+    // An AppIntent must never throw into the system callback: a failed intent should only
+    // leave the widget unchanged, never take the host app or the extension down with it.
+    console.log("Folia intent: dispatch failed " + String(error))
+    reloadWidgetsSafely()
+    return false
+  }
 }
 
 /*

@@ -13,7 +13,7 @@
  */
 import type { QueueSnapshot, QueueTrack, Settings } from "../shared/types"
 import { addAudioCacheFlagListener, backfillAudioCachedFlags, withAudioCachedFlags } from "./audioCacheFlag"
-import { scheduleCacheScan } from "./cacheStore"
+import { cacheHasAsync, scheduleCacheScan } from "./cacheStore"
 import {
   lemonCoverUrl,
   lemonFallbackStreamUrl,
@@ -143,12 +143,18 @@ async function playAt(index: number, position = 0, autoplay = true): Promise<voi
   const track = tracks[index]
   const cfg = config
   const seq = ++playSeq
-  const src = cfg != null
-    ? await lemonPlayUrl(cfg, track.id, track.filePath)
-    : track.streamUrl
+  // A cached song must not need the network: resolving a ticket first would block (and eventually
+  // fail) offline before handleNativeCommand's cachedAudioFileFor() ever gets a chance to run.
+  // On a cache hit leave src empty and let the native `load` command use the app-owned file.
+  const cachedAudio = await cacheHasAsync("audio_" + track.id)
+  const src = cachedAudio
+    ? ""
+    : cfg != null
+      ? await lemonPlayUrl(cfg, track.id, track.filePath)
+      : track.streamUrl
   // A newer play request (or a deactivation) superseded this one while the ticket resolved.
   if (seq !== playSeq || config !== cfg) return
-  if (!src) {
+  if (!src && !cachedAudio) {
     console.log("Folia lemon queue: no playable URL for " + track.id)
     return
   }

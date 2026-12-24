@@ -165,9 +165,21 @@ export function usePlayerEngine(settings: Settings) {
   const runTransportOnMain = (action: TransportAction): Promise<string> => {
     if (typeof Thread === "undefined" || Thread.isMainThread !== false) return runTransport(action)
     return new Promise<string>((resolve) => {
-      Thread.runInMain(() => {
-        void runTransport(action).then(resolve, () => resolve("error"))
-      })
+      const fail = (error: unknown) => {
+        console.log("Folia: transport main failed", String(error))
+        resolve("error")
+      }
+      try {
+        Thread.runInMain(() => {
+          try {
+            void runTransport(action).then(resolve, fail)
+          } catch (error) {
+            fail(error)
+          }
+        })
+      } catch (error) {
+        fail(error)
+      }
     })
   }
 
@@ -336,18 +348,37 @@ export function usePlayerEngine(settings: Settings) {
 
   /** Replay widget commands that arrived while this script was not running. */
   const applyPendingCommands = () => {
-    const pending = readPendingCommands()
-    // Clear unconditionally, including entries readPendingCommands dropped as stale: a dead
-    // command must not sit in shared storage being re-read on every boot.
-    clearPendingCommands()
+    let pending: ReturnType<typeof readPendingCommands> = []
+    try {
+      pending = readPendingCommands()
+      // Clear unconditionally, including entries readPendingCommands dropped as stale: a dead
+      // command must not sit in shared storage being re-read on every boot.
+      clearPendingCommands()
+    } catch (error) {
+      console.log("Folia: pending command read failed", String(error))
+      return
+    }
     if (pending.length === 0) return
     // Wait for the page to settle; the queue is replayed in order with a small gap so a
     // double skip is not swallowed by the player's own transition guard.
-    pending.forEach((command, index) => {
-      setTimeout(() => {
-        void runTransport(command.action)
-      }, 1200 + index * 600)
-    })
+    const schedule = () => {
+      pending.forEach((command, index) => {
+        try {
+          setTimeout(() => {
+            void runTransport(command.action)
+          }, 1200 + index * 600)
+        } catch (error) {
+          console.log("Folia: pending command schedule failed", String(error))
+        }
+      })
+    }
+    try {
+      if (typeof Thread === "undefined" || Thread.isMainThread !== false) schedule()
+      else Thread.runInMain(schedule)
+    } catch (error) {
+      console.log("Folia: pending command main dispatch failed", String(error))
+      schedule()
+    }
   }
 
   /**
@@ -492,38 +523,58 @@ export function usePlayerEngine(settings: Settings) {
     Device.setWakeLockEnabled(settingsRef.current.keepAwake && (readPlayback()?.playing ?? false))
 
     const finish = (event: any) => {
-      if (event != null && event.isMainFrame === false) return
-      setLoading(false)
-      setBootStage("ready")
-      // Re-apply after every (re)load: a fresh document loses a flag assigned by JS.
-      // With the flag also in the URL this is now only a reinforcing write.
-      applyNativeMode(settingsRef.current.nativePlayback)
-      // The page DOM is ready now. Commands queued while the script was closed must wait
-      // for this moment — a fixed timer after loadURL could fire before Folia mounts its
-      // skip controls, which surfaced as a false "网页没有提供" on widget taps.
-      applyPendingCommands()
-      // NOTE: the Lemon revision check is intentionally NOT triggered from this onFinish
-      // callback. A WebView event callback's active script is not on the main JS execution queue,
-      // so a Timer-backed fetch() started here throws "Timer requires its active script on the
-      // main JS execution queue" and stalls ~12-20s. loadLemonLibrary() already starts the
-      // fire-and-forget refresh synchronously from the boot main flow (same as the Navidrome
-      // queue, which never has this problem), so there is nothing to release on page ready.
+      try {
+        if (event != null && event.isMainFrame === false) return
+        setLoading(false)
+        setBootStage("ready")
+        // Re-apply after every (re)load: a fresh document loses a flag assigned by JS.
+        // With the flag also in the URL this is now only a reinforcing write.
+        applyNativeMode(settingsRef.current.nativePlayback)
+        // The page DOM is ready now. Commands queued while the script was closed must wait
+        // for this moment — a fixed timer after loadURL could fire before Folia mounts its
+        // skip controls, which surfaced as a false "网页没有提供" on widget taps.
+        applyPendingCommands()
+        // NOTE: the Lemon revision check is intentionally NOT triggered from this onFinish
+        // callback. A WebView event callback's active script is not on the main JS execution queue,
+        // so a Timer-backed fetch() started here throws "Timer requires its active script on the
+        // main JS execution queue" and stalls ~12-20s. loadLemonLibrary() already starts the
+        // fire-and-forget refresh synchronously from the boot main flow (same as the Navidrome
+        // queue, which never has this problem), so there is nothing to release on page ready.
+      } catch (error) {
+        console.log("Folia: page finish handler failed", String(error))
+      }
     }
     const fail = (event: any) => {
-      if (event != null && event.isMainFrame === false) return
-      setLoading(false)
-      setError("加载失败" + (event?.error?.message ? "：" + event.error.message : ""))
+      try {
+        if (event != null && event.isMainFrame === false) return
+        setLoading(false)
+        setError("加载失败" + (event?.error?.message ? "：" + event.error.message : ""))
+      } catch (error) {
+        console.log("Folia: page fail handler failed", String(error))
+      }
     }
     await installControllerHooks(controller, {
       onFinish: finish,
       onFail: fail,
       onTerminated: () => {
-        if (closed.current) return
-        console.log("Folia: web content process terminated, reloading")
-        setTimeout(() => void open(), 300)
+        try {
+          if (closed.current) return
+          console.log("Folia: web content process terminated, reloading")
+          const schedule = () => setTimeout(() => void open(), 300)
+          if (typeof Thread === "undefined" || Thread.isMainThread !== false) schedule()
+          else Thread.runInMain(schedule)
+        } catch (error) {
+          console.log("Folia: terminated handler failed", String(error))
+        }
       },
       onState: handleState,
-      onNativeCommand: (raw) => handleNativeCommand(raw),
+      onNativeCommand: (raw) => {
+        try {
+          handleNativeCommand(raw)
+        } catch (error) {
+          console.log("Folia: native command callback failed", String(error))
+        }
+      },
     })
     configureNativePlayer(controller, handleState)
     // Queue UI sink: page-pushed queue snapshots update the native list in real time.

@@ -9,10 +9,10 @@
  * - State is pushed back into the page through `window.__foliaNativeState(...)`; the page owns
  *   the queue, lyrics and visual presentation, this module only owns real audio output.
  */
-import { cacheGet, cachePutAsync, emitCacheMutation } from "./cacheStore"
+import { cacheBlobFilePath, cacheGet, cachePutBlobFileAsync, emitCacheMutation } from "./cacheStore"
 import { markAudioCached } from "./audioCacheFlag"
 import { currentCacheUsage, recordPageCacheUsage } from "./cacheStats"
-import { artworkPath, readQueue, writeQueue } from "../shared/storage"
+import { artworkPath, clearPendingCommands, readPendingCommands, readQueue, writeQueue } from "../shared/storage"
 import type { CacheUsage, PlaybackState, QueueSnapshot, QueueTrack, ResumeSnapshot, TransportAction } from "../shared/types"
 
 type SendState = (payload: Record<string, unknown>) => void
@@ -459,7 +459,9 @@ export function cacheAudioTrack(
   cacheControllers.set(key, controller)
 
   return (async () => {
+    const tempPath = cacheBlobFilePath("audio_" + key) + ".part"
     try {
+      try { if (FileManager.existsSync(tempPath)) FileManager.removeSync(tempPath) } catch {}
       // Generous deadline: on a large library many tracks are cached back-to-back and a big
       // file on a slow link can exceed a short timeout. The AbortController still lets the user
       // cancel in place immediately, so a longer ceiling costs nothing in responsiveness.
@@ -473,13 +475,18 @@ export function cacheAudioTrack(
         Number(response.expectedContentLength ?? response.headers.get("content-length") ?? 0) || 0
 
       const reader = response.body.getReader()
-      const chunks: Uint8Array[] = []
       let loaded = 0
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
         if (value && value.length > 0) {
-          chunks.push(value)
+          // Stream every chunk straight to disk. Previously all chunks were accumulated in a
+          // JS array (26.9 MB for one song), then copied into a merged Uint8Array, then
+          // base64-encoded (another ~36 MB string) — the peak killed the app at "saved audio".
+          // FileManager.appendData takes a Data object, so at most one chunk is held at a time.
+          const part = Data.fromUint8Array(value)
+          if (part == null) throw new Error("empty audio chunk")
+          await FileManager.appendData(tempPath, part)
           loaded += value.length
           onProgress?.(loaded, total)
         }
@@ -487,31 +494,22 @@ export function cacheAudioTrack(
       if (controller.signal.aborted) return false
 
       const mime = String(response.headers.get("content-type") ?? "audio/mpeg")
-      // The stream above is already async, but everything after the last await — merging chunks,
-      // base64-encoding the bytes, JSON-serializing them and the disk write — would otherwise run
-      // on the JS main thread. For a multi-MB track that is a visible stall. Run the whole
-      // encode-and-persist transaction on a background thread; the promise result switches back
-      // automatically. cachePutAsync uses FileManager's Promise I/O so no synchronous disk call
-      // runs on that background thread.
-      const cacheEvents = await Thread.runInBackground(async () => {
-        const merged = new Uint8Array(loaded)
-        let offset = 0
-        for (const chunk of chunks) {
-          merged.set(chunk, offset)
-          offset += chunk.length
-        }
-        const data = Data.fromUint8Array(merged)
-        if (data == null) throw new Error("empty audio data")
-        return await cachePutAsync("audio_" + key, "blob", data.toBase64String(), mime, false)
-      })
+      // Persist the streamed file as a file-backed blob: the descriptor JSON stays tiny and the
+      // bytes are never read back as one consolidated string.
+      const cacheEvents = await cachePutBlobFileAsync("audio_" + key, tempPath, loaded, mime, false)
+      if (!cacheEvents.some((event) => event.kind === "put")) {
+        console.log("Folia cache: save failed for " + key + " (no cache event)")
+        return false
+      }
       for (const event of cacheEvents) emitCacheMutation(event)
       // Back on the caller's (main) thread: persist the "本地" flag into the library JSON. This
       // touches Storage and refreshes the queue snapshot (a React state update), so it must run
-      // on the main thread; the heavy base64 encode + disk write above already ran off-main.
+      // on the main thread.
       markAudioCached(key)
       console.log("Folia cache: saved audio for " + key + " (" + loaded + " bytes)")
       return true
     } catch (error) {
+      try { if (FileManager.existsSync(tempPath)) FileManager.removeSync(tempPath) } catch {}
       const cancelled = controller.signal.aborted || String(error).toLowerCase().includes("abort")
       console.log(
         "Folia cache: " + (cancelled ? "cancelled" : "save failed") + " for " + key + " " + String(error),
@@ -747,11 +745,35 @@ export function refreshNativeNowPlaying(): void {
 /** Poll tick counter: while paused, only emit every 4th tick (~2 s) instead of every 500 ms. */
 let pollTick = 0
 
+/**
+ * A widget intent that could not reach the ScriptSession handler queues a pending command in
+ * shared storage. Until now that queue was only replayed on the next cold boot — so a tap on
+ * the home-screen widget while the app was alive but its session request timed out appeared
+ * to do nothing, then skipped a song much later. Drain it from the already-running native
+ * poll (same main-thread loop that pushes playback state) so the command lands while the
+ * player is still alive.
+ */
+function consumePendingWidgetCommands(): void {
+  try {
+    const pending = readPendingCommands()
+    if (pending.length === 0) return
+    clearPendingCommands()
+    console.log("Folia native player: pending widget commands " + pending.map((command) => command.action).join(","))
+    for (const command of pending) {
+      if (command.action === "toggle") transportNativeToggle()
+      else if (command.action === "next" || command.action === "prev") transportNativeQueue(command.action)
+    }
+  } catch (error) {
+    console.log("Folia native player: pending widget command failed " + String(error))
+  }
+}
+
 function startPolling(): void {
   if (pollTimer != null) return
   pollTimer = setInterval(() => {
     if (!enabled || player == null) return
     pollTick++
+    consumePendingWidgetCommands()
     // Paused + progress frozen: an emit every 500 ms is pure CPU/WebView IPC waste. Play/pause
     // transitions themselves emit immediately via onTimeControlStatusChanged, so the UI and the
     // lock-screen panel still flip at once. A slow tick keeps state mirrors / keep-alive honest.
@@ -908,8 +930,21 @@ function cachedAudioFileFor(id: string, srcHint?: string): string | null {
   const key = "audio_" + bare
   try {
     const entry = cacheGet(key)
-    if (!entry.found || entry.kind !== "blob" || !entry.base64) {
+    if (!entry.found || entry.kind !== "blob" || (!entry.base64 && !entry.file)) {
       console.log("Folia cache play: MISS " + key + " (found=" + entry.found + ", kind=" + (entry.found ? entry.kind : "none") + ")")
+      return null
+    }
+    // New file-backed cache entries point straight at the raw audio file; no base64 round trip.
+    if (entry.file) {
+      try {
+        if (FileManager.existsSync(entry.file)) {
+          console.log("Folia cache play: HIT " + key + " file=" + entry.file)
+          return entry.file
+        }
+      } catch (error) {
+        console.log("Folia cache play: FILE CHECK FAILED " + key + " " + String(error))
+      }
+      console.log("Folia cache play: MISSING FILE " + key + " " + entry.file)
       return null
     }
     const data = Data.fromBase64String(entry.base64)
@@ -1001,6 +1036,14 @@ function seekTo(targetRaw: number): void {
 
 /** Handle one command posted by the WebView bridge. */
 export function handleNativeCommand(raw: any): void {
+  try {
+    handleNativeCommandUnsafe(raw)
+  } catch (error) {
+    console.log("Folia native player: command failed", String(error))
+  }
+}
+
+function handleNativeCommandUnsafe(raw: any): void {
   if (raw == null || typeof raw !== "object" || typeof raw.cmd !== "string") return
   const command = raw as NativePlayerCommand
 
@@ -1254,7 +1297,8 @@ export function configureNativePlayer(
     // Hop onto the main thread first so the whole async chain — queue.next() -> playAt() -> fetch
     // -> loadSource() -> emit() -> evaluateJavaScript() — resumes on the main thread too (async
     // I/O returns to the thread it was started from). One line per command proves the thread.
-    console.log("Folia native player: remote " + command + " main=" + String(Thread.isMainThread))
+    const isMain = typeof Thread === "undefined" || Thread.isMainThread !== false
+    console.log("Folia native player: remote " + command + " main=" + String(isMain))
     const handle = (): void => {
       if (!enabled) return
       // Scripting passes the drag target on the event: MediaPlayerChangePlaybackPositionCommandEvent
@@ -1335,10 +1379,21 @@ export function configureNativePlayer(
     // thread first; async continuations started here (queue.next -> fetch -> load -> emit) resume
     // on the main thread too. Running a widget "next" off-main is what rejected the panel write
     // (READBACK title=NULL) and killed the WebContent process (page UI vanished).
-    if (Thread.isMainThread) {
-      handle()
-    } else {
-      Thread.runInMain(handle)
+    const runHandle = (): void => {
+      try {
+        handle()
+      } catch (error) {
+        console.log("Folia native player: remote command failed", String(error))
+      }
+    }
+    try {
+      if (isMain) {
+        runHandle()
+      } else {
+        Thread.runInMain(runHandle)
+      }
+    } catch (error) {
+      console.log("Folia native player: remote command dispatch failed", String(error))
     }
   }) as any
   sendState = (payload) => {

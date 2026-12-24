@@ -18,7 +18,7 @@ const LIMIT_KEY = "folia.cacheLimitGb"
 export type CacheGetResult =
   | { found: false }
   | { found: true; kind: "json"; data: unknown; timestamp: number }
-  | { found: true; kind: "blob"; base64: string; mime: string; timestamp: number }
+  | { found: true; kind: "blob"; base64: string; mime: string; timestamp: number; file?: string }
 
 /**
  * A mutation emitted by this store so cacheStats can refresh its JSON snapshot
@@ -93,6 +93,8 @@ type StoredEntry = {
   mime?: string
   timestamp: number
   size: number
+  /** Set for file-backed blobs: absolute path of the raw bytes (no base64/JSON copy). */
+  file?: string
 }
 
 const USER_CACHE_KEYS = new Set([
@@ -207,6 +209,7 @@ function parseEntry(raw: unknown): StoredEntry | null {
     kind,
     data: value.data,
     ...(typeof value.mime === "string" ? { mime: value.mime } : {}),
+    ...(typeof value.file === "string" ? { file: value.file } : {}),
     timestamp,
     size,
   }
@@ -524,6 +527,7 @@ export function cacheGet(key: string): CacheGetResult {
       base64: String(entry.data ?? ""),
       mime: entry.mime || "application/octet-stream",
       timestamp: entry.timestamp,
+      ...(entry.file ? { file: entry.file } : {}),
     }
   }
   return { found: true, kind: "json", data: entry.data, timestamp: entry.timestamp }
@@ -561,14 +565,31 @@ export function cachePut(key: string, kind: "json" | "blob", data: unknown, mime
   }
 }
 
-/** Delete one entry file without emitting a delta — used by bulk clear/prune which emit one event. */
+/** Deterministic raw-bytes path for a file-backed blob entry (sits beside its small .json descriptor). */
+export function cacheBlobFilePath(key: string): string {
+  return entryPath(tableOf(key), key).replace(/\.json$/, ".blob")
+}
+
+/** Delete one entry file (and its file-backed blob) without emitting a delta. */
 function removeEntryFile(key: string): boolean {
   try {
     const path = entryPath(tableOf(key), key)
-    if (!FileManager.existsSync(path)) return false
-    FileManager.removeSync(path)
-    removeMetaSidecarSync(path)
-    return true
+    const blobPath = cacheBlobFilePath(key)
+    let removed = false
+    if (FileManager.existsSync(path)) {
+      FileManager.removeSync(path)
+      removeMetaSidecarSync(path)
+      removed = true
+    }
+    try {
+      if (FileManager.existsSync(blobPath)) {
+        FileManager.removeSync(blobPath)
+        removed = true
+      }
+    } catch (error) {
+      console.log("Folia cache: blob remove failed " + String(error))
+    }
+    return removed
   } catch {
     return false
   }
@@ -870,6 +891,7 @@ export async function cacheGetAsync(key: string): Promise<CacheGetResult> {
       base64: String(entry.data ?? ""),
       mime: entry.mime || "application/octet-stream",
       timestamp: entry.timestamp,
+      ...(entry.file ? { file: entry.file } : {}),
     }
   }
   return { found: true, kind: "json", data: entry.data, timestamp: entry.timestamp }
@@ -934,14 +956,83 @@ export async function cachePutAsync(
   return events
 }
 
-/** Delete one entry file without emitting a delta — used by bulk clear/prune which emit one event. */
+/**
+ * Store a blob whose bytes were streamed to `sourcePath` — no base64 string, no JSON copy.
+ * The file is moved beside its tiny descriptor JSON as the entry's raw payload; cacheGet()
+ * then returns `file` instead of a multi-MB base64 field, so playback opens it in place.
+ */
+export async function cachePutBlobFileAsync(
+  key: string,
+  sourcePath: string,
+  size: number,
+  mime?: string,
+  notify = true,
+): Promise<CacheMutationEvent[]> {
+  const safeKey = typeof key === "string" ? key : ""
+  const events: CacheMutationEvent[] = []
+  try {
+    await ensureCacheStoreAsync()
+    const dest = cacheBlobFilePath(safeKey)
+    try {
+      if (await FileManager.exists(dest)) await FileManager.remove(dest)
+    } catch (error) {
+      console.log("Folia cache: old blob remove failed " + String(error))
+    }
+    await FileManager.rename(sourcePath, dest)
+    const timestamp = Date.now()
+    const written = await writeEntryAsync({
+      key: safeKey,
+      table: tableOf(safeKey),
+      kind: "blob",
+      data: "",
+      mime,
+      timestamp,
+      size: Number.isFinite(size) && size >= 0 ? size : 0,
+      file: dest,
+    })
+    if (written) {
+      const event: CacheMutationEvent = {
+        kind: "put",
+        key: safeKey,
+        size,
+        timestamp,
+        category: categoryOfKey(safeKey),
+        entryKind: "blob",
+        ...(mime ? { mime } : {}),
+      }
+      events.push(event)
+      if (notify) notifyMutation(event)
+    }
+    if (safeKey.startsWith("audio_")) {
+      const pruneEvent = await pruneCacheAsync(notify)
+      if (pruneEvent) events.push(pruneEvent)
+    }
+  } catch (error) {
+    console.log("Folia cache: put file failed " + String(error))
+  }
+  return events
+}
+
+/** Delete one entry file (and its file-backed blob) without emitting a delta. */
 async function removeEntryFileAsync(key: string): Promise<boolean> {
   try {
     const path = entryPath(tableOf(key), key)
-    if (!(await FileManager.exists(path))) return false
-    await FileManager.remove(path)
-    await removeMetaSidecarAsync(path)
-    return true
+    const blobPath = cacheBlobFilePath(key)
+    let removed = false
+    if (await FileManager.exists(path)) {
+      await FileManager.remove(path)
+      await removeMetaSidecarAsync(path)
+      removed = true
+    }
+    try {
+      if (await FileManager.exists(blobPath)) {
+        await FileManager.remove(blobPath)
+        removed = true
+      }
+    } catch (error) {
+      console.log("Folia cache: blob remove failed " + String(error))
+    }
+    return removed
   } catch {
     return false
   }
