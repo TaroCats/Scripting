@@ -71,7 +71,7 @@ async function main() {
   await Navigation.present({
     element: <RootView />,
     swipeBackBehavior: "minimize",
-    // modalPresentationStyle: "fullScreen",
+    modalPresentationStyle: Device.isiPhone ? "fullScreen" : "automatic",
     // Edge swipe hides the UI instead of killing the script, so audio keeps playing.
   })
 
