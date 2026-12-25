@@ -139,28 +139,27 @@ export function LyricMatchView() {
   }, [source])
 
   return (
-    <NavigationStack
-      navigationTitle="歌词匹配"
-      navigationBarTitleDisplayMode="inline"
-      toolbar={
-        <Toolbar>
-          <ToolbarItem placement="topBarTrailing">
-            <Button action={() => { void search(source) }} accessibilityLabel="搜索">
-              <Image systemName="arrow.clockwise" foregroundStyle="white" />
-            </Button>
-          </ToolbarItem>
-          <ToolbarItem placement="topBarTrailing">
-            <Button action={() => { dismiss() }} accessibilityLabel="关闭">
-              <Image systemName="xmark" foregroundStyle="white" />
-            </Button>
-          </ToolbarItem>
-        </Toolbar>
-      }
-    >
+    <NavigationStack>
       <VStack
         spacing={0}
         frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
         preferredColorScheme="dark"
+        navigationTitle="歌词匹配"
+        navigationBarTitleDisplayMode="inline"
+        toolbar={
+          <Toolbar>
+            <ToolbarItem placement="topBarTrailing">
+              <Button action={() => { void search(source) }} accessibilityLabel="搜索">
+                <Image systemName="arrow.clockwise" foregroundStyle="white" />
+              </Button>
+            </ToolbarItem>
+            <ToolbarItem placement="topBarTrailing">
+              <Button action={() => { dismiss() }} accessibilityLabel="关闭">
+                <Image systemName="xmark" foregroundStyle="white" />
+              </Button>
+            </ToolbarItem>
+          </Toolbar>
+        }
       >
         <VStack spacing={10} padding={{ horizontal: 16, vertical: 10 }}>
           <VStack spacing={8} frame={{ maxWidth: "infinity", alignment: "leading" }}>

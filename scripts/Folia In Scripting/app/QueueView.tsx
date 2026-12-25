@@ -23,7 +23,6 @@ import {
   TextField,
   Toolbar,
   ToolbarItem,
-  ToolbarItemGroup,
   VStack,
   ZStack,
   useEffect,
@@ -303,14 +302,18 @@ export function QueueView(props: QueueViewProps) {
 
   return (
     <NavigationStack
-      navigationTitle="播放队列"
-      navigationBarTitleDisplayMode="inline"
       toolbarVerticalBehavior="automatic"
       toolbarVerticalCompressionBehavior="prefersToolbarItems"
-      toolbar={
-        <Toolbar>
-          <ToolbarItemGroup>
-            <ToolbarItem>
+    >
+      <VStack
+        spacing={0}
+        frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
+        preferredColorScheme="dark"
+        navigationTitle="播放队列"
+        navigationBarTitleDisplayMode="inline"
+        toolbar={
+          <Toolbar>
+            <ToolbarItem placement="topBarTrailing" axisBehavior="verticalPreferred">
               <QueueIconButton
                 systemName="magnifyingglass"
                 label="搜索"
@@ -318,7 +321,7 @@ export function QueueView(props: QueueViewProps) {
                 action={toggleSearch}
               />
             </ToolbarItem>
-            <ToolbarItem>
+            <ToolbarItem placement="topBarTrailing" axisBehavior="verticalPreferred">
               <QueueIconButton
                 systemName="checkmark.circle"
                 label="只看已缓存"
@@ -326,21 +329,15 @@ export function QueueView(props: QueueViewProps) {
                 action={() => setCachedOnly((value) => !value)}
               />
             </ToolbarItem>
-            <ToolbarItem>
+            <ToolbarItem placement="topBarTrailing" axisBehavior="verticalPreferred">
               <QueueIconButton
                 systemName="xmark"
                 label="关闭"
                 action={props.onDone}
               />
             </ToolbarItem>
-          </ToolbarItemGroup>
-        </Toolbar>
-      }
-    >
-      <VStack
-        spacing={0}
-        frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
-        preferredColorScheme="dark"
+          </Toolbar>
+        }
       >
         <VStack spacing={10} padding={{ horizontal: 16, vertical: 10 }}>
           <Text font="caption" foregroundStyle="secondaryLabel">
