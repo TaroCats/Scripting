@@ -1,5 +1,13 @@
-/** Player screen: owns UI-only state and wires the settings sheet to the player engine. */
-import { Device, NavigationStack, VStack, useEffect, useMemo, useRef, useState } from "scripting"
+/** Player screen: owns UI-only state and wires the settings and queue sheets to the player engine. */
+import {
+  Device,
+  NavigationStack,
+  VStack,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "scripting"
 import type { DeviceHingeContext, Settings } from "../shared/types"
 import { appLogCount, appLogText, clearAppLog } from "./appLog"
 import { PlayerSurface } from "./PlayerChrome"
@@ -166,7 +174,7 @@ export function PlayerView(props: {
     <NavigationStack
       background="#09090b"
       statusBarHidden={true}
-      // Track fold state so DUO can shift the floating chrome only while unfolded.
+      // Track fold state for the settings screen's hinge hint.
       // Scripting's context nests status under `hinge`; shared state stays flat.
       onHingeChange={(_old, next) => {
         const status = next?.hinge?.status ?? "closed"
@@ -179,10 +187,7 @@ export function PlayerView(props: {
         }
         setHingeStatus(status)
       }}
-      // The nav bar's hit-test strip covers the page top and swallowed Folia's own
-      // top-left back-button taps. Hide it at the root (like statusBarHidden); settings
-      // now floats as a top-right button in PlayerChrome instead of a toolbar item.
-      navigationBarVisibility="hidden"
+      // Queue and settings entries live in the player's navigation toolbar.
       sheet={{
         isPresented: sheet !== "none",
         onChanged: (presented: boolean) => { if (!presented) setSheet("none") },
@@ -203,7 +208,6 @@ export function PlayerView(props: {
           loading={engine.loading}
           bootStage={engine.bootStage}
           error={engine.error}
-          hingeStatus={hingeStatus}
           onBoot={() => void engine.boot()}
           onSettings={() => setSheet("settings")}
           onQueue={() => setSheet("queue")}
