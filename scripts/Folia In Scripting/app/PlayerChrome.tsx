@@ -1,17 +1,9 @@
 /** Player-page chrome: the full-screen WebView, floating status capsules and empty state. */
-import { Button, Circle, Device, HStack, Image, ProgressView, Text, VStack, WebView, ZStack } from "scripting"
+import { Button, Circle, HStack, Image, ProgressView, Text, VStack, WebView, ZStack } from "scripting"
 import type { DeviceHingeContext } from "../shared/types"
 import type { BootStage } from "./usePlayerEngine"
 import { NativeControls } from "./NativeControls"
-
-/**
- * Top-right chrome offset. The page's in-page back button (`.lattice-back`) sits at
- * top 14 / leading 16; these two floating buttons mirror it on the trailing side.
- * On the foldable iPhone ("DUO", hardwareModel iPhone19,4) an unfolded screen shifts
- * the page, so the buttons need a larger trailing inset — but when the hinge is closed
- * the device is a plain phone again and the inset falls back to 14 (see PlayerSurface).
- */
-const IS_DUO = Device.hardwareModel === "iPhone19,4"
+import { IS_DUO } from "./deviceInfo"
 
 const CHROME_TOP = 28
 const CHROME_DUO_TRAILING = 80

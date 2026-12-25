@@ -303,10 +303,11 @@ function refreshInBackground(cfg: NavidromeConfig): void {
   void (async () => {
     // Fetch + persisted write on the MAIN thread (fetch needs the Timer's main queue).
     const result = await refreshLibrary(cfg)
-    // Pure CPU + JSON read (no fetch): safe off-main. Re-read flags from the freshly-written
-    // library JSON so a concurrent backfill/download flag is not lost on swap-in.
-    const refreshedTracks = await Thread.runInBackground(() =>
-      withAudioCachedFlags(result.tracks, "navidrome"))
+    // Re-read flags from the freshly-written library JSON so a concurrent backfill/download flag
+    // is not lost on swap-in. Keep this on the main thread: withAudioCachedFlags reads Storage
+    // (Timer-backed), and Thread.runInBackground has no active main-queue script — it throws
+    // "Timer requires its active script on the main JS execution queue" and the apply step dies.
+    const refreshedTracks = withAudioCachedFlags(result.tracks, "navidrome")
     // State swap + pushQueue touch React state and the WebView bridge: stay on the main thread.
     if (seq !== refreshSeq || config !== cfg) return
     const currentId = currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex].id : ""

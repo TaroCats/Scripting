@@ -1814,6 +1814,20 @@ export function openLyricsPanel(): void {
     .catch((error: any) => console.log("Folia native player: open lyrics failed " + String(error)))
 }
 
+/**
+ * Ask the WebView to drop its in-memory lyric payload and read it again from the mirror.
+ *
+ * Used after the app rewrote a track's cached lyric (manual match): the page keeps the resolved
+ * lyric on its song object, so a plain re-render would keep showing the old text.
+ */
+export function refreshLyricsPanel(): void {
+  const controller = pageController
+  if (controller == null) return
+  void controller
+    .evaluateJavaScript("window.__foliaRefreshLyrics&&window.__foliaRefreshLyrics()")
+    .catch((error: any) => console.log("Folia native player: refresh lyrics failed " + String(error)))
+}
+
 /** Leave the WebView's lyrics/player page and return to Folia's home view. */
 export function returnHomeFromLyricsPanel(): void {
   const controller = pageController

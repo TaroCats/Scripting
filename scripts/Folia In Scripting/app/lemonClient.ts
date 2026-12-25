@@ -347,3 +347,111 @@ export async function lemonLyric(
   })
   return pick(data?.data?.lyric)
 }
+
+/* ------------------------------------------------------------------ *
+ * Manual lyric matching.
+ *
+ * Lemon's own web UI resolves a wrong / missing lyric through two endpoints
+ * (`server/routes/tag.js`), and this app reuses exactly that pair so the picked lyric is the
+ * one Lemon itself would have written:
+ *
+ *   POST /api/v1/tag/match       { title, artist, album, source } -> { ok, data: [...], parsed }
+ *   POST /api/v1/tag/match-apply { match, source, fields: ["lyric"], preferWords } -> { ok, data: meta }
+ *
+ * `match` is the RAW candidate object: the server reads songmid / hash / songId / copyrightId
+ * off it to fetch the lyric, so a normalised copy would silently break the apply step.
+ * ------------------------------------------------------------------ */
+
+export type LemonLyricCandidate = {
+  /** Stable React-ish key for list rendering. */
+  key: string
+  name: string
+  singer: string
+  album: string
+  source: string
+  score: number
+  /** The untouched candidate, handed back to match-apply verbatim. */
+  raw: any
+}
+
+export type LemonLyricMatchResult = {
+  candidates: LemonLyricCandidate[]
+  parsed: { artist?: string; title?: string; album?: string }
+}
+
+function lyricCandidateId(raw: any): string {
+  return String(raw?.songmid ?? raw?.hash ?? raw?.songId ?? raw?.copyrightId ?? raw?.id ?? "")
+}
+
+/**
+ * Search one online source for lyric candidates of a track. Null means the request itself
+ * failed (auth / network / HTTP); an empty candidate list means the source had nothing usable.
+ */
+export async function lemonLyricMatch(
+  config: LemonConfig,
+  params: { title: string; artist: string; album?: string },
+  source: string,
+): Promise<LemonLyricMatchResult | null> {
+  const title = (params.title || "").trim()
+  const artist = (params.artist || "").trim()
+  const album = (params.album || "").trim()
+  if (!title && !artist) return null
+  const data = await lemonFetch(config, "/api/v1/tag/match", {
+    method: "POST",
+    body: { title, artist, album, source },
+  })
+  if (data == null) return null
+  const rows: any[] = Array.isArray(data?.data) ? data.data : []
+  const candidates: LemonLyricCandidate[] = []
+  const seen = new Set<string>()
+  for (const raw of rows) {
+    if (raw == null || typeof raw !== "object") continue
+    const name = String(raw?.name ?? raw?.title ?? "")
+    const id = lyricCandidateId(raw)
+    const rowSource = String(raw?.source ?? raw?._source ?? source)
+    const key = (id || name) + "|" + rowSource
+    if (seen.has(key)) continue
+    seen.add(key)
+    candidates.push({
+      key,
+      name,
+      singer: String(raw?.singer ?? raw?.artist ?? ""),
+      album: String(raw?.albumName ?? raw?.album ?? ""),
+      source: rowSource,
+      score: Number(raw?._score ?? 0) || 0,
+      raw,
+    })
+  }
+  const parsed = data?.parsed && typeof data.parsed === "object" ? data.parsed : {}
+  return { candidates, parsed }
+}
+
+export type LemonLyricApplyResult = {
+  /** Plain LRC text (enhanced/word lyric when the source only offers that). */
+  lyric: string
+  ylyric: string
+  meta: any
+}
+
+/**
+ * Fetch the lyric of one chosen candidate. Null when the candidate carries no lyric at all, so
+ * the caller can keep the current lyric instead of blanking the panel.
+ */
+export async function lemonLyricMatchApply(
+  config: LemonConfig,
+  match: any,
+  source: string,
+  preferWords = false,
+): Promise<LemonLyricApplyResult | null> {
+  if (match == null) return null
+  const data = await lemonFetch(config, "/api/v1/tag/match-apply", {
+    method: "POST",
+    body: { match, source, fields: ["lyric"], preferWords },
+  })
+  const meta = data?.data
+  if (meta == null || typeof meta !== "object") return null
+  const lyric = typeof meta.lyric === "string" ? meta.lyric : ""
+  const ylyric = typeof meta.ylyric === "string" ? meta.ylyric : ""
+  if (!lyric.trim() && !ylyric.trim()) return null
+  return { lyric: lyric.trim() ? lyric : ylyric, ylyric, meta }
+}

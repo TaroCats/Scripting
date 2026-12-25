@@ -18,6 +18,7 @@ import { Path, Script } from "scripting"
 import type { CacheCategory } from "../shared/types"
 import { currentCacheUsage, ensureCacheStats } from "./cacheStats"
 import { handleMirrorEndpoint } from "./libraryMirror"
+import { readLyricMirrorBody, writeLyricMirrorBody } from "./lyricCache"
 import {
   cacheClearAsync,
   cacheClearAllAsync,
@@ -178,6 +179,24 @@ function jsonResponse(status: number, body: string): HttpResponse {
 }
 
 /**
+ * JSON response that must never be reused from the HTTP cache.
+ *
+ * Lyrics change underneath the page (a manual match rewrites the app cache entry and then asks
+ * the page to re-read it), so a heuristically cached getLyrics response would keep showing the
+ * old text. The app cache is the durable layer; HTTP caching is explicitly disabled here.
+ */
+function jsonNoStoreResponse(status: number, body: string): HttpResponse {
+  return HttpResponse.raw(status, status === 200 ? "OK" : "Error", {
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Access-Control-Allow-Origin": "*",
+      "Cache-Control": "no-store",
+    },
+    body: Data.fromRawString(body, "utf8") ?? undefined,
+  })
+}
+
+/**
  * Start the local server. Returns the base URL to hand to WebView.loadURL().
  * start() is synchronous; the listener lives as long as the script runs.
  */
@@ -222,6 +241,14 @@ export function startLocalServer(): LocalServer {
           }
         }
       }
+      // Lyrics: the app cache is authoritative once an entry exists, so an offline app still
+      // shows the lyric of a song whose audio is already cached. Only a stable track id is
+      // cacheable — a title+artist lookup has no single owner and would poison the cache.
+      const lyricTrackId = endpoint === "getLyrics" ? decodedQueryValue(params.id) : ""
+      if (lyricTrackId) {
+        const cachedLyricBody = await offMain(() => readLyricMirrorBody(lyricTrackId))
+        if (cachedLyricBody) return jsonNoStoreResponse(200, cachedLyricBody)
+      }
       try {
         const result = await handleMirrorEndpoint(endpoint, params)
         if (result.kind === "binary") {
@@ -249,6 +276,14 @@ export function startLocalServer(): LocalServer {
           })
         }
         if (result.kind === "error") return jsonResponse(result.status, result.body)
+        if (lyricTrackId) {
+          try {
+            await offMain(() => writeLyricMirrorBody(lyricTrackId, result.body))
+          } catch (error) {
+            console.log("Folia cache: mirror lyric write failed " + String(error))
+          }
+          return jsonNoStoreResponse(200, result.body)
+        }
         return jsonResponse(200, result.body)
       } catch (error) {
         return jsonResponse(500, JSON.stringify({ error: "mirror failed", detail: String(error) }))

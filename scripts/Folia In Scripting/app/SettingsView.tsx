@@ -1,6 +1,7 @@
 /** Settings sheet: URL, runtime toggles, upstream link and manual transport controls. */
 import {
   Button,
+  DefaultToolbarItem,
   Form,
   HStack,
   Image,
@@ -10,9 +11,14 @@ import {
   Section,
   SecureField,
   Spacer,
+  Tab,
+  TabView,
   Text,
   TextField,
   Toggle,
+  Toolbar,
+  ToolbarItem,
+  ToolbarSpacer,
   VStack,
   useEffect,
   useMemo,
@@ -113,10 +119,8 @@ export type SettingsViewProps = {
   /** Only the play/pause flag is needed (wake-lock decision). A primitive keeps the sheet
    * element stable across the engine's 500 ms playback-state ticks. */
   isPlaying: boolean
-  confirmClose: boolean
   hingeStatus: DeviceHingeContext["status"]
   onSettings: (next: Settings) => void
-  onConfirmClose: (value: boolean) => void
   onClose: () => void
   onDone: () => void
   onReload: () => void
@@ -333,48 +337,41 @@ export function SettingsView(props: SettingsViewProps) {
     props.onSettings({ ...s, mediaCacheLimitGb: gb })
     props.onCacheLimit(gb)
   }
+  const [tabIndex, setTabIndex] = useState(0)
+  const confirmClose = async () => {
+    const confirmed = await Dialog.confirm({
+      title: "关闭 Folia？",
+      message: "播放将停止，锁屏播放信息一并移除。",
+      cancelLabel: "取消",
+      confirmLabel: "关闭应用",
+    })
+    if (confirmed) props.onClose()
+  }
   return (
-    <NavigationStack background="#09090b">
-      <Form
+    <NavigationStack background="#09090b" toolbarVerticalBehavior="automatic" toolbarVerticalCompressionBehavior="prefersToolbarItems">
+      <TabView
+        tabIndex={tabIndex}
+        onTabIndexChanged={setTabIndex}
+        navigationTitle="设置"
         navigationBarTitleDisplayMode="inline"
-        toolbar={{
-          topBarLeading: <Button title="关闭" action={() => props.onConfirmClose(true)} />,
-          principal: (
-            <Text font="headline" fontWeight="semibold">
-              设置
-            </Text>
-          ),
-          topBarTrailing: <Button title="完成" action={props.onDone} />,
-        }}
-        confirmationDialog={{
-          title: "关闭 Folia？",
-          message: <Text font="footnote">播放将停止，锁屏播放信息一并移除。</Text>,
-          isPresented: props.confirmClose,
-          onChanged: props.onConfirmClose,
-          actions: (
-            <VStack>
-              <Button title="关闭应用" role="destructive" action={props.onClose} />
-              <Button title="取消" role="cancel" action={() => props.onConfirmClose(false)} />
-            </VStack>
-          ),
-        }}
+        toolbar={
+          <Toolbar>
+            <ToolbarItem placement="topBarLeading" axisBehavior="verticalPreferred">
+              <Button action={() => { void confirmClose() }} accessibilityLabel="关闭">
+                <Image systemName="xmark" foregroundStyle="red" />
+              </Button>
+            </ToolbarItem>
+            <ToolbarItem placement="topBarTrailing" axisBehavior="verticalPreferred">
+              <Button action={props.onDone} accessibilityLabel="完成">
+                <Image systemName="chevron.backward" foregroundStyle="white" />
+              </Button>
+            </ToolbarItem>
+          </Toolbar>
+        }
       >
-        <Section
-          header={<Text font="footnote" foregroundStyle="secondaryLabel">网页</Text>}
-          footer={
-            <Text font="footnote" foregroundStyle="secondaryLabel">
-              播放器由内置网页文件启动，不依赖在线站点。自动更新可能残留旧文件，可在下方清理。
-            </Text>
-          }
-        >
-          <Button title="重新加载页面" action={props.onReload} />
-          <Button title="清空网页缓存" role="destructive" action={props.onClearWebViewCache} />
-          <Button title="清除未使用文件" action={runCleanupWebAssets} />
-          {cleanupResult != null ? (
-            <Text font="footnote" foregroundStyle="secondaryLabel">{cleanupResult}</Text>
-          ) : null}
-        </Section>
 
+        <Tab title="通用" systemImage="gearshape">
+          <Form>
         <Section
           header={<Text font="footnote" foregroundStyle="secondaryLabel">运行</Text>}
           footer={
@@ -392,7 +389,6 @@ export function SettingsView(props: SettingsViewProps) {
             }}
           />
         </Section>
-
         <Section
           header={<Text font="footnote" foregroundStyle="secondaryLabel">音频</Text>}
           footer={
@@ -465,7 +461,46 @@ export function SettingsView(props: SettingsViewProps) {
             <Button title="清空全部缓存" role="destructive" action={props.onClearAllCaches} />
           </HStack>
         </Section>
+        <Section
+          header={<Text font="footnote" foregroundStyle="secondaryLabel">关于锁屏面板</Text>}
+          footer={
+            <Text font="footnote" foregroundStyle="secondaryLabel">
+              关闭混音后 Folia 独占音频焦点，锁屏与灵动岛才显示播放面板；开启则允许与其他声音同时播放，但系统会收回面板。
+            </Text>
+          }
+        />
+        <Section
+          header={<Text font="footnote" foregroundStyle="secondaryLabel">界面</Text>}
+          footer={
+            <Text font="footnote" foregroundStyle="secondaryLabel">
+              关闭“保持竖屏”后，画面会随设备方向旋转。
+            </Text>
+          }
+        >
+          <Toggle
+            title="全屏铺满（含刘海）"
+            value={s.edgeToEdge}
+            onChanged={(value) => props.onSettings({ ...s, edgeToEdge: value })}
+          />
+          <Toggle
+            title="保持竖屏"
+            value={s.keepPortrait}
+            onChanged={(value) => props.onSettings({ ...s, keepPortrait: value })}
+          />
+          {props.hingeStatus === "partiallyOpen" ? (
+            <HStack spacing={6}>
+              <Image systemName="ipad.landscape" foregroundStyle="secondaryLabel" font="caption" />
+              <Text font="footnote" foregroundStyle="secondaryLabel">
+                铰链半开：左右分屏布局
+              </Text>
+            </HStack>
+          ) : null}
+        </Section>
+          </Form>
+        </Tab>
 
+        <Tab title="音源" systemImage="music.note.list">
+          <Form>
         <Section
           header={<Text font="footnote" foregroundStyle="secondaryLabel">音乐库</Text>}
           footer={
@@ -485,7 +520,6 @@ export function SettingsView(props: SettingsViewProps) {
             <Text tag="lemon">柠檬音乐</Text>
           </Picker>
         </Section>
-
         {draft.musicLibraryType === "navidrome" ? (
           <Section
             header={<Text font="footnote" foregroundStyle="secondaryLabel">Navidrome 音乐库</Text>}
@@ -611,45 +645,26 @@ export function SettingsView(props: SettingsViewProps) {
             </HStack>
           </Section>
         )}
-        <Section
-          header={<Text font="footnote" foregroundStyle="secondaryLabel">关于锁屏面板</Text>}
-          footer={
-            <Text font="footnote" foregroundStyle="secondaryLabel">
-              关闭混音后 Folia 独占音频焦点，锁屏与灵动岛才显示播放面板；开启则允许与其他声音同时播放，但系统会收回面板。
-            </Text>
-          }
-        />
+          </Form>
+        </Tab>
 
+        <Tab title="网页" systemImage="globe">
+          <Form>
         <Section
-          header={<Text font="footnote" foregroundStyle="secondaryLabel">界面</Text>}
+          header={<Text font="footnote" foregroundStyle="secondaryLabel">网页</Text>}
           footer={
             <Text font="footnote" foregroundStyle="secondaryLabel">
-              关闭“保持竖屏”后，画面会随设备方向旋转。
+              播放器由内置网页文件启动，不依赖在线站点。自动更新可能残留旧文件，可在下方清理。
             </Text>
           }
         >
-          <Toggle
-            title="全屏铺满（含刘海）"
-            value={s.edgeToEdge}
-            onChanged={(value) => props.onSettings({ ...s, edgeToEdge: value })}
-          />
-          <Toggle
-            title="保持竖屏"
-            value={s.keepPortrait}
-            onChanged={(value) => props.onSettings({ ...s, keepPortrait: value })}
-          />
-          {props.hingeStatus === "partiallyOpen" ? (
-            <HStack spacing={6}>
-              <Image systemName="ipad.landscape" foregroundStyle="secondaryLabel" font="caption" />
-              <Text font="footnote" foregroundStyle="secondaryLabel">
-                铰链半开：左右分屏布局
-              </Text>
-            </HStack>
+          <Button title="重新加载页面" action={props.onReload} />
+          <Button title="清空网页缓存" role="destructive" action={props.onClearWebViewCache} />
+          <Button title="清除未使用文件" action={runCleanupWebAssets} />
+          {cleanupResult != null ? (
+            <Text font="footnote" foregroundStyle="secondaryLabel">{cleanupResult}</Text>
           ) : null}
         </Section>
-
-        {/* 「主题与外观」设置已按用户要求移除。 */}
-
         <Section header={<Text font="footnote" foregroundStyle="secondaryLabel">可视化</Text>}>
           <Picker
             title="可视化透明度"
@@ -680,8 +695,6 @@ export function SettingsView(props: SettingsViewProps) {
             ))}
           </Picker>
         </Section>
-
-        {/* 「资料库与卡片」设置已按用户要求移除。 */}
         <Section header={<Text font="footnote" foregroundStyle="secondaryLabel">播放页设置</Text>}>
           <Picker
             title="歌词样式"
@@ -731,7 +744,11 @@ export function SettingsView(props: SettingsViewProps) {
           </Picker>
           <Toggle title="显示字幕翻译" value={web.showSubtitleTranslation} onChanged={(v) => setWeb("showSubtitleTranslation", v)} />
         </Section>
+          </Form>
+        </Tab>
 
+        <Tab title="支持" systemImage="questionmark.circle">
+          <Form>
         <Section
           header={<Text font="footnote" foregroundStyle="secondaryLabel">日志（{props.logCount} 条）</Text>}
           footer={
@@ -743,14 +760,16 @@ export function SettingsView(props: SettingsViewProps) {
           <Button title="复制" action={props.onCopyLogs} />
           <Button title="清空" role="destructive" action={props.onClearLogs} />
         </Section>
-
         <Section header={<Text font="footnote" foregroundStyle="secondaryLabel">上游</Text>}>
           <Button
             title="打开 Folia 上游 Release"
             action={() => Safari.openURL("https://github.com/chthollyphile/folia-major/releases/latest")}
           />
         </Section>
-      </Form>
+          </Form>
+        </Tab>
+
+      </TabView>
     </NavigationStack>
   )
 }

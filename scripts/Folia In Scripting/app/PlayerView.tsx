@@ -25,7 +25,6 @@ export function PlayerView(props: {
   onClose: () => void
 }) {
   const engine = usePlayerEngine(props.settings)
-  const [confirmClose, setConfirmClose] = useState(false)
   /** One sheet slot at the root; switch its content between settings and the play queue. */
   const [sheet, setSheet] = useState<SheetKind>("none")
   /** Unmount the WebView view before dispose() so no renderer touches a destroyed controller. */
@@ -107,10 +106,8 @@ export function PlayerView(props: {
       <SettingsView
         settings={props.settings}
         isPlaying={isPlaying}
-        confirmClose={confirmClose}
         hingeStatus={hingeStatus}
         onSettings={(next) => actions.current.onSettings(next)}
-        onConfirmClose={setConfirmClose}
         onClose={() => actions.current.onClose()}
         onDone={() => actions.current.onDone()}
         onReload={() => actions.current.onReload()}
@@ -138,7 +135,7 @@ export function PlayerView(props: {
       />
     ),
     [
-      props.settings, isPlaying, confirmClose, hingeStatus, logCount, cacheUsage,
+      props.settings, isPlaying, hingeStatus, logCount, cacheUsage,
       navidromeTotal, lemonTotal, navidromeSynced,
     ],
   )

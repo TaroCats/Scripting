@@ -353,10 +353,12 @@ function refreshInBackground(cfg: LemonConfig): void {
     // Fetch + revision check + persisted write on the MAIN thread (fetch needs the Timer's main
     // queue). fetch() awaits are non-blocking, so the page stays responsive throughout.
     const result = await refreshLemonLibrary(cfg)
-    // Pure CPU + JSON read (no fetch): safe to move off-main. Re-read flags from the freshly
-    // written library JSON so a concurrent backfill/download flag is not lost on swap-in.
-    const refreshedTracks = await Thread.runInBackground(() =>
-      withAudioCachedFlags(result.tracks, "lemon"))
+    // Re-read flags from the freshly written library JSON so a concurrent backfill/download flag
+    // is not lost on swap-in. Keep this on the main thread: withAudioCachedFlags reads Storage
+    // (Timer-backed), and Thread.runInBackground has no active main-queue script — it throws
+    // "Timer requires its active script on the main JS execution queue" and the whole apply
+    // step dies, leaving tracks (and their stale, token-empty streamUrl) un-updated.
+    const refreshedTracks = withAudioCachedFlags(result.tracks, "lemon")
     // Guard against stale/expired results at apply time, not just at dispatch time.
     if (seq !== refreshSeq || config !== cfg) return
     const currentId = currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex].id : ""
@@ -390,4 +392,34 @@ export function deactivateLemonQueue(): void {
 
 export function isLemonQueueActive(): boolean {
   return config != null && tracks.length > 0
+}
+
+/**
+ * The row the native engine is playing right now, or null when nothing is loaded.
+ *
+ * Read-only: the lyric-match sheet needs the exact track id / title / artist of the playing
+ * song so a picked lyric lands on the same `lyric_mirror_<id>` entry the mirror serves.
+ */
+export function getCurrentLemonTrack(): LemonTrack | null {
+  return currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex] : null
+}
+
+/**
+ * Resolve a fresh stream URL for one Lemon track for the queue's manual download button.
+ *
+ * QueueTrack.streamUrl came from the cached-library hydration and can carry an EMPTY token
+ * (lemonFallbackStreamUrl reads the in-memory auth token, which is null before the first login).
+ * The download path therefore cannot use it: ask lemonPlayUrl for a short-lived ticket exactly
+ * like playAt() does (it also force-logs-in before its fallback).
+ */
+export async function resolveLemonTrackStreamUrl(trackId: string): Promise<string> {
+  const track = tracks.find((t) => t.id === trackId)
+  const cfg = config
+  if (track == null || cfg == null) return ""
+  try {
+    return await lemonPlayUrl(cfg, track.id, track.filePath)
+  } catch (error) {
+    console.log("Folia lemon queue: download stream url failed " + String(error))
+    return track.streamUrl || ""
+  }
 }

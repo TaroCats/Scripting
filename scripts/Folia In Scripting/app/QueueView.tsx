@@ -21,6 +21,9 @@ import {
   Spacer,
   Text,
   TextField,
+  Toolbar,
+  ToolbarItem,
+  ToolbarItemGroup,
   VStack,
   ZStack,
   useEffect,
@@ -36,6 +39,8 @@ import {
   setPlayMode,
   type PlayMode,
 } from "./nativePlayer"
+import { isLemonQueueActive, resolveLemonTrackStreamUrl } from "./lemonQueue"
+import { useNetworkOffline } from "./networkStatus"
 
 export type QueueViewProps = {
   queue: QueueSnapshot | null
@@ -88,6 +93,7 @@ type QueueRowProps = {
   index: number
   isCurrent: boolean
   isCached: boolean
+  offline: boolean
   onPlay: (index: number) => void
   /** Download finished successfully — report the key so the parent can update the badge incrementally. */
   onCached: (key: string) => void
@@ -106,25 +112,35 @@ function QueueRow(props: QueueRowProps) {
   const lastProgressAt = useRef(0)
   const item = props.item
   const isCurrent = props.isCurrent
+  const blocked = props.offline && !props.isCached
 
   const startCache = () => {
-    const src = item.streamUrl || ""
-    if (!src) {
-      console.log("Folia queue: no stream url to cache " + item.id)
-      return
-    }
     const id = item.id
     setDownload({ loaded: 0, total: 0 })
     lastProgressAt.current = 0
-    void cacheAudioTrack(id, src, (loaded, total) => {
-      // Throttle to ~7 updates/sec. Combined with per-row state this keeps a long list smooth.
-      const now = Date.now()
-      if (now - lastProgressAt.current < 150) return
-      lastProgressAt.current = now
-      setDownload({ loaded, total })
-    }).then((ok) => {
+    void (async () => {
+      // A Lemon snapshot's streamUrl was hydrated from the in-memory auth token before the first
+      // login (empty token), so a manual download must ask for a fresh ticket — exactly like
+      // playAt() does. Navidrome rows hold the complete getStreamUrl() URL already.
+      const fresh = isLemonQueueActive() ? await resolveLemonTrackStreamUrl(id) : ""
+      const src = fresh || item.streamUrl || ""
+      if (!src) {
+        console.log("Folia queue: no stream url to cache " + id)
+        setDownload(null)
+        return
+      }
+      const ok = await cacheAudioTrack(id, src, (loaded, total) => {
+        // Throttle to ~7 updates/sec. Combined with per-row state this keeps a long list smooth.
+        const now = Date.now()
+        if (now - lastProgressAt.current < 150) return
+        lastProgressAt.current = now
+        setDownload({ loaded, total })
+      })
       setDownload(null)
       if (ok) props.onCached("audio_" + id)
+    })().catch((error) => {
+      console.log("Folia queue: cache download failed " + String(error))
+      setDownload(null)
     })
   }
 
@@ -134,13 +150,14 @@ function QueueRow(props: QueueRowProps) {
   }
 
   return (
-    <HStack spacing={10}>
+    <HStack spacing={10} opacity={blocked ? 0.4 : 1}>
       {/* Play target and cache control are siblings, never nested Buttons — a nested Button would
           be swallowed by the row tap and reintroduce the old misfire. */}
       <Button
         action={() => props.onPlay(props.index)}
         buttonStyle="plain"
         accessibilityLabel="播放"
+        disabled={blocked}
       >
         <HStack spacing={10}>
           <Image
@@ -190,7 +207,7 @@ function QueueRow(props: QueueRowProps) {
         </Button>
       ) : (
         // Not cached: round download button in the same 36px language as the header.
-        <Button action={startCache} buttonStyle="plain" accessibilityLabel="缓存歌曲">
+        <Button action={startCache} buttonStyle="plain" accessibilityLabel="缓存歌曲" disabled={blocked}>
           <ZStack
             frame={{ width: 36, height: 36 }}
             background={{ style: "rgba(255,255,255,0.10)", shape: "circle" }}
@@ -210,6 +227,8 @@ export function QueueView(props: QueueViewProps) {
   const [searchOpen, setSearchOpen] = useState(false)
   const [mode, setMode] = useState<PlayMode>(() => getPlayMode())
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const [cachedOnly, setCachedOnly] = useState(false)
+  const offline = useNetworkOffline()
 
   // Stable callbacks behind refs: the sheet is memoised in PlayerView, but its inline handlers
   // are rebuilt whenever engine.queue changes. Holding them in refs keeps each QueueRow's props
@@ -247,18 +266,19 @@ export function QueueView(props: QueueViewProps) {
     () => tracks
       .map((item, index) => ({ item, index }))
       .filter(({ item }) => {
+        if (cachedOnly && !cachedKeys.has("audio_" + item.id)) return false
         if (!keyword) return true
         return [item.title, item.artist, item.album]
           .some((field) => (field || "").toLowerCase().includes(keyword))
       }),
-    [tracks, keyword],
+    [tracks, keyword, cachedOnly, cachedKeys],
   )
 
   // Reset the window whenever the filter or the underlying queue changes, so a fresh search or a
   // rebuilt queue always starts from page one instead of inheriting a deep scroll offset.
   useEffect(() => {
     setVisibleCount(PAGE_SIZE)
-  }, [keyword, tracks.length])
+  }, [keyword, cachedOnly, tracks.length])
 
   // Only materialise a bounded page of VirtualNodes. Native List recycles the off-screen cells;
   // this caps the JS-side tree so rebuilding on each progress tick / state change stays cheap.
@@ -282,34 +302,53 @@ export function QueueView(props: QueueViewProps) {
   }
 
   return (
-    <NavigationStack background="#09090b">
-      <VStack
-        spacing={0}
-        frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
-        background="#09090b"
-        preferredColorScheme="dark"
-      >
-        <VStack spacing={10} padding={{ horizontal: 16, vertical: 10 }}>
-          <HStack spacing={8}>
-            <Text font="headline" fontWeight="semibold" foregroundStyle="white">播放队列</Text>
-            <Text font="caption" foregroundStyle="secondaryLabel">
-              {keyword ? `${visible.length}/${tracks.length} 首` : `${tracks.length} 首`}
-            </Text>
-            <Spacer />
-            <HStack spacing={6}>
+    <NavigationStack
+      navigationTitle="播放队列"
+      navigationBarTitleDisplayMode="inline"
+      toolbarVerticalBehavior="automatic"
+      toolbarVerticalCompressionBehavior="prefersToolbarItems"
+      toolbar={
+        <Toolbar>
+          <ToolbarItemGroup>
+            <ToolbarItem>
               <QueueIconButton
                 systemName="magnifyingglass"
                 label="搜索"
                 active={searchOpen}
                 action={toggleSearch}
               />
+            </ToolbarItem>
+            <ToolbarItem>
+              <QueueIconButton
+                systemName="checkmark.circle"
+                label="只看已缓存"
+                active={cachedOnly}
+                action={() => setCachedOnly((value) => !value)}
+              />
+            </ToolbarItem>
+            <ToolbarItem>
               <QueueIconButton
                 systemName="xmark"
                 label="关闭"
                 action={props.onDone}
               />
-            </HStack>
-          </HStack>
+            </ToolbarItem>
+          </ToolbarItemGroup>
+        </Toolbar>
+      }
+    >
+      <VStack
+        spacing={0}
+        frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
+        preferredColorScheme="dark"
+      >
+        <VStack spacing={10} padding={{ horizontal: 16, vertical: 10 }}>
+          <Text font="caption" foregroundStyle="secondaryLabel">
+            {(keyword || cachedOnly) ? `${visible.length}/${tracks.length} 首` : `${tracks.length} 首`}
+          </Text>
+          {offline ? (
+            <Text font="caption2" foregroundStyle="secondaryLabel">无网络：未缓存的歌曲已禁用</Text>
+          ) : null}
 
           {searchOpen ? (
             <TextField
@@ -326,13 +365,15 @@ export function QueueView(props: QueueViewProps) {
           {visible.length === 0 ? (
             <HStack spacing={8} padding={{ horizontal: 12, vertical: 10 }}>
               <Image
-                systemName={keyword ? "magnifyingglass" : "music.note.list"}
+                systemName={keyword ? "magnifyingglass" : cachedOnly ? "checkmark.circle" : "music.note.list"}
                 foregroundStyle="secondaryLabel"
               />
               <Text font="footnote" foregroundStyle="secondaryLabel">
                 {keyword
                   ? "没有匹配的歌曲"
-                  : "队列尚未同步。请打开 Folia 并开始播放，队列会自动出现在这里。"}
+                  : cachedOnly
+                    ? "没有已缓存的歌曲"
+                    : "队列尚未同步。请打开 Folia 并开始播放，队列会自动出现在这里。"}
               </Text>
             </HStack>
           ) : (
@@ -344,6 +385,7 @@ export function QueueView(props: QueueViewProps) {
                   index={index}
                   isCurrent={item.id === currentId}
                   isCached={cachedKeys.has("audio_" + item.id)}
+                  offline={offline}
                   onPlay={onPlay}
                   onCached={handleCached}
                 />

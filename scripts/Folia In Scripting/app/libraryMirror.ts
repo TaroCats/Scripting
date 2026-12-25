@@ -51,6 +51,17 @@ function ok(body: Record<string, any> = {}): MirrorResult {
   }
 }
 
+/**
+ * The exact body a successful `getLyrics` answer uses, as a string.
+ *
+ * Exported so the app-owned lyric cache (lyricCache.ts) can persist a user-picked match in the
+ * identical Subsonic envelope instead of hand-rolling a second shape that could drift.
+ */
+export function lemonLyricsBody(artist: string, title: string, value: string): string {
+  const result = ok({ lyrics: { artist, title, value } })
+  return result.kind === "json" ? result.body : ""
+}
+
 /** Build a failed Subsonic envelope. The web client treats this like any offline server. */
 function failed(message: string, code = 0): MirrorResult {
   return {
