@@ -19,6 +19,8 @@ import {
   NavigationStack,
   ProgressView,
   Spacer,
+  Tab,
+  TabView,
   Text,
   TextField,
   Toolbar,
@@ -27,6 +29,7 @@ import {
   ZStack,
   useEffect,
   useMemo,
+  useObservable,
   useRef,
   useState,
 } from "scripting"
@@ -54,38 +57,6 @@ export type QueueViewProps = {
  * reaches a sentinel row. Keep this modest: it bounds the per-render JS tree size.
  */
 const PAGE_SIZE = 60
-
-/**
- * Folia-style round icon button: pure glyph, no caption, 36px glass circle. The active state
- * brightens the fill and tints the glyph with `tintColor` — the same visual contract the Web
- * queue uses for its accent-highlighted controls, and the app's floating chrome uses for its
- * 40px circles. Keeping it one component guarantees the four buttons stay pixel-identical.
- */
-function QueueIconButton(props: {
-  systemName: string
-  label: string
-  active?: boolean
-  action: () => void
-}) {
-  const active = props.active === true
-  return (
-    <Button action={props.action} buttonStyle="plain" accessibilityLabel={props.label}>
-      <ZStack
-        frame={{ width: 36, height: 36 }}
-        background={{
-          style: active ? "rgba(255,255,255,0.20)" : "rgba(255,255,255,0.10)",
-          shape: "circle",
-        }}
-      >
-        <Image
-          systemName={props.systemName}
-          foregroundStyle={active ? "tintColor" : "white"}
-          font="body"
-        />
-      </ZStack>
-    </Button>
-  )
-}
 
 type QueueRowProps = {
   item: QueueTrack
@@ -226,7 +197,8 @@ export function QueueView(props: QueueViewProps) {
   const [searchOpen, setSearchOpen] = useState(false)
   const [mode, setMode] = useState<PlayMode>(() => getPlayMode())
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
-  const [cachedOnly, setCachedOnly] = useState(false)
+  const tabSelection = useObservable<number>(0)
+  const activeTab = tabSelection.value
   const offline = useNetworkOffline()
 
   // Stable callbacks behind refs: the sheet is memoised in PlayerView, but its inline handlers
@@ -261,29 +233,22 @@ export function QueueView(props: QueueViewProps) {
   // Memoised on [tracks, keyword]: both queue modules now reuse the tracks array on a current
   // index change, so typing a search or skipping a song no longer re-maps the whole 2000-row list.
   const keyword = query.trim().toLowerCase()
-  const visible = useMemo(
-    () => tracks
-      .map((item, index) => ({ item, index }))
-      .filter(({ item }) => {
-        if (cachedOnly && !cachedKeys.has("audio_" + item.id)) return false
-        if (!keyword) return true
-        return [item.title, item.artist, item.album]
-          .some((field) => (field || "").toLowerCase().includes(keyword))
-      }),
-    [tracks, keyword, cachedOnly, cachedKeys],
-  )
+  const filterVisible = (onlyCached: boolean) => tracks
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => {
+      if (onlyCached && !cachedKeys.has("audio_" + item.id)) return false
+      if (!keyword) return true
+      return [item.title, item.artist, item.album]
+        .some((field) => (field || "").toLowerCase().includes(keyword))
+    })
+  const visibleAll = useMemo(() => filterVisible(false), [tracks, keyword, cachedKeys])
+  const visibleCached = useMemo(() => filterVisible(true), [tracks, keyword, cachedKeys])
 
   // Reset the window whenever the filter or the underlying queue changes, so a fresh search or a
   // rebuilt queue always starts from page one instead of inheriting a deep scroll offset.
   useEffect(() => {
     setVisibleCount(PAGE_SIZE)
-  }, [keyword, cachedOnly, tracks.length])
-
-  // Only materialise a bounded page of VirtualNodes. Native List recycles the off-screen cells;
-  // this caps the JS-side tree so rebuilding on each progress tick / state change stays cheap.
-  const pageItems = useMemo(() => visible.slice(0, visibleCount), [visible, visibleCount])
-  const hasMore = visible.length > visibleCount
-  const loadMore = () => setVisibleCount((n) => Math.min(n + PAGE_SIZE, visible.length))
+  }, [keyword, tracks.length, activeTab])
 
   const shuffleOn = mode === "shuffle"
   const repeatOneOn = mode === "repeatOne"
@@ -300,118 +265,127 @@ export function QueueView(props: QueueViewProps) {
     setSearchOpen(!searchOpen)
   }
 
+  const queueContent = (onlyCached: boolean) => {
+    // Only materialise a bounded page of VirtualNodes. Native List recycles the off-screen cells;
+    // this caps the JS-side tree so rebuilding on each progress tick / state change stays cheap.
+    const visible = onlyCached ? visibleCached : visibleAll
+    const pageItems = visible.slice(0, visibleCount)
+    const hasMore = visible.length > visibleCount
+    const loadMore = () => setVisibleCount((n) => Math.min(n + PAGE_SIZE, visible.length))
+
+    return <VStack
+      spacing={0}
+      frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
+      preferredColorScheme="dark"
+      scrollEdgeEffectHidden
+    >
+      <VStack spacing={10} padding={{ horizontal: 16, vertical: 10 }}>
+        {offline ? (
+          <Text font="caption2" foregroundStyle="secondaryLabel">无网络：未缓存的歌曲已禁用</Text>
+        ) : null}
+
+        {searchOpen ? (
+          <TextField
+            label={<Image systemName="magnifyingglass" foregroundStyle="secondaryLabel" />}
+            value={query}
+            onChanged={setQuery}
+            prompt="搜索标题 / 歌手 / 专辑"
+            autocorrectionDisabled
+          />
+        ) : null}
+      </VStack>
+
+      <List>
+        {visible.length === 0 ? (
+          <HStack spacing={8} padding={{ horizontal: 12, vertical: 10 }}>
+            <Image
+              systemName={keyword ? "magnifyingglass" : onlyCached ? "checkmark.circle" : "music.note.list"}
+              foregroundStyle="secondaryLabel"
+            />
+            <Text font="footnote" foregroundStyle="secondaryLabel">
+              {keyword
+                ? "没有匹配的歌曲"
+                : onlyCached
+                  ? "没有已缓存的歌曲"
+                  : "队列尚未同步。请打开 Folia 并开始播放，队列会自动出现在这里。"}
+            </Text>
+          </HStack>
+        ) : (
+          [
+            ...pageItems.map(({ item, index }) => (
+              <QueueRow
+                key={item.id + "#" + index}
+                item={item}
+                index={index}
+                isCurrent={item.id === currentId}
+                isCached={cachedKeys.has("audio_" + item.id)}
+                offline={offline}
+                onPlay={onPlay}
+                onCached={handleCached}
+              />
+            )),
+            hasMore ? (
+              // Sentinel row: appearing on screen loads the next page. Native List keeps only
+              // visible cells alive, so scrolling never builds more than a page ahead.
+              <HStack
+                key={"__load-more__#" + visibleCount}
+                onAppear={loadMore}
+                spacing={8}
+                padding={{ horizontal: 12, vertical: 14 }}
+              >
+                <ProgressView progressViewStyle="circular" />
+                <Text font="footnote" foregroundStyle="secondaryLabel">
+                  加载更多 · 已显示 {visibleCount}/{visible.length} 首
+                </Text>
+              </HStack>
+            ) : (
+              <HStack key="__end__" padding={{ horizontal: 12, vertical: 14 }}>
+                <Text font="footnote" foregroundStyle="secondaryLabel">
+                  已显示全部 {visible.length} 首
+                </Text>
+              </HStack>
+            ),
+          ]
+        )}
+      </List>
+    </VStack>
+  }
+
   return (
     <NavigationStack
+      background="#09090b"
       toolbarVerticalBehavior="automatic"
       toolbarVerticalCompressionBehavior="prefersToolbarItems"
     >
-      <VStack
-        spacing={0}
-        frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
-        preferredColorScheme="dark"
+      <TabView
+        selection={tabSelection}
         navigationTitle="播放队列"
         navigationBarTitleDisplayMode="inline"
         toolbar={
           <Toolbar>
             <ToolbarItem placement="topBarTrailing" axisBehavior="verticalPreferred">
-              <QueueIconButton
-                systemName="magnifyingglass"
-                label="搜索"
-                active={searchOpen}
-                action={toggleSearch}
-              />
+              <Button action={toggleSearch} accessibilityLabel="搜索">
+                <Image
+                  systemName="magnifyingglass"
+                  foregroundStyle={searchOpen ? "tintColor" : "white"}
+                />
+              </Button>
             </ToolbarItem>
             <ToolbarItem placement="topBarTrailing" axisBehavior="verticalPreferred">
-              <QueueIconButton
-                systemName="checkmark.circle"
-                label="只看已缓存"
-                active={cachedOnly}
-                action={() => setCachedOnly((value) => !value)}
-              />
-            </ToolbarItem>
-            <ToolbarItem placement="topBarTrailing" axisBehavior="verticalPreferred">
-              <QueueIconButton
-                systemName="xmark"
-                label="关闭"
-                action={props.onDone}
-              />
+              <Button action={props.onDone} accessibilityLabel="关闭">
+                <Image systemName="xmark" foregroundStyle="white" />
+              </Button>
             </ToolbarItem>
           </Toolbar>
         }
       >
-        <VStack spacing={10} padding={{ horizontal: 16, vertical: 10 }}>
-          <Text font="caption" foregroundStyle="secondaryLabel">
-            {(keyword || cachedOnly) ? `${visible.length}/${tracks.length} 首` : `${tracks.length} 首`}
-          </Text>
-          {offline ? (
-            <Text font="caption2" foregroundStyle="secondaryLabel">无网络：未缓存的歌曲已禁用</Text>
-          ) : null}
-
-          {searchOpen ? (
-            <TextField
-              label={<Image systemName="magnifyingglass" foregroundStyle="secondaryLabel" />}
-              value={query}
-              onChanged={setQuery}
-              prompt="搜索标题 / 歌手 / 专辑"
-              autocorrectionDisabled
-            />
-          ) : null}
-        </VStack>
-
-        <List>
-          {visible.length === 0 ? (
-            <HStack spacing={8} padding={{ horizontal: 12, vertical: 10 }}>
-              <Image
-                systemName={keyword ? "magnifyingglass" : cachedOnly ? "checkmark.circle" : "music.note.list"}
-                foregroundStyle="secondaryLabel"
-              />
-              <Text font="footnote" foregroundStyle="secondaryLabel">
-                {keyword
-                  ? "没有匹配的歌曲"
-                  : cachedOnly
-                    ? "没有已缓存的歌曲"
-                    : "队列尚未同步。请打开 Folia 并开始播放，队列会自动出现在这里。"}
-              </Text>
-            </HStack>
-          ) : (
-            [
-              ...pageItems.map(({ item, index }) => (
-                <QueueRow
-                  key={item.id + "#" + index}
-                  item={item}
-                  index={index}
-                  isCurrent={item.id === currentId}
-                  isCached={cachedKeys.has("audio_" + item.id)}
-                  offline={offline}
-                  onPlay={onPlay}
-                  onCached={handleCached}
-                />
-              )),
-              hasMore ? (
-                // Sentinel row: appearing on screen loads the next page. Native List keeps only
-                // visible cells alive, so scrolling never builds more than a page ahead.
-                <HStack
-                  key={"__load-more__#" + visibleCount}
-                  onAppear={loadMore}
-                  spacing={8}
-                  padding={{ horizontal: 12, vertical: 14 }}
-                >
-                  <ProgressView progressViewStyle="circular" />
-                  <Text font="footnote" foregroundStyle="secondaryLabel">
-                    加载更多 · 已显示 {visibleCount}/{visible.length} 首
-                  </Text>
-                </HStack>
-              ) : (
-                <HStack key="__end__" padding={{ horizontal: 12, vertical: 14 }}>
-                  <Text font="footnote" foregroundStyle="secondaryLabel">
-                    已显示全部 {visible.length} 首
-                  </Text>
-                </HStack>
-              ),
-            ]
-          )}
-        </List>
-      </VStack>
+        <Tab title="队列" systemImage="music.note.list" value={0}>
+          {queueContent(false)}
+        </Tab>
+        <Tab title="已缓存" systemImage="checkmark.circle" value={1}>
+          {queueContent(true)}
+        </Tab>
+      </TabView>
     </NavigationStack>
   )
 }
