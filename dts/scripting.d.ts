@@ -12719,8 +12719,9 @@ type ScriptListItem = {
 /**
  * Identifiers for the device capabilities that can be granted to a script or skill
  * on a per-script basis (see `Script.requestAccess`). These follow their API-specific access rules.
+ * VPN management methods do not request script permission.
  */
-type ScriptingApi = "scriptingAgent" | "scriptingAgentHistory" | "scriptingAgentSkills" | "scriptingAgentRun" | "calendar" | "reminders" | "alarms" | "contacts" | "location" | "homeKit" | "photos" | "health" | "clipboard" | "fileSystem" | "sqlite" | "objcRuntime" | "cRuntime" | "pythonExecution" | "shellExecution" | "typeScriptExecution" | "screenCapture" | "audioEngine" | "appVolume";
+type ScriptingApi = "scriptingAgent" | "scriptingAgentHistory" | "scriptingAgentSkills" | "scriptingAgentRun" | "calendar" | "reminders" | "alarms" | "contacts" | "location" | "homeKit" | "photos" | "health" | "clipboard" | "fileSystem" | "sqlite" | "objcRuntime" | "cRuntime" | "pythonExecution" | "shellExecution" | "typeScriptExecution" | "screenCapture" | "audioEngine" | "appVolume" | "localDevVPN" | "vpn";
 /**
  * Access information about the script, and provides convenient methods to control the scripts.
  *

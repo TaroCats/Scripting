@@ -2,7 +2,7 @@
  * Entry point: deep-link settings, page presentation and script lifetime.
  * All player behaviour lives in ./app/*; all persistence in ./shared/*.
  */
-import { Navigation, Script, useState } from "scripting"
+import { Device, Navigation, Script, useState } from "scripting"
 import { installAppLog } from "./app/appLog"
 import { PlayerView } from "./app/PlayerView"
 
@@ -71,7 +71,7 @@ async function main() {
   await Navigation.present({
     element: <RootView />,
     swipeBackBehavior: "minimize",
-    modalPresentationStyle: Device.isiPhone ? "fullScreen" : "automatic",
+    modalPresentationStyle: Device.systemName !== "macOS" ? "fullScreen" : "automatic",
     // Edge swipe hides the UI instead of killing the script, so audio keeps playing.
   })
 
