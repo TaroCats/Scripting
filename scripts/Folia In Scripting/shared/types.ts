@@ -163,7 +163,7 @@ export type QueueSnapshot = {
   at: number;
   /** Navidrome mode: authoritative song count from getScanStatus.count (server total). */
   navidromeTotal?: number;
-  /** Lemon mode: song count reported by /api/tag/scan (server total). */
+  /** Lemon mode: authoritative song count from OpenSubsonic getScanStatus.count (server total). */
   lemonTotal?: number;
 };
 

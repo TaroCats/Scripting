@@ -8,19 +8,18 @@
  * server — and this module resolves it against whichever backend the user selected in settings:
  *
  *   - navidrome: transparently relay the endpoint to the real server, re-signed with the app's
- *     OWN credentials (the page's placeholder auth params are discarded). No protocol parsing is
- *     reimplemented — navidromeClient already owns Subsonic auth + JSON envelopes.
- *   - lemon: the Lemon API has no Subsonic surface, so translate from the app's fully-cached
- *     library (1700+ tracks) into Subsonic-shaped JSON. Search / albums / artists / songs are
- *     aggregated locally; lyrics are fetched on demand from Lemon's /api/v1/play/lyric (LRC),
- *     while favourites/scrobble degrade gracefully. Stream + cover are proxied through Lemon's
- *     signed URLs so the page never sees a Lemon address or token.
+ *     OWN credentials (the page's placeholder auth params are discarded).
+ *   - lemon: Lemon Music has its own OpenSubsonic API at `/rest/*`, so also relay. Never build
+ *     a local translation layer: it invents track/album ids and makes the audio cache unstable.
+ *     The relayed ids are the backend's stable ids (for Lemon, the library trackId UUID and the
+ *     same id used as coverArt), so cached rows, queue entries and web requests all agree.
+ *     Stream + cover are proxied through the backend so the page never sees its address/token.
  *
  * Why a local HTTP mirror instead of async bridge RPC: the web build constructs stream/cover
  * URLs synchronously (`new URL(...)`) in ~25 call sites. Keeping a synchronous URL contract
  * means those call sites need zero changes — they just point at an origin-local mirror.
  */
-import { loadSettings, readLemonLibrary, type CachedLibraryTrack } from "../shared/storage"
+import { loadSettings } from "../shared/storage"
 import {
   getStreamUrl,
   mirrorCoverArtUrl,
@@ -28,11 +27,20 @@ import {
   readNavidromeConfig,
   type NavidromeConfig,
 } from "./navidromeClient"
-import { lemonCoverUrl, lemonLyric, lemonPlayUrl, readLemonConfig, type LemonConfig } from "./lemonClient"
+import { readLemonConfig, type LemonConfig } from "./lemonClient"
+import { loadLemonCached } from "./lemonLibrary"
+import { loadCachedTracks } from "./navidromeLibrary"
 
 export type MirrorResult =
   | { kind: "json"; body: string }
-  | { kind: "binary"; body: any; contentType: string }
+  | {
+      kind: "binary"
+      body: any
+      contentType: string
+      status?: number
+      contentLength?: number
+      contentRange?: string
+    }
   | { kind: "error"; status: number; body: string }
 
 /** Build a successful Subsonic envelope. */
@@ -133,43 +141,176 @@ function shuffleMirrorResponse(result: MirrorResult): MirrorResult {
   }
 }
 
-/** Group rows by a derived key, preserving first-seen order within each group. */
-function groupBy(items: CachedLibraryTrack[], keyOf: (item: CachedLibraryTrack) => string): Map<string, CachedLibraryTrack[]> {
-  const map = new Map<string, CachedLibraryTrack[]>()
-  for (const item of items) {
-    const key = keyOf(item)
-    const list = map.get(key)
-    if (list) list.push(item)
-    else map.set(key, [item])
+/**
+ * Post-process one relayed JSON envelope:
+ *  - album lists get the cached per-album songs attached, so the web wall expands albums into
+ *    one numbered song tile per track and taps play through `playSongId`;
+ *  - getRandomSongs falls back to a shuffle of the cached library when the backend cannot
+ *    answer it (Lemon), so the「随机」card still has a cover and a track count.
+ */
+function enrichMirrorResult(
+  result: MirrorResult,
+  endpoint: string,
+  config: NavidromeConfig | LemonConfig,
+  isLemon: boolean,
+  params: Record<string, string>,
+): MirrorResult {
+  if (result.kind !== "json") return result
+  try {
+    const document = JSON.parse(result.body)
+    let envelope = document && document["subsonic-response"]
+    if (envelope == null || typeof envelope !== "object") return result
+    if (endpoint === "getRandomSongs") {
+      const list = envelope.randomSongs && envelope.randomSongs.song
+      const count = Array.isArray(list) ? list.length : 0
+      const wanted = Math.max(1, num(params.size, 100))
+      if (envelope.status !== "ok" || count === 0) {
+        const fallback = cachedRandomSongs(config, isLemon, wanted)
+        if (fallback != null) {
+          envelope = fallback
+          document["subsonic-response"] = envelope
+        }
+      }
+    } else if (ALBUM_SONG_ENDPOINTS[endpoint]) {
+      enrichAlbumSongs(envelope, endpoint, albumSongIndex(config, isLemon))
+    }
+    return { kind: "json", body: JSON.stringify({ "subsonic-response": envelope }) }
+  } catch {
+    return result
   }
-  return map
 }
 
-/** Map a cached Lemon row into enough of a SubsonicSong for the web UI to render + play by id. */
-function cachedToSong(track: CachedLibraryTrack): Record<string, any> {
+/** One cached library row as a Subsonic `<song>` object (the shape the web's album expansion reads). */
+function mirrorSongFromTrack(track: {
+  id: string
+  title: string
+  artist: string
+  album: string
+  duration?: number
+  coverArtId?: string
+  albumId?: string
+  artistId?: string
+}): Record<string, any> {
   return {
     id: track.id,
+    parent: track.albumId || undefined,
+    isDir: false,
     title: track.title,
-    artist: track.artist,
     album: track.album,
-    albumId: track.albumId || track.album,
-    artistId: track.artistId || track.artist,
-    // coverArt points back at the track id; getCoverArt resolves it to the row's filePath.
-    coverArt: track.id,
-    duration: track.duration,
-    path: track.filePath || "",
+    artist: track.artist,
+    coverArt: track.coverArtId || undefined,
+    duration: Math.max(0, Math.round(track.duration || 0)),
+    albumId: track.albumId || undefined,
+    artistId: track.artistId || undefined,
     contentType: "audio/mpeg",
     suffix: "mp3",
+    path: "",
+    size: 0,
   }
 }
 
-/** Read fresh cached Lemon rows for this exact account (never serve a stale server's library). */
-function lemonCachedTracks(config: LemonConfig): CachedLibraryTrack[] {
-  const cache = readLemonLibrary()
-  if (cache == null) return []
-  const expected = "lemon|" + config.serverUrl.replace(/\/+$/, "") + "|" + config.username
-  if (cache.fingerprint !== expected) return []
-  return cache.tracks
+/** album id → its cached songs, plus the album's own per-song count. */
+type AlbumSongIndex = Map<string, Record<string, any>[]>
+
+/** Endpoints whose response carries album arrays that the web wall expands. */
+const ALBUM_SONG_ENDPOINTS: Record<string, boolean> = {
+  getAlbumList: true,
+  getAlbumList2: true,
+  getStarred2: true,
+}
+
+/** The cached library can change under us (sync/refresh), so rebuild the index after a minute. */
+const ALBUM_SONG_INDEX_TTL_MS = 60_000
+
+let cachedAlbumSongIndex: { key: string; at: number; index: AlbumSongIndex } | null = null
+
+/**
+ * Index the app's cached library (the same snapshot its queue is built from) by album id.
+ * The home page asks for album lists; servers return albums WITHOUT their songs. The web's
+ * Scripting wall only expands albums that carry `song`, so the mirror adds them here from the
+  * cache instead of issuing one getAlbum round-trip per album. Some backends (notably Lemon's
+  * search3 songs) omit albumId on cached rows, so also index by normalized album/artist.
+ */
+function normalizedAlbumKey(album: string, artist: string): string {
+  const norm = (value: unknown) => String(value || "").trim().toLowerCase().replace(/\s+/g, " ")
+  return norm(album) + "||" + norm(artist)
+}
+
+function albumSongIndex(config: NavidromeConfig | LemonConfig, isLemon: boolean): AlbumSongIndex {
+  const fingerprint = (isLemon ? "lemon|" : "navidrome|") + config.serverUrl.replace(/\/+$/, "") + "|" + config.username
+  const now = Date.now()
+  if (cachedAlbumSongIndex != null
+    && cachedAlbumSongIndex.key === fingerprint
+    && now - cachedAlbumSongIndex.at < ALBUM_SONG_INDEX_TTL_MS) {
+    return cachedAlbumSongIndex.index
+  }
+  const tracks = (isLemon ? loadLemonCached(config as LemonConfig) : loadCachedTracks(config))?.tracks ?? []
+  const index: AlbumSongIndex = new Map()
+  const push = (key: string, song: Record<string, any>): void => {
+    if (!key) return
+    let rows = index.get(key)
+    if (rows == null) {
+      rows = []
+      index.set(key, rows)
+    }
+    rows.push(song)
+  }
+  for (const track of tracks) {
+    const albumId = track.albumId || ""
+    const song = mirrorSongFromTrack(track)
+    push(albumId, song)
+    const tuple = normalizedAlbumKey(track.album, track.artist)
+    if (tuple !== "||" && tuple !== albumId) push(tuple, song)
+  }
+  cachedAlbumSongIndex = { key: fingerprint, at: now, index }
+  return index
+}
+
+/**
+ * Attach each album's cached songs to the album objects of a list response. Only endpoints that
+ * answer with album arrays are touched; an album that already carries songs (e.g. `getAlbum`) is
+ * left as the server sent it.
+ */
+function enrichAlbumSongs(envelope: Record<string, any>, endpoint: string, index: AlbumSongIndex): void {
+  const attach = (list: any): void => {
+    if (!Array.isArray(list)) return
+    for (const album of list) {
+      if (album == null || typeof album !== "object") continue
+      const songs = index.get(String(album.id || ""))
+        ?? index.get(normalizedAlbumKey(album.name ?? album.title, album.artist ?? album.albumArtist))
+      if (songs == null || songs.length === 0) continue
+      if (Array.isArray(album.song) && album.song.length > 0) continue
+      album.song = songs.map((song) => ({ ...song }))
+      if (typeof album.songCount !== "number") album.songCount = songs.length
+    }
+  }
+  switch (endpoint) {
+    case "getAlbumList": attach(envelope.albumList?.album); break
+    case "getAlbumList2": attach(envelope.albumList2?.album); break
+    case "getStarred2": attach(envelope.starred2?.album); break
+    case "search3": attach(envelope.searchResult3?.album); break
+    case "getArtist": attach(envelope.artist?.album); break
+    case "getAlbum": attach(envelope.album ? [envelope.album] : null); break
+    default: break
+  }
+}
+
+/** Cached random songs envelope: the fallback when the backend answers getRandomSongs empty/failed. */
+function cachedRandomSongs(
+  config: NavidromeConfig | LemonConfig,
+  isLemon: boolean,
+  size: number,
+): Record<string, any> | null {
+  const tracks = (isLemon ? loadLemonCached(config as LemonConfig) : loadCachedTracks(config))?.tracks ?? []
+  if (tracks.length === 0) return null
+  const picked = shuffleInPlace(tracks.slice()).slice(0, Math.max(1, size))
+  return {
+    status: "ok",
+    version: "1.16.1",
+    type: "FoliaMirror",
+    serverVersion: "1.0.0",
+    randomSongs: { song: picked.map((track) => mirrorSongFromTrack(track)) },
+  }
 }
 
 /**
@@ -177,10 +318,14 @@ function lemonCachedTracks(config: LemonConfig): CachedLibraryTrack[] {
  * A large library makes the page request many covers/streams at once; give each upstream fetch a
  * generous deadline so a slow server under concurrent load does not fail a batch of tiles.
  */
-async function proxyBinary(url: string): Promise<MirrorResult> {
+async function proxyBinary(url: string, range?: string): Promise<MirrorResult> {
   try {
-    const response = await fetch(url, { timeout: 300, allowInsecureRequest: true })
-    if (!response.ok) {
+    const response = await fetch(url, {
+      timeout: 300,
+      allowInsecureRequest: true,
+      ...(range ? { headers: { Range: range } } : {}),
+    })
+    if (!response.ok && response.status !== 206) {
       return { kind: "error", status: 502, body: "upstream HTTP " + response.status }
     }
     const buffer = await response.arrayBuffer()
@@ -188,6 +333,9 @@ async function proxyBinary(url: string): Promise<MirrorResult> {
       kind: "binary",
       body: Data.fromArrayBuffer(buffer),
       contentType: response.headers.get("content-type") || "application/octet-stream",
+      status: response.status,
+      contentLength: buffer.byteLength,
+      contentRange: response.headers.get("content-range") ?? undefined,
     }
   } catch (error) {
     return { kind: "error", status: 502, body: "upstream failed: " + String(error) }
@@ -197,243 +345,44 @@ async function proxyBinary(url: string): Promise<MirrorResult> {
 /**
  * Entry point: resolve one Subsonic endpoint for the web mirror.
  * `params` must already have the placeholder auth keys stripped by the HTTP layer.
+ *
+ * Both backends expose OpenSubsonic, so there is no local catalogue translation. The selected
+ * server receives the app's own credentials and returns its own stable ids/envelopes.
  */
 export async function handleMirrorEndpoint(
   endpoint: string,
   params: Record<string, string>,
+  range?: string,
 ): Promise<MirrorResult> {
   const settings = loadSettings()
-  if (settings.musicLibraryType === "lemon") {
-    const config = readLemonConfig(settings)
-    if (config == null) return failed("柠檬音乐未配置或未启用", 50)
-    return shuffleMirrorResponse(await handleLemon(config, endpoint, params))
-  }
-  const config = readNavidromeConfig(settings)
-  if (config == null) return failed("Navidrome 未配置或未启用", 50)
-  return shuffleMirrorResponse(await handleNavidrome(config, endpoint, params))
+  const isLemon = settings.musicLibraryType === "lemon"
+  const config = isLemon ? readLemonConfig(settings) : readNavidromeConfig(settings)
+  if (config == null) return failed(isLemon ? "柠檬音乐未配置或未启用" : "Navidrome 未配置或未启用", 50)
+  const relayed = await handleSubsonic(config, endpoint, params, range)
+  return shuffleMirrorResponse(enrichMirrorResult(relayed, endpoint, config, isLemon, params))
 }
 
-/** Navidrome mode: relay with the app's real credentials; the page's fake auth is ignored. */
-async function handleNavidrome(
+/** Relay one endpoint with the app's real credentials; the page's fake auth is ignored. */
+async function handleSubsonic(
   config: NavidromeConfig,
   endpoint: string,
   params: Record<string, string>,
+  range?: string,
 ): Promise<MirrorResult> {
   if (endpoint === "stream") {
     const id = params.id || ""
     if (!id) return failed("missing id")
-    return proxyBinary(getStreamUrl(config, id))
+    return proxyBinary(getStreamUrl(config, id), range)
   }
   if (endpoint === "getCoverArt") {
     const id = params.id || ""
     if (!id) return failed("missing id")
     const size = params.size ? num(params.size, 600) : undefined
-    return proxyBinary(mirrorCoverArtUrl(config, id, size))
+    const coverResult = await proxyBinary(mirrorCoverArtUrl(config, id, size))
+    if (coverResult.kind === "error") console.log("Folia mirror cover failed: " + coverResult.status + " " + coverResult.body + " id=" + id + " size=" + String(size))
+    return coverResult
   }
   const envelope = await mirrorFetchJson(config, endpoint, params)
   if (envelope == null) return failed("upstream unavailable", 99)
   return { kind: "json", body: JSON.stringify({ "subsonic-response": envelope }) }
-}
-
-/** Lemon mode: translate the cached library into Subsonic responses. */
-async function handleLemon(
-  config: LemonConfig,
-  endpoint: string,
-  params: Record<string, string>,
-): Promise<MirrorResult> {
-  // Endpoints that never need the catalogue.
-  switch (endpoint) {
-    case "ping":
-      return ok()
-    case "getOpenSubsonicExtensions":
-      return ok({ openSubsonicExtensions: [] })
-    case "getUser":
-      return ok({ user: { username: config.username, email: "", isAdmin: true } })
-    case "getMusicFolders":
-      return ok({ musicFolders: { musicFolder: [{ id: 0, name: "Lemon Library" }] } })
-    case "getLicense":
-      return ok({ license: { valid: true, email: "", licenseExpires: "never" } })
-    case "getStarred2":
-      return ok({ starred2: { song: [] } })
-    case "star":
-    case "unstar":
-    case "scrobble":
-      return ok()
-    case "getPlaylists":
-      return ok({ playlists: { playlist: [] } })
-    case "getLyrics": {
-      // Resolve by stable song id first: the web page sends the exact id of the track the native
-      // engine is playing, so we get that row's real title/artist/filePath. Only fall back to a
-      // title+artist scan when no id was supplied (older web bundles). Match BOTH fields when
-      // available — an OR match can pick a different song by the same artist (or same title).
-      const id = params.id || ""
-      const title = params.title || ""
-      const artist = params.artist || ""
-      const tracks = lemonCachedTracks(config)
-      const track = (id ? tracks.find((t) => t.id === id) : null)
-        ?? tracks.find((t) =>
-          title && artist
-            ? t.title === title && t.artist === artist
-            : (title ? t.title === title : artist ? t.artist === artist : false))
-        ?? null
-      // Feed the row's real metadata into the dedicated `/api/play/lyric` path: Lemon's
-      // buildMusicInfo reads name/singer (NOT title/artist) for its name-based lookup.
-      const lyric = await lemonLyric(
-        config,
-        track?.lyric,
-        track?.filePath,
-        track?.title || title,
-        track?.artist || artist,
-      )
-      return ok({
-        lyrics: {
-          artist: track?.artist || artist,
-          title: track?.title || title,
-          value: lyric ?? "",
-        },
-      })
-    }
-    case "getLyricsBySongId":
-      // Lemon has no OpenSubsonic structured lyrics. Return an EMPTY list (status ok) instead of
-      // failing: a failed response throws in the web client and aborts hydration before it ever
-      // reaches the plain-text getLyrics fallback that actually serves Lemon's LRC text.
-      return ok({ lyricsList: { structuredLyrics: [] } })
-    case "getPlaylist":
-    case "createPlaylist":
-    case "deletePlaylist":
-    case "updatePlaylist":
-      return failed("not available in lemon mode", 0)
-  }
-
-  const tracks = lemonCachedTracks(config)
-
-  switch (endpoint) {
-    case "stream": {
-      const id = params.id || ""
-      const track = tracks.find((t) => t.id === id)
-      if (track == null) return failed("song not found", 70)
-      const url = await lemonPlayUrl(config, track.id, track.filePath || "")
-      return proxyBinary(url)
-    }
-    case "getCoverArt": {
-      const id = params.id || ""
-      const track = tracks.find((t) => t.id === id)
-        || tracks.find((t) => (t.albumId || t.album) === id)
-      if (track == null || !track.filePath) return failed("cover not found", 70)
-      const url = lemonCoverUrl(config, track.filePath)
-      if (!url) return failed("cover unavailable", 0)
-      return proxyBinary(url)
-    }
-    case "getSong": {
-      const track = tracks.find((t) => t.id === (params.id || ""))
-      if (track == null) return failed("song not found", 70)
-      return ok({ song: cachedToSong(track) })
-    }
-    case "getAlbumList2": {
-      const size = num(params.size, 50)
-      const offset = num(params.offset, 0)
-      const albums = Array.from(groupBy(tracks, (t) => t.album || t.albumId).entries()).map(([name, list]) => ({
-        id: list[0].albumId || name,
-        name,
-        artist: list[0].artist,
-        songCount: list.length,
-        coverArt: list[0].id,
-        // The Bravais wall shows one tile per song, not one per album. Include the songs here so
-        // the page can expand an album into individual song tiles without a getAlbum round-trip
-        // for every album. The cached library is already in memory, so this is cheap locally.
-        song: list.map(cachedToSong),
-      }))
-      albums.sort((a, b) => String(a.name).localeCompare(String(b.name)))
-      return ok({ albumList2: { album: albums.slice(offset, offset + size) } })
-    }
-    case "getAlbum": {
-      const id = params.id || ""
-      const list = tracks.filter((t) => (t.albumId || t.album) === id || t.id === id)
-      if (list.length === 0) return failed("album not found", 70)
-      const first = list[0]
-      return ok({
-        album: {
-          id: first.albumId || first.album,
-          name: first.album,
-          artist: first.artist,
-          songCount: list.length,
-          coverArt: first.id,
-          song: list.map(cachedToSong),
-        },
-      })
-    }
-    case "getArtists": {
-      const groups = groupBy(tracks, (t) => t.artist || t.artistId)
-      const indexes = Array.from(groups.entries()).map(([name, list]) => ({
-        name: (name || "#").charAt(0).toUpperCase(),
-        artist: [{
-          id: list[0].artistId || name,
-          name,
-          albumCount: new Set(list.map((t) => t.album || t.albumId)).size,
-        }],
-      }))
-      indexes.sort((a, b) => String(a.name).localeCompare(String(b.name)))
-      return ok({ artists: { index: indexes } })
-    }
-    case "getArtist": {
-      const id = params.id || ""
-      const list = tracks.filter((t) => (t.artistId || t.artist) === id || t.id === id)
-      if (list.length === 0) return failed("artist not found", 70)
-      const albums = Array.from(groupBy(list, (t) => t.album || t.albumId).entries()).map(([name, songs]) => ({
-        id: songs[0].albumId || name,
-        name,
-        songCount: songs.length,
-        coverArt: songs[0].id,
-      }))
-      return ok({
-        artist: {
-          id: list[0].artistId || list[0].artist,
-          name: list[0].artist,
-          album: albums,
-        },
-      })
-    }
-    case "getRandomSongs": {
-      const size = num(params.size, 100)
-      const shuffled = shuffleInPlace(tracks.slice())
-      return ok({ randomSongs: { song: shuffled.slice(0, size).map(cachedToSong) } })
-    }
-    case "search3": {
-      const q = (params.query || "").trim().toLowerCase()
-      const songCount = num(params.songCount, 20)
-      const songOffset = num(params.songOffset, 0)
-      const albumCount = num(params.albumCount, 0)
-      const albumOffset = num(params.albumOffset, 0)
-      const artistCount = num(params.artistCount, 0)
-      const artistOffset = num(params.artistOffset, 0)
-      let songs = tracks
-      if (q && q !== '""') {
-        songs = tracks.filter((t) =>
-          t.title.toLowerCase().includes(q)
-          || t.artist.toLowerCase().includes(q)
-          || t.album.toLowerCase().includes(q))
-      }
-      const albums = Array.from(groupBy(tracks, (t) => t.album || t.albumId).entries()).map(([name, list]) => ({
-        id: list[0].albumId || name,
-        name,
-        artist: list[0].artist,
-        songCount: list.length,
-        coverArt: list[0].id,
-      }))
-      const artists = Array.from(groupBy(tracks, (t) => t.artist || t.artistId).entries()).map(([name, list]) => ({
-        id: list[0].artistId || name,
-        name,
-        albumCount: new Set(list.map((t) => t.album || t.albumId)).size,
-      }))
-      return ok({
-        searchResult3: {
-          song: songs.slice(songOffset, songOffset + songCount).map(cachedToSong),
-          album: albums.slice(albumOffset, albumOffset + albumCount),
-          artist: artists.slice(artistOffset, artistOffset + artistCount),
-        },
-      })
-    }
-    default:
-      return failed("unsupported mirror endpoint: " + endpoint, 0)
-  }
 }

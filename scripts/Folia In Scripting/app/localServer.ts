@@ -97,6 +97,39 @@ const decodedQueryValue = (value: string | undefined): string => {
 }
 
 /**
+ * Re-read the query from the raw request target and decode it exactly once.
+ * The Scripting runtime's `queryParams[].value` can still be percent-encoded:
+ * forwarding a Lemon album id like `al-%E5...|%E5...` as-is and URL-encoding
+ * again would turn it into `al-%25E5...|%25E5...` and break getCoverArt.
+ */
+function targetQueryParams(target: string): Array<{ key: string; value: string }> {
+  const qIndex = target.indexOf("?")
+  if (qIndex < 0) return []
+  const decode = (part: string): string => {
+    try {
+      return decodeURIComponent(part.replace(/\+/g, " "))
+    } catch {
+      return part
+    }
+  }
+  const out: Array<{ key: string; value: string }> = []
+  for (const pair of target.slice(qIndex + 1).split("&")) {
+    if (!pair) continue
+    const eq = pair.indexOf("=")
+    const key = decode(eq >= 0 ? pair.slice(0, eq) : pair)
+    const value = decode(eq >= 0 ? pair.slice(eq + 1) : "")
+    out.push({ key, value })
+  }
+  return out
+}
+
+/** Request headers are lowercase keys in Scripting's HttpRequest. */
+function requestHeader(req: HttpRequest, name: string): string | undefined {
+  const value = req.headers[name.toLowerCase()] ?? req.headers[name]
+  return typeof value === "string" && value.length > 0 ? value : undefined
+}
+
+/**
  * Earlier builds keyed cover cache entries by the page's signed cover URL, whose auth salt
  * changed on every page load. Those entries can never be matched again; drop every older
  * cover_app_* generation once so the cover bucket does not keep the accumulated duplicates.
@@ -160,8 +193,11 @@ function fileResponse(filePath: string): HttpResponse | null {
     headers: {
       "Content-Type": contentTypeFor(filePath),
       "Access-Control-Allow-Origin": "*",
-      // The local shell is same-origin; disable caching so a rebuilt bundle is picked up.
-      "Cache-Control": "no-cache",
+      // The local shell is same-origin and re-read from disk on every request. `no-store`
+      // (not `no-cache`) is deliberate: WKWebView may still reuse a previously fetched
+      // module/document from its own in-memory cache, and only `no-store` guarantees a
+      // rebuilt bundle is fetched again on the next load.
+      "Cache-Control": "no-store",
     },
     body: data,
   })
@@ -217,7 +253,7 @@ export function startLocalServer(): LocalServer {
     if (req.path.startsWith(MIRROR_PREFIX)) {
       const endpoint = decodeURIComponent(req.path.slice(MIRROR_PREFIX.length))
       const params: Record<string, string> = {}
-      for (const q of req.queryParams) {
+      for (const q of targetQueryParams(req.target)) {
         // Discard the page's placeholder auth; the app re-signs with its own credentials.
         if (!mirrorAuthKeys[q.key]) params[q.key] = q.value
       }
@@ -250,7 +286,11 @@ export function startLocalServer(): LocalServer {
         if (cachedLyricBody) return jsonNoStoreResponse(200, cachedLyricBody)
       }
       try {
-        const result = await handleMirrorEndpoint(endpoint, params)
+        const result = await handleMirrorEndpoint(
+          endpoint,
+          params,
+          endpoint === "stream" ? requestHeader(req, "range") : undefined,
+        )
         if (result.kind === "binary") {
           if (cacheableCover && result.body != null) {
             try {
@@ -266,12 +306,17 @@ export function startLocalServer(): LocalServer {
               console.log("Folia cache: mirror cover event failed " + String(error))
             }
           }
-          return HttpResponse.raw(200, "OK", {
-            headers: {
-              "Content-Type": result.contentType,
-              "Access-Control-Allow-Origin": "*",
-              "Cache-Control": cacheableCover ? "private, max-age=86400" : "no-store",
-            },
+          const partial = result.status === 206 && Boolean(result.contentRange)
+          const headers: Record<string, string> = {
+            "Content-Type": result.contentType,
+            "Access-Control-Allow-Origin": "*",
+            "Cache-Control": cacheableCover ? "private, max-age=86400" : "no-store",
+          }
+          if (!cacheableCover) headers["Accept-Ranges"] = "bytes"
+          if (typeof result.contentLength === "number") headers["Content-Length"] = String(result.contentLength)
+          if (partial) headers["Content-Range"] = result.contentRange!
+          return HttpResponse.raw(partial ? 206 : 200, partial ? "Partial Content" : "OK", {
+            headers,
             body: result.body,
           })
         }
@@ -507,6 +552,9 @@ export function startLocalServer(): LocalServer {
       headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Access-Control-Allow-Origin": "*",
+        // Same reason as fileResponse: an extensionless route must never be served from a
+        // cache, otherwise a deep link keeps booting the previous bundle's index.html.
+        "Cache-Control": "no-store",
       },
       body: data ?? undefined,
     })

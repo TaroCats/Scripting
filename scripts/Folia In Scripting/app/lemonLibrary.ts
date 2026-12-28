@@ -1,14 +1,15 @@
 /**
- * App-owned Lemon library: full scan via Lemon's own v1 library index, persisted through the app
- * Storage API, reused on every launch, then checked for changes with a cheap revision probe.
+ * App-owned Lemon library: full scan via Lemon's own OpenSubsonic `/rest/search3`, persisted
+ * through the app Storage API, reused on every launch, then checked for changes with a cheap
+ * `getScanStatus` probe.
  *
  * This is the "lemon" backend counterpart of navidromeLibrary. Selecting "lemon" in settings
  * routes here; selecting "navidrome" keeps the untouched Subsonic path. They share the same
  * NativeNavidromeTrack shape and queue infrastructure but never call into each other.
  *
- * The old /api/tag/scan path (re-walking directories, ~90s for 1702 files, filename-only metadata)
- * is deliberately gone: lemonFetchAllTracks() reads Lemon's SQLite tag index instead — ~35 pages
- * of 50 in about a second, with full artist/album/duration/genre/cover.
+ * Ids are the server's own stable ids (song id = library trackId UUID, album `al-…`, artist
+ * `ar-…`, coverArt = song id) — there is no local translation layer, so the persisted snapshot,
+ * the audio cache keys and the web mirror all agree.
  */
 import {
   LEMON_LIBRARY_VERSION,
@@ -31,7 +32,7 @@ export function lemonFingerprint(config: LemonConfig): string {
   return "lemon|" + config.serverUrl.replace(/\/+$/, "") + "|" + config.username
 }
 
-/** Compact, persistable form. `filePath` is kept so stream/cover URLs can be rebuilt with a fresh token. */
+/** Compact, persistable form. No credential-bearing URL is stored: stream/cover are rebuilt from ids. */
 function toCached(track: LemonTrack): CachedLibraryTrack {
   return {
     id: track.id,
@@ -62,8 +63,8 @@ export type LemonLoadResult = {
 }
 
 /**
- * Cached rows never persist a token-bearing URL. The queue module injects a hydrator that
- * rebuilds streamUrl/artwork from the live config + current token (avoids a circular import).
+ * Cached rows never persist a credential-bearing URL. The queue module injects a hydrator that
+ * rebuilds streamUrl/artwork from the stable ids + live config (avoids a circular import).
  */
 let hydrateImpl: ((t: CachedLibraryTrack) => LemonTrack) | null = null
 export function setLemonHydrator(fn: (t: CachedLibraryTrack) => LemonTrack): void {

@@ -156,7 +156,7 @@ export type SettingsViewProps = {
   onCacheLimit: (gb: number) => void
   /** Server-reported Navidrome song count (getScanStatus.count), if known. */
   navidromeTotal: number | null
-  /** Server-reported Lemon song count (/api/tag/scan), if known. */
+  /** Server-reported Lemon song count (OpenSubsonic getScanStatus.count), if known. */
   lemonTotal: number | null
   /** Number of songs synced into the app-owned queue (either backend). */
   navidromeSynced: number

@@ -41,6 +41,7 @@ import { deactivateNavidromeQueue, loadNavidromeLibrary } from "./navidromeQueue
 import { clearRemoteCommands, publishNowPlaying } from "./nowPlaying"
 import { playerRuntime } from "./playerRuntime"
 import { cleanupUnusedWebAssets, type WebAssetsReport } from "./webAssets"
+import { startWebBundleWatcher, type WebBundleWatcher } from "./webBundleWatch"
 import { createController, installControllerHooks, VIEWPORT_RESET_SCRIPT } from "./webview"
 
 /** Ordered startup phases surfaced by the boot progress screen. */
@@ -82,6 +83,12 @@ export function usePlayerEngine(settings: Settings) {
   const localServerRef = useRef<LocalServer | null>(null)
   const cacheStatsUnsubRef = useRef<(() => void) | null>(null)
   const sessionRef = useRef<string | null>(null)
+  /** Bundle watcher: reloads the page when a newly synced web bundle lands on disk. */
+  const bundleWatcherRef = useRef<WebBundleWatcher | null>(null)
+  /** True while open() is loading a document, so a second reload request waits instead of racing. */
+  const openingRef = useRef(false)
+  /** A reload requested while open() was in flight; runs exactly once when that load settles. */
+  const pendingOpenRef = useRef(false)
   const booted = useRef(false)
   /** Set at the start of shutdown so late timers cannot touch a disposed WebView. */
   const closed = useRef(false)
@@ -309,40 +316,56 @@ export function usePlayerEngine(settings: Settings) {
 
   const open = async (targetUrl?: string) => {
     if (closed.current) return
-    // The frontend is bundled in web/ and served locally - no online site needed.
-    // A caller may still pass an explicit URL (kept for diagnostics / compatibility).
-    let url = targetUrl
-    if (!url) {
-      try {
-        if (localServerRef.current == null) localServerRef.current = startLocalServer()
-        url = localServerRef.current.url
-      } catch (error) {
-        console.log("Folia: local server failed", String(error))
-        setLoading(false)
-        setError("本地网页服务启动失败：" + String(error))
-        return
-      }
-    }
-    if (!url) {
-      setLoading(false)
-      setError("还没有填写网页地址")
+    // A bundle update (or a second reload request) can arrive while a load is still in flight.
+    // Loading twice would race two documents in one WebView, so defer instead and run exactly
+    // one more open when the in-flight one settles.
+    if (openingRef.current) {
+      pendingOpenRef.current = true
       return
     }
-    // The native-route flag must be in the URL, not only assigned after load: the page's
-    // audio bridge reads it on mount and decides then whether to hand audio to AVPlayer.
-    url = withNativeFlag(url, settingsRef.current.nativePlayback)
-    url = stripLegacyNavidromeParam(url)
-    setLoading(true)
-    setError(null)
+    openingRef.current = true
     try {
-      const ok = await controller.loadURL(url).catch(() => false)
-      if (closed.current) return
-      await controller.evaluateJavaScript(VIEWPORT_RESET_SCRIPT)
-      setLoading(false)
-      if (!ok) setError("打不开这个地址，检查网络或网址")
-    } catch (error) {
-      // loadURL can throw synchronously once the controller is disposed.
-      console.log("Folia: open failed", String(error))
+      // The frontend is bundled in web/ and served locally - no online site needed.
+      // A caller may still pass an explicit URL (kept for diagnostics / compatibility).
+      let url = targetUrl
+      if (!url) {
+        try {
+          if (localServerRef.current == null) localServerRef.current = startLocalServer()
+          url = localServerRef.current.url
+        } catch (error) {
+          console.log("Folia: local server failed", String(error))
+          setLoading(false)
+          setError("本地网页服务启动失败：" + String(error))
+          return
+        }
+      }
+      if (!url) {
+        setLoading(false)
+        setError("还没有填写网页地址")
+        return
+      }
+      // The native-route flag must be in the URL, not only assigned after load: the page's
+      // audio bridge reads it on mount and decides then whether to hand audio to AVPlayer.
+      url = withNativeFlag(url, settingsRef.current.nativePlayback)
+      url = stripLegacyNavidromeParam(url)
+      setLoading(true)
+      setError(null)
+      try {
+        const ok = await controller.loadURL(url).catch(() => false)
+        if (closed.current) return
+        await controller.evaluateJavaScript(VIEWPORT_RESET_SCRIPT)
+        setLoading(false)
+        if (!ok) setError("打不开这个地址，检查网络或网址")
+      } catch (error) {
+        // loadURL can throw synchronously once the controller is disposed.
+        console.log("Folia: open failed", String(error))
+      }
+    } finally {
+      openingRef.current = false
+      if (pendingOpenRef.current && !closed.current) {
+        pendingOpenRef.current = false
+        void open()
+      }
     }
   }
 
@@ -638,6 +661,17 @@ export function usePlayerEngine(settings: Settings) {
     setBootStage("page")
     await open()
 
+    // A new bundle can be synced onto the device while this instance keeps running (a CLI push
+    // or the hourly remoteResource update). The page only picks it up after a reload, so watch
+    // the bundle and reload once it has settled on a new fingerprint.
+    if (bundleWatcherRef.current == null && !closed.current) {
+      bundleWatcherRef.current = startWebBundleWatcher(() => {
+        if (closed.current) return
+        console.log("Folia: web bundle updated, reloading page")
+        setBootStage("page")
+        void open()
+      })
+    }
   }
 
   /** Re-assert the system Now Playing entry after resuming (native AVPlayer snapshot). */
@@ -673,6 +707,10 @@ export function usePlayerEngine(settings: Settings) {
 
   const shutdown = async () => {
     closed.current = true
+    if (bundleWatcherRef.current != null) {
+      bundleWatcherRef.current.stop()
+      bundleWatcherRef.current = null
+    }
     Device.setWakeLockEnabled(false)
     setQueueSink(null)
     setCacheUsageSink(null)
@@ -739,7 +777,7 @@ export function usePlayerEngine(settings: Settings) {
       if (!serverUrl || !username || !password) {
         return { ok: false, message: "请先填写地址、用户名和密码" }
       }
-      const ok = await lemonPing({ serverUrl, username, password })
+      const ok = await lemonPing({ serverUrl, username, password, authMode: "password" })
       return { ok, message: ok ? "柠檬音乐连接成功" : "连接失败，请检查地址/账号/密码或 TLS 设置" }
     }
     const serverUrl = withScheme(current.navidromeUrl, current.navidromeTls).replace(/\/+$/, "")

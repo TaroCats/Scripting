@@ -174,6 +174,8 @@ let activitySink: (() => void) | null = null
 let pageView: NativePageView = "home"
 let pageViewSink: ((view: NativePageView) => void) | null = null
 let queueController: NativeQueueController | null = null
+/** A Web playById tap that arrived before the library queue finished loading. */
+let pendingPlayById: { id: string; position: number; autoplay: boolean } | null = null
 let pageController: WebViewController | null = null
 let enabled = false
 let sessionReady = false
@@ -1351,7 +1353,24 @@ function handleNativeCommandUnsafe(raw: any): void {
       // knows the app queue's layout - its own list can be a completely different view - so it sends
       // only the song's stable media id. The app-owned queue resolves that id to a row and plays it.
       const queue = queueController
-      if (queue != null && typeof queue.playById === "function") {
+      if (queue == null || typeof queue.playById !== "function") {
+        // Web is UI only and has already handed us the tap. Hold it until syncMusicLibrary()
+        // installs the controller so an early click is not lost.
+        const id = String(command.id ?? "")
+        if (id) {
+          pendingPlayById = {
+            id,
+            position: Number(command.position) || 0,
+            autoplay: command.autoplay !== false,
+          }
+          console.log("Folia native player: playById queued, waiting for app-owned queue " + id)
+          enterPlayerPage()
+        } else {
+          console.log("Folia native player: playById ignored, empty id")
+        }
+        break
+      }
+      {
         try {
           queue.playById(String(command.id ?? ""), {
             position: Number(command.position) || 0,
@@ -1365,8 +1384,6 @@ function handleNativeCommandUnsafe(raw: any): void {
         // bridge call the lyrics button uses — `window.__foliaOpenLyrics()` is the call known to
         // land on #player.
         enterPlayerPage()
-      } else {
-        console.log("Folia native player: playById ignored, no app-owned queue")
       }
       break
     }
@@ -1569,10 +1586,25 @@ export function setQueueSink(sink: SendQueue | null): void {
 /** Register an app-owned queue controller (Navidrome). Clears it when passed null. */
 export function setNativeQueueController(controller: NativeQueueController | null): void {
   queueController = controller
+  if (controller != null) flushPendingPlayById()
 }
 
 export function clearNativeQueueController(): void {
   queueController = null
+}
+
+/** Replay the earliest Web playById tap that arrived before the app queue was ready. */
+function flushPendingPlayById(): void {
+  const pending = pendingPlayById
+  if (pending == null || queueController == null) return
+  pendingPlayById = null
+  console.log("Folia native player: replaying queued playById " + pending.id)
+  handleNativeCommand({
+    cmd: "playById",
+    id: pending.id,
+    position: pending.position,
+    autoplay: pending.autoplay,
+  })
 }
 
 /** Skip via the app-owned queue when present. Returns false so callers can fall back to page JS. */

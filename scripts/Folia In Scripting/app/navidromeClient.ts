@@ -20,6 +20,12 @@ export type NavidromeConfig = {
   serverUrl: string
   username: string
   password: string
+  /**
+   * Subsonic auth form. Normal Navidrome uses the salted md5 `t`+`s` token. Lemon Music
+   * accepts `u`+`p` password auth (its login password works directly; `t`+`s` requires a
+   * separately configured Subsonic connection password), so the Lemon client opts into `p`.
+   */
+  authMode?: "token" | "password"
 }
 
 /** A playable row fully resolved by the app (stream + cover URLs are ready for AVPlayer). */
@@ -79,6 +85,15 @@ export function subsonicToken(password: string, salt: string): string {
 }
 
 function authParams(config: NavidromeConfig, salt: string): Record<string, string> {
+  if (config.authMode === "password") {
+    return {
+      u: config.username,
+      p: config.password,
+      v: "1.16.1",
+      c: "FoliaScripting",
+      f: "json",
+    }
+  }
   return {
     u: config.username,
     t: subsonicToken(config.password, salt),
@@ -201,7 +216,7 @@ function parseDurationSeconds(value: unknown): number {
   return 0
 }
 
-function toTrack(config: NavidromeConfig, song: SubsonicSong): NativeNavidromeTrack | null {
+export function toTrack(config: NavidromeConfig, song: SubsonicSong): NativeNavidromeTrack | null {
   const id = typeof song.id === "string" ? song.id : ""
   if (!id) return null
   const coverArtId = typeof song.coverArt === "string" ? song.coverArt : ""

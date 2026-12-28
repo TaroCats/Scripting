@@ -1,25 +1,27 @@
 /**
- * Native Lemon Music (柠檬音乐) HTTP API client — v1 library-index API.
+ * Native Lemon Music (柠檬音乐) client — its built-in OpenSubsonic (1.16.1) API.
  *
- * IMPORTANT: this client uses the `/api/v1/library/*` endpoints backed by Lemon's own
- * better-sqlite3 index (lx-music.db). Those are READ queries over tags Lemon already parsed:
- * 1702 tracks in ~35 pages of 50, ~0.17s per page, with full artist/album/duration/genre/cover.
- *
- * Do NOT use /api/paths + /api/tag/scan here: tag/scan is a WRITE operation that re-walks the
- * directory and re-parses tags (~90s for 1702 files here) and only recovers metadata from
- * filenames. That was an early wrong turn and is deliberately absent from this client.
- *
- * This module is INDEPENDENT of navidromeClient — selecting "lemon" routes here; selecting
- * "navidrome" keeps the untouched Subsonic path. The two backends never blend.
+ * Lemon exposes standard `/rest/*` endpoints (search3 / getSong / stream / getCoverArt /
+ * getLyricsBySongId / getScanStatus ...). The song id there is its stable library `trackId`
+ * UUID — the exact same identity the cache and native queue use. Do NOT translate a cached
+ * library into fake Subsonic JSON: that layer re-created ids (and album ids) and broke the
+ * audio cache whenever its mapping changed. Everything catalogue-shaped goes to `/rest`; only
+ * Lemon's own additions with no OpenSubsonic equivalent (manual lyric match) use `/api/v1`.
  */
 import { withScheme } from "../shared/storage"
 import type { Settings } from "../shared/types"
-import type { NativeNavidromeTrack } from "./navidromeClient"
+import {
+  getStreamUrl,
+  mirrorFetchJson,
+  toTrack as subsonicSongToTrack,
+  type NativeNavidromeTrack,
+} from "./navidromeClient"
 
 export type LemonConfig = {
   serverUrl: string
   username: string
   password: string
+  authMode: "password"
 }
 
 /**
@@ -33,20 +35,23 @@ export function readLemonConfig(settings: Settings): LemonConfig | null {
   const username = (settings.lemonUsername || "").trim()
   const password = settings.lemonPassword || ""
   if (!serverUrl || !username || !password) return null
-  return { serverUrl, username, password }
+  return { serverUrl, username, password, authMode: "password" }
 }
 
 /**
- * A playable Lemon row. `filePath` is kept for the cover endpoint and the stream fallback;
- * `lyric` is the LRC text the library index happened to carry (most rows have it empty, see
- * `readMetaLite`). The authoritative lyric path is `POST /api/v1/play/lyric`, which resolves
- * local-library songs by name/singer across the active online sources and echoes back a client
- * lyric when nothing is found. `tag/read` (embedded tag / sidecar `.lrc`) stays as fallback.
+ * A playable Lemon row. `filePath` is retained for display only; stream/cover URLs come from
+ * the OpenSubsonic song id (`id`) and `coverArtId` (which Lemon sets to the same song id).
  */
 export type LemonTrack = NativeNavidromeTrack & { filePath: string; lyric?: string }
 
 type LemonAuth = { token: string; expiresAt: number }
-/** Runtime auth kept in memory only: a stale token must never outlive the app process. */
+/**
+ * Runtime auth kept in memory only: a stale token must never outlive the app process.
+ *
+ * Only the manual lyric-match pair (`/api/v1/tag/match` + `match-apply`) and the online lyric
+ * fallback still need Lemon's Bearer API. Everything catalogue/playback-shaped uses OpenSubsonic
+ * `/rest/*` with `u`+`p` and never touches this token.
+ */
 const authByServer: Record<string, LemonAuth> = {}
 
 function key(config: LemonConfig): string {
@@ -143,150 +148,117 @@ async function lemonToken(config: LemonConfig, force = false): Promise<string | 
   }
 }
 
-/** Connection test: a successful login proves the v1 API + credentials. */
+/** Connection test: OpenSubsonic ping (uses the same u+p auth as every /rest call). */
 export async function lemonPing(config: LemonConfig): Promise<boolean> {
-  return (await lemonToken(config)) != null
+  return (await mirrorFetchJson(config, "ping")) != null
+}
+
+/** OpenSubsonic `/rest/stream` URL for a stable song id. Replayable, so cached rows hydrate offline. */
+export function lemonFallbackStreamUrl(config: LemonConfig, trackId: string): string {
+  return trackId ? getStreamUrl(config, trackId) : ""
 }
 
 /**
- * Long-lived fallback stream URL. Verified on the real server: /api/play/local accepts `?token=`
- * in the query string, so AVPlayer needs no custom headers. `access_token` / `t` / `_t` do NOT
- * work. Normally `lemonPlayUrl()` supplies a short-lived HMAC `ticket` instead; this fallback is
- * synchronous (used while hydrating cached rows) and never persisted.
+ * Cover path for a Lemon song. Lemon uses the song id as the coverArt id for local tracks.
+ *
+ * Deliberately the app's OWN mirror path, not a backend URL: OpenSubsonic `u`+`p` auth puts the
+ * account password in the query string, and this value is persisted (library cache, queue
+ * snapshot, playback state) and used as the cover cache identity. The local mirror re-signs every
+ * request from live settings, so nothing credential-bearing is ever written to storage.
  */
-export function lemonFallbackStreamUrl(config: LemonConfig, filePath: string): string {
-  const token = authByServer[key(config)]?.token ?? ""
-  return config.serverUrl + "/api/play/local?path=" + encodeURIComponent(filePath)
-    + "&token=" + encodeURIComponent(token)
+export function lemonCoverUrl(_config: LemonConfig, coverArtId: string, size = 600): string {
+  if (!coverArtId) return ""
+  return "/api/mirror/rest/getCoverArt?id=" + encodeURIComponent(coverArtId) + "&size=" + size
 }
 
-/** Embedded cover art. `?token=` works here too (verified: 200 image/jpeg). */
-export function lemonCoverUrl(config: LemonConfig, filePath: string): string {
-  const token = authByServer[key(config)]?.token ?? ""
-  if (!filePath || !token) return ""
-  return config.serverUrl + "/api/v1/tag/cover?path=" + encodeURIComponent(filePath)
-    + "&token=" + encodeURIComponent(token)
-}
-
-/** Short-lived ticket cache, so replaying a song within the ticket TTL needs no extra request. */
-type Ticket = { url: string; expiresAt: number }
-const ticketByTrack: Record<string, Ticket> = {}
-
-/**
- * Resolve the real playback URL for one track: POST /api/v1/play/url with a trackId returns
- * `/api/play/local?trackId=<uuid>&ticket=<HMAC>` (2h by default). Falls back to the long-lived
- * token URL if the ticket endpoint is unavailable.
- */
-export async function lemonPlayUrl(config: LemonConfig, trackId: string, filePath: string): Promise<string> {
-  const ck = key(config) + "|" + trackId
-  const cached = ticketByTrack[ck]
-  if (cached && cached.expiresAt > Date.now() + 60_000) return cached.url
-  const data = await lemonFetch(config, "/api/v1/play/url", {
-    method: "POST",
-    body: { trackId },
-  })
-  if (typeof data?.url !== "string" || !data.url) {
-    // The ticket endpoint can fail transiently (server restart, brief network blip, expired
-    // session). Before falling back to the long-lived token URL, make sure that token is fresh:
-    // a stale/empty token here is exactly what makes a load "occasionally" fail. Force one login
-    // retry, then build the fallback URL with a guaranteed-valid token.
-    await lemonToken(config, true)
-    return lemonFallbackStreamUrl(config, filePath)
-  }
-  const url = /^https?:\/\//i.test(data.url) ? data.url : config.serverUrl + data.url
-  ticketByTrack[ck] = { url, expiresAt: Date.now() + 2 * 60 * 60 * 1000 - 60_000 }
-  return url
+/** Playback URL. The OpenSubsonic stream endpoint takes the stable song id directly. */
+export async function lemonPlayUrl(config: LemonConfig, trackId: string, _filePath?: string): Promise<string> {
+  return getStreamUrl(config, trackId)
 }
 
 export type LemonLibraryStatus = { total: number; revision: number }
 
-/** Index metadata: authoritative track count + a revision used for cheap incremental checks. */
+/** Standard getScanStatus: authoritative track count + last scan timestamp as the revision. */
 export async function lemonLibraryStatus(config: LemonConfig): Promise<LemonLibraryStatus> {
-  const data = await lemonFetch(config, "/api/v1/library/scan-status")
-  const total = Number(data?.scan?.trackCount ?? 0)
-  const revision = Number(data?.revision ?? 0)
+  const root = await mirrorFetchJson(config, "getScanStatus")
+  const total = Number(root?.scanStatus?.count ?? 0)
+  // Lemon returns lastScan as an ISO timestamp (OpenSubsonic), not a number.
+  const rawLast = root?.scanStatus?.lastScan
+  const lastScan = typeof rawLast === "string" ? Date.parse(rawLast) : Number(rawLast ?? 0)
+  const totalSafe = Number.isFinite(total) && total > 0 ? Math.trunc(total) : 0
+  const lastSafe = Number.isFinite(lastScan) && lastScan > 0 ? Math.trunc(lastScan) : 0
   return {
-    total: Number.isFinite(total) && total > 0 ? Math.trunc(total) : 0,
-    revision: Number.isFinite(revision) ? Math.trunc(revision) : 0,
+    total: totalSafe,
+    revision: lastSafe > 0 ? lastSafe + totalSafe : totalSafe,
   }
 }
 
-const PAGE_SIZE = 50 // server clamps to 50 regardless of the requested pageSize
+const PAGE_SIZE = 1000 // Lemon's searchLibrary clamps songCount to 1000
 
-function rowToTrack(config: LemonConfig, row: any): LemonTrack | null {
-  const trackId = String(row?.trackId ?? row?.id ?? "")
-  if (!trackId) return null
-  const filePath = String(row?.filePath ?? "")
-  const duration = Number(row?.duration)
+function songToTrack(config: LemonConfig, song: any): LemonTrack | null {
+  const base = subsonicSongToTrack(config, song)
+  if (base == null) return null
+  const filePath = String(song?.path ?? "")
   return {
-    id: trackId,
-    title: String(row?.title ?? row?.parsedTitle ?? row?.fileName ?? ""),
-    artist: String(row?.artist ?? row?.parsedArtist ?? ""),
-    album: String(row?.album ?? ""),
-    artwork: lemonCoverUrl(config, filePath),
-    duration: Number.isFinite(duration) && duration > 0 ? Math.trunc(duration) : 0,
-    streamUrl: lemonFallbackStreamUrl(config, filePath),
-    coverArtId: "",
-    albumId: String(row?.album ?? ""),
-    artistId: String(row?.artist ?? ""),
+    ...base,
+    // Never persist a backend URL carrying u/p auth: the mirror path is credential-free.
+    artwork: lemonCoverUrl(config, base.coverArtId || base.id),
     filePath,
-    // The library index row carries the LRC text Lemon parsed at scan time. Keep it so the
-    // Subsonic mirror can serve getLyrics without a fragile name-based lookup.
-    ...(typeof row?.lyric === "string" && row.lyric.trim() ? { lyric: row.lyric } : {}),
+    ...(typeof song?.lyric === "string" && song.lyric.trim() ? { lyric: song.lyric } : {}),
   }
 }
 
-async function fetchTrackPage(config: LemonConfig, page: number): Promise<any[]> {
-  const data = await lemonFetch(config, `/api/v1/library/tracks?page=${page}&limit=${PAGE_SIZE}`)
-  return Array.isArray(data?.data) ? data.data : []
-}
-
-/** Minimal promise-pool: Lemon's index is fast, a small pool keeps full scan near one second. */
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results = new Array<R>(items.length)
-  let cursor = 0
-  const workers = Array.from({ length: Math.min(limit, Math.max(1, items.length)) }, async () => {
-    for (;;) {
-      const i = cursor++
-      if (i >= items.length) return
-      results[i] = await fn(items[i])
-    }
+async function fetchSearchSongPage(config: LemonConfig, offset: number): Promise<any[]> {
+  const root = await mirrorFetchJson(config, "search3", {
+    query: "",
+    songCount: PAGE_SIZE,
+    songOffset: offset,
+    albumCount: 0,
+    albumOffset: 0,
+    artistCount: 0,
+    artistOffset: 0,
   })
-  await Promise.all(workers)
-  return results
+  return Array.isArray(root?.searchResult3?.song) ? root.searchResult3.song : []
 }
 
 /**
- * Enumerate the whole indexed library. Each page is a read against Lemon's SQLite index, so the
- * entire 1702-song catalogue arrives in ~6s sequentially, often ~1s with the small page pool.
+ * Enumerate the whole library through OpenSubsonic search3. Per the OpenSubsonic spec an empty
+ * query returns every local song; Lemon serves it from its SQLite index, so this is the same fast
+ * read without the old v1 translation layer.
  */
 export async function lemonFetchAllTracks(config: LemonConfig): Promise<{
   tracks: LemonTrack[]
   status: LemonLibraryStatus
 }> {
   const status = await lemonLibraryStatus(config)
-  const pages = Math.max(1, Math.ceil(status.total / PAGE_SIZE))
-  const pageNumbers = Array.from({ length: pages }, (_unused, i) => i + 1)
-  const pageRows = await mapLimit(pageNumbers, 6, (page) => fetchTrackPage(config, page))
   const tracks: LemonTrack[] = []
   const seen = new Set<string>()
-  for (const rows of pageRows) {
-    for (const row of rows) {
-      const track = rowToTrack(config, row)
+  let offset = 0
+  let pages = 0
+  for (let guard = 0; guard < 1000; guard++) {
+    const songs = await fetchSearchSongPage(config, offset)
+    if (songs.length === 0) break
+    pages += 1
+    let added = 0
+    for (const song of songs) {
+      const track = songToTrack(config, song)
       if (track == null || seen.has(track.id)) continue
       seen.add(track.id)
       tracks.push(track)
+      added += 1
     }
+    if (added === 0) break
+    offset += songs.length
   }
-  console.log("Folia lemon: library index built " + tracks.length + " tracks from " + pages + " pages (total=" + status.total + ", revision=" + status.revision + ")")
+  console.log("Folia lemon: OpenSubsonic search3 indexed " + tracks.length + " tracks from " + pages + " pages (total=" + status.total + ", revision=" + status.revision + ")")
   return { tracks, status }
 }
 
 /** Resolve one trackId into a playable row (playById fallback for a row not in the cache). */
 export async function lemonFetchTrackById(config: LemonConfig, trackId: string): Promise<LemonTrack | null> {
   if (!trackId) return null
-  const data = await lemonFetch(config, "/api/v1/library/tracks/" + encodeURIComponent(trackId))
-  return rowToTrack(config, data?.data)
+  const root = await mirrorFetchJson(config, "getSong", { id: trackId })
+  return root?.song ? songToTrack(config, root.song) : null
 }
 
 /**
@@ -302,12 +274,11 @@ export async function lemonFetchTrackById(config: LemonConfig, trackId: string):
  *     embedded in the file / a sidecar `.lrc`. Fallback when the lyric API returns nothing.
  *
  * Priority:
- *   1. `cachedLyric` — non-empty lyric already in the library index (rare, but free).
- *   2. `/api/v1/play/lyric` with `{ name, singer, source: 'local', lyric }` — the authoritative
- *      path. `title`/`artist` must map to `name`/`singer` or `buildMusicInfo` drops them and the
- *      server silently returns an empty `lyric` (the bug this replaces).
- *   3. `/api/v1/tag/read { filePath }` → `data.lyric` — embedded/sidecar lyrics.
- *   4. nothing usable -> null, so the caller leaves lyrics empty instead of showing junk.
+ *   1. `cachedLyric` — non-empty lyric already carried by the caller.
+ *   2. Standard OpenSubsonic `getLyrics` with `{ artist, title }`.
+ *   3. Lemon's `/api/v1/play/lyric` online lookup by `{ name, singer, source: 'local' }`.
+ *   4. `/api/v1/tag/read { filePath }` → `data.lyric` — embedded/sidecar lyrics.
+ *   5. nothing usable -> null, so the caller leaves lyrics empty instead of showing junk.
  */
 export async function lemonLyric(
   config: LemonConfig,
@@ -327,7 +298,14 @@ export async function lemonLyric(
   const singer = (artist || "").trim()
   const path = (filePath || "").trim()
 
-  // 2. Dedicated lyric API. Need at least a name (or singer) for the server's name-based lookup;
+  // 2. Standard OpenSubsonic lyric lookup.
+  if (name || singer) {
+    const root = await mirrorFetchJson(config, "getLyrics", { artist: singer, title: name })
+    const found = pick(root?.lyrics?.value)
+    if (found) return found
+  }
+
+  // 3. Lemon's online lyric API. Need at least a name (or singer) for the server's name-based lookup;
   //    `source: 'local'` makes it search online sources while still echoing back `clientLyric`.
   if (name || singer) {
     const data = await lemonFetch(config, "/api/v1/play/lyric", {
@@ -339,7 +317,7 @@ export async function lemonLyric(
     if (found) return found
   }
 
-  // 3. Fallback: embedded tag / sidecar .lrc read straight from the file.
+  // 4. Fallback: embedded tag / sidecar .lrc read straight from the file.
   if (!path) return null
   const data = await lemonFetch(config, "/api/v1/tag/read", {
     method: "POST",

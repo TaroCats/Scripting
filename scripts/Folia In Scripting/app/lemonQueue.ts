@@ -7,9 +7,9 @@
  * Subsonic queue instead. The two modules never call into each other and only one controller is
  * installed into nativePlayer at a time.
  *
- * Identity is the library index `trackId` (UUID), and playback uses a short-lived HMAC ticket
- * from POST /api/v1/play/url rather than a persisted token URL. The ticket is fetched on demand
- * so fast skipping cannot be broken by a slow, stale resolve.
+ * Identity is the stable OpenSubsonic song id (Lemon's library `trackId` UUID). Playback streams
+ * open `/rest/stream?id=...` with the app's credentials; no local id translation or persisted
+ * token exists, so cache keys survive rescans, queue rebuilds and web/native round-trips.
  */
 import type { QueueSnapshot, QueueTrack, Settings } from "../shared/types"
 import { addAudioCacheFlagListener, backfillAudioCachedFlags, withAudioCachedFlags } from "./audioCacheFlag"
@@ -51,7 +51,7 @@ let mappedTracksSource: LemonTrack[] | null = null
 let currentIndex = -1
 let config: LemonConfig | null = null
 let onChange: ((snapshot: QueueSnapshot) => void) | null = null
-/** Authoritative song count from /api/v1/library/scan-status, surfaced to the settings UI. */
+/** Authoritative song count from OpenSubsonic getScanStatus, surfaced to the settings UI. */
 let serverTotal: number | null = null
 /** Monotonic token: a slow ticket resolve for an older song must not overwrite a newer load. */
 let playSeq = 0
@@ -62,18 +62,18 @@ let playSeq = 0
 let refreshSeq = 0
 
 /**
- * Rebuild a cached row into a playable track. Cached rows store the trackId plus filePath (never a
- * token-bearing URL); the stream fallback and cover are regenerated from the live config/token so
- * a stale token can never be persisted. The ticket URL is resolved separately in playAt().
+ * Rebuild a cached row into a playable track. Cached rows store the stable trackId plus filePath;
+ * the stream and cover URLs are regenerated synchronously from the OpenSubsonic ids so no
+ * credential-bearing URL is ever persisted.
  */
 setLemonHydrator((cached) => ({
   id: cached.id,
   title: cached.title,
   artist: cached.artist,
   album: cached.album,
-  artwork: config ? lemonCoverUrl(config, cached.filePath ?? "") : cached.artwork,
+  artwork: config ? lemonCoverUrl(config, cached.coverArtId || cached.id) : cached.artwork,
   duration: cached.duration,
-  streamUrl: config ? lemonFallbackStreamUrl(config, cached.filePath ?? "") : "",
+  streamUrl: config ? lemonFallbackStreamUrl(config, cached.id) : "",
   coverArtId: cached.coverArtId,
   albumId: cached.albumId,
   artistId: cached.artistId,
@@ -93,7 +93,9 @@ function snapshot(): QueueSnapshot {
       album: track.album,
       artwork: track.artwork,
       duration: track.duration,
-      streamUrl: track.streamUrl,
+      // The real stream URL carries OpenSubsonic u+p auth, so it must never reach the persisted
+      // snapshot (shared storage) or the page. Playback resolves it on demand in playAt().
+      streamUrl: "",
       coverArtUrl: track.artwork,
       // Reuse the resolved-playback field so the native queue rows need no separate code path in
       // QueueView / writeQueue. For Lemon this is the index trackId (UUID).
@@ -137,22 +139,21 @@ addAudioCacheFlagListener(() => {
   pushQueue()
 })
 
-/** Resolve the real stream URL (a short-lived ticket) and load it into the native AVPlayer. */
+/** Resolve the OpenSubsonic stream URL for the stable song id and load it into the native AVPlayer. */
 async function playAt(index: number, position = 0, autoplay = true): Promise<void> {
   if (index < 0 || index >= tracks.length) return
   const track = tracks[index]
   const cfg = config
   const seq = ++playSeq
-  // A cached song must not need the network: resolving a ticket first would block (and eventually
-  // fail) offline before handleNativeCommand's cachedAudioFileFor() ever gets a chance to run.
-  // On a cache hit leave src empty and let the native `load` command use the app-owned file.
+  // A cached song must not need the network: on a cache hit leave src empty and let the native
+  // `load` command use the app-owned file.
   const cachedAudio = await cacheHasAsync("audio_" + track.id)
   const src = cachedAudio
     ? ""
     : cfg != null
       ? await lemonPlayUrl(cfg, track.id, track.filePath)
       : track.streamUrl
-  // A newer play request (or a deactivation) superseded this one while the ticket resolved.
+  // A newer play request (or a deactivation) superseded this one while the URL resolved.
   if (seq !== playSeq || config !== cfg) return
   if (!src && !cachedAudio) {
     console.log("Folia lemon queue: no playable URL for " + track.id)
@@ -272,8 +273,7 @@ export async function loadLemonLibrary(
   // synchronously so the queue is available on the very first frame — even if the Lemon server is
   // slow, offline, or mid-rescan. Login/refresh MUST NOT gate this read: the previous version
   // awaited lemonPing() here and a hung/timeout login stalled a perfectly usable cache.
-  // Hydration regenerates stream/cover URLs from whatever token is currently in memory; a fresh
-  // token is obtained by the background refresh below, which re-applies the queue when done.
+  // Hydration regenerates stream/cover URLs from the stable song id + live settings.
   const cached = loadLemonCached(cfg)
   if (cached != null) {
     tracks = cached.tracks
@@ -294,7 +294,7 @@ export async function loadLemonLibrary(
     // callback's active script is NOT on the main JS execution queue, so Scripting's Timer-backed
     // fetch() throws "Timer requires its active script on the main JS execution queue", hangs
     // ~12-20s, and stalls startup. Deferring was an attempt to protect first paint, but revision
-    // unchanged is a single cheap scan-status request — it does not compete with rendering.
+    // unchanged is a single cheap getScanStatus request — it does not compete with rendering.
     refreshInBackground(cfg)
     return tracks.length
   }
@@ -406,11 +406,7 @@ export function getCurrentLemonTrack(): LemonTrack | null {
 
 /**
  * Resolve a fresh stream URL for one Lemon track for the queue's manual download button.
- *
- * QueueTrack.streamUrl came from the cached-library hydration and can carry an EMPTY token
- * (lemonFallbackStreamUrl reads the in-memory auth token, which is null before the first login).
- * The download path therefore cannot use it: ask lemonPlayUrl for a short-lived ticket exactly
- * like playAt() does (it also force-logs-in before its fallback).
+ * The OpenSubsonic stream URL uses the stable song id and the app's configured credentials.
  */
 export async function resolveLemonTrackStreamUrl(trackId: string): Promise<string> {
   const track = tracks.find((t) => t.id === trackId)

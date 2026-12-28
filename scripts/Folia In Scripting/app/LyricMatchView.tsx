@@ -239,7 +239,11 @@ export function LyricMatchView() {
               accessibilityLabel={"使用 " + candidate.name + " 的歌词"}
             >
               <HStack spacing={10} padding={{ horizontal: 12, vertical: 10 }}>
-                <VStack spacing={2} frame={{ minWidth: 0, maxWidth: "infinity", alignment: "leading" }}>
+                <VStack
+                  spacing={2}
+                  alignment="leading"
+                  frame={{ minWidth: 0, maxWidth: "infinity", alignment: "leading" }}
+                >
                   <Text font="footnote" fontWeight="medium" foregroundStyle="white" lineLimit={1}>
                     {candidate.name.length > 0 ? candidate.name : "（无标题）"}
                   </Text>

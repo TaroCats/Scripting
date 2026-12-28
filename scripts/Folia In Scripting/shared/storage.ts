@@ -488,7 +488,11 @@ const KEY_LEMON_LIBRARY = "folia.lemonLibrary"
 // revision 字段。旧 v1 快照必须废弃，否则会用错误的 id 去点播。
 // v3: 新增 lyric 字段（library 索引解析出的 LRC）。旧 v2 快照没有歌词，必须重新扫描一次
 // 才能把柠檬自带的歌词灌进缓存；否则 mirror 的 getLyrics 查不到词，Web 端一直显示空白。
-export const LEMON_LIBRARY_VERSION = 3
+// v4: 目录改走柠檬自带的 OpenSubsonic /rest（search3 / getSong），不再有本地转译层。
+// v3 快照里的 albumId / artistId 是「专辑名 / 艺人名」、coverArtId 为空、artwork 是带 token 的
+// v1 地址，与服务端 id（al-… / ar-… / 歌曲 id）不一致，必须废弃重扫。
+// 注意：歌曲 id 仍是同一个 trackId UUID，音频缓存键 audio_<id> 不受影响，不会失效。
+export const LEMON_LIBRARY_VERSION = 4
 
 export function readLemonLibrary(): NavidromeLibraryCache | null {
   const raw = Storage.get<any>(KEY_LEMON_LIBRARY)
