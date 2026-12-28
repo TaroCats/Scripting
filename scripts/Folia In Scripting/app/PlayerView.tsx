@@ -3,6 +3,7 @@ import {
   Device,
   NavigationStack,
   VStack,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -12,10 +13,24 @@ import type { DeviceHingeContext, Settings } from "../shared/types"
 import { appLogCount, appLogText, clearAppLog } from "./appLog"
 import { PlayerSurface } from "./PlayerChrome"
 import { QueueView } from "./QueueView"
-import { SettingsView, type SettingsViewProps } from "./SettingsView"
+import {
+  createSettingsSheetSession,
+  resetSettingsSheetSession,
+  SettingsSheet,
+  type SettingsSheetSession,
+  type SettingsSheetSource,
+  type SettingsViewProps,
+} from "./SettingsView"
 import { usePlayerEngine } from "./usePlayerEngine"
 
 type SheetKind = "none" | "settings" | "queue"
+/** Shape of Scripting's `onHingeChange` context (nested `hinge`), distinct from shared flat state. */
+type ScriptingHingeContext = {
+  hinge: {
+    status: "closed" | "partiallyOpen" | "fullyOpen" | "unknown"
+    angle: { degrees: number; radians: number }
+  } | null
+}
 
 /** Sheet callbacks, held behind a ref so the sheet element stays stable across engine ticks. */
 type SettingsActions = Pick<
@@ -46,6 +61,9 @@ export function PlayerView(props: {
   // Bumping this recomputes logCount after a manual clear (the log buffer lives outside state).
   const [logRefresh, setLogRefresh] = useState(0)
   const logCount = useMemo(() => appLogCount(), [logRefresh])
+  // Owned by the host, NOT by SettingsView: even if Scripting's sheet presenter rebuilds the
+  // content tree on a parent render, the selected tab and connection draft stay intact.
+  const settingsSessionRef = useRef<SettingsSheetSession>(createSettingsSheetSession())
 
   // Follow the device's physical orientation unless the user pins the app to portrait.
   useEffect(() => {
@@ -70,7 +88,7 @@ export function PlayerView(props: {
   const buildActions = (): SettingsActions => ({
     onSettings: props.onSettings,
     onClose: closeApp,
-    onDone: () => setSheet("none"),
+    onDone: () => { resetSettingsSheetSession(settingsSessionRef.current); setSheet("none") },
     onReload: () => engine.reload(),
     onWebPreference: (web, changedField) => {
       props.onSettings({ ...props.settings, web })
@@ -101,51 +119,69 @@ export function PlayerView(props: {
   const actionsRef = useRef<SettingsActions>(buildActions())
   actionsRef.current = buildActions()
   const actions = actionsRef
-  // engine.now ticks every 500 ms. Rebuilding the sheet element on every tick re-rendered the
-  // whole SettingsView twice a second and re-ran its mount-time cache scan whenever the host
-  // re-presented the sheet. Only real settings/UI state changes should recreate it.
   const isPlaying = engine.now?.playing ?? false
   const cacheUsage = engine.cacheUsage
   const navidromeTotal = engine.queue?.navidromeTotal ?? null
   const lemonTotal = engine.queue?.lemonTotal ?? null
   const navidromeSynced = engine.queue?.tracks.length ?? 0
+  // The sheet content element must keep one identity for the whole PlayerView lifetime.
+  // Previously any settings/cache/log change created a new <SettingsView> element, which
+  // re-presented the sheet and reset its local `tabIndex` to 0 (tabview 1). Live values now
+  // travel through a stable source so SettingsView re-renders in place and keeps its tab,
+  // connection draft and test result. Engine 500 ms ticks only notify when a value changed.
+  const settingsPropsRef = useRef<SettingsViewProps | null>(null)
+  settingsPropsRef.current = {
+    settings: props.settings,
+    isPlaying,
+    hingeStatus,
+    onSettings: (next) => actions.current.onSettings(next),
+    onClose: () => actions.current.onClose(),
+    onDone: () => actions.current.onDone(),
+    onReload: () => actions.current.onReload(),
+    onWebPreference: (web, changedField) => actions.current.onWebPreference(web, changedField),
+    onTestConnection: (settings) => actions.current.onTestConnection(settings),
+    onClearWebViewCache: () => actions.current.onClearWebViewCache(),
+    onCleanupWebAssets: () => actions.current.onCleanupWebAssets(),
+    onCopyLogs: () => actions.current.onCopyLogs(),
+    onClearLogs: () => actions.current.onClearLogs(),
+    logCount,
+    onTransport: (action) => actions.current.onTransport(action),
+    onClearDisplay: () => actions.current.onClearDisplay(),
+    onWakeLock: (enabled) => actions.current.onWakeLock(enabled),
+    onMixWithOthers: (enabled) => actions.current.onMixWithOthers(enabled),
+    cacheUsage,
+    onRefreshCache: () => actions.current.onRefreshCache(),
+    onRescanCache: () => actions.current.onRescanCache(),
+    onClearCache: (category) => actions.current.onClearCache(category),
+    onClearAllCaches: () => actions.current.onClearAllCaches(),
+    onMediaCache: (enabled) => actions.current.onMediaCache(enabled),
+    onCacheLimit: (gb) => actions.current.onCacheLimit(gb),
+    navidromeTotal,
+    lemonTotal,
+    navidromeSynced,
+  }
+  const settingsListenersRef = useRef<Set<(value: SettingsViewProps) => void>>(new Set())
+  const settingsSheetSource = useMemo<SettingsSheetSource>(
+    () => ({
+      get: () => settingsPropsRef.current!,
+      subscribe: (listener) => {
+        settingsListenersRef.current.add(listener)
+        return () => { settingsListenersRef.current.delete(listener) }
+      },
+    }),
+    [],
+  )
+  useEffect(() => {
+    const current = settingsPropsRef.current
+    if (current == null) return
+    for (const listener of settingsListenersRef.current) listener(current)
+  }, [
+    props.settings, isPlaying, hingeStatus, logCount, cacheUsage,
+    navidromeTotal, lemonTotal, navidromeSynced,
+  ])
   const settingsSheet = useMemo(
-    () => (
-      <SettingsView
-        settings={props.settings}
-        isPlaying={isPlaying}
-        hingeStatus={hingeStatus}
-        onSettings={(next) => actions.current.onSettings(next)}
-        onClose={() => actions.current.onClose()}
-        onDone={() => actions.current.onDone()}
-        onReload={() => actions.current.onReload()}
-        onWebPreference={(web, changedField) => actions.current.onWebPreference(web, changedField)}
-        onTestConnection={(settings) => actions.current.onTestConnection(settings)}
-        onClearWebViewCache={() => actions.current.onClearWebViewCache()}
-        onCleanupWebAssets={() => actions.current.onCleanupWebAssets()}
-        onCopyLogs={() => actions.current.onCopyLogs()}
-        onClearLogs={() => actions.current.onClearLogs()}
-        logCount={logCount}
-        onTransport={(action) => actions.current.onTransport(action)}
-        onClearDisplay={() => actions.current.onClearDisplay()}
-        onWakeLock={(enabled) => actions.current.onWakeLock(enabled)}
-        onMixWithOthers={(enabled) => actions.current.onMixWithOthers(enabled)}
-        cacheUsage={cacheUsage}
-        onRefreshCache={() => actions.current.onRefreshCache()}
-        onRescanCache={() => actions.current.onRescanCache()}
-        onClearCache={(category) => actions.current.onClearCache(category)}
-        onClearAllCaches={() => actions.current.onClearAllCaches()}
-        onMediaCache={(enabled) => actions.current.onMediaCache(enabled)}
-        onCacheLimit={(gb) => actions.current.onCacheLimit(gb)}
-        navidromeTotal={navidromeTotal}
-        lemonTotal={lemonTotal}
-        navidromeSynced={navidromeSynced}
-      />
-    ),
-    [
-      props.settings, isPlaying, hingeStatus, logCount, cacheUsage,
-      navidromeTotal, lemonTotal, navidromeSynced,
-    ],
+    () => <SettingsSheet source={settingsSheetSource} session={settingsSessionRef.current} />,
+    [settingsSheetSource],
   )
 
   // engine.now ticks every 500 ms; without this memo the whole 1700-row queue List would be
@@ -154,18 +190,57 @@ export function PlayerView(props: {
   // ref so it always reaches the newest engine closure without invalidating the memo.
   const playQueueRef = useRef(engine.playQueue)
   playQueueRef.current = engine.playQueue
+  const onSheetDone = useCallback(() => setSheet("none"), [])
   const queueSheet = useMemo(
     () => (
       <QueueView
         queue={engine.queue}
         onPlayIndex={(index) => playQueueRef.current(index)}
-        onDone={() => setSheet("none")}
+        onDone={onSheetDone}
       />
     ),
-    [engine.queue],
+    [engine.queue, onSheetDone],
   )
 
-  const sheetContent = sheet === "queue" ? queueSheet : settingsSheet
+  const sheetContent = useMemo(
+    () => (sheet === "queue" ? queueSheet : settingsSheet),
+    [sheet, queueSheet, settingsSheet],
+  )
+  const sheetPresented = sheet !== "none"
+  const onSheetChanged = useCallback((presented: boolean) => {
+    if (!presented) {
+      resetSettingsSheetSession(settingsSessionRef.current)
+      setSheet("none")
+    }
+  }, [])
+  // Root cause of the settings reload: passing a fresh `sheet` object on every PlayerView
+  // render (engine ticks, props.settings changes) makes Scripting's modal presenter rebuild
+  // the sheet and remount SettingsView, resetting TabView to tab 0. Keep the presentation
+  // object's identity stable for the whole time a given sheet is open; its content is already
+  // stable and receives live values through `settingsSheetSource`.
+  const sheetPresentation = useMemo(
+    () => ({
+      isPresented: sheetPresented,
+      onChanged: onSheetChanged,
+      content: sheetContent,
+    }),
+    [sheetPresented, onSheetChanged, sheetContent],
+  )
+  // Keep every NavigationStack prop stable across engine ticks / settings commits so the host
+  // never re-applies the sheet modifier while the settings sheet is open.
+  const onHingeChange = useCallback((_old: ScriptingHingeContext, next: ScriptingHingeContext) => {
+    // Scripting's context nests status under `hinge`; shared state stays flat.
+    const hinge = next?.hinge
+    const status = hinge?.status ?? "closed"
+    hingeContextRef.current = {
+      status,
+      angle: {
+        degrees: hinge?.angle?.degrees ?? 0,
+        radians: hinge?.angle?.radians ?? 0,
+      },
+    }
+    setHingeStatus(status)
+  }, [])
 
   return (
     // The player *is* the page: no launch screen. The toolbar is the only chrome; the WebView
@@ -176,23 +251,9 @@ export function PlayerView(props: {
       statusBarHidden={true}
       // Track fold state for the settings screen's hinge hint.
       // Scripting's context nests status under `hinge`; shared state stays flat.
-      onHingeChange={(_old, next) => {
-        const status = next?.hinge?.status ?? "closed"
-        hingeContextRef.current = {
-          status,
-          angle: {
-            degrees: next?.hinge?.angle?.degrees ?? 0,
-            radians: next?.hinge?.angle?.radians ?? 0,
-          },
-        }
-        setHingeStatus(status)
-      }}
+      onHingeChange={onHingeChange}
       // Queue and settings entries live in the player's navigation toolbar.
-      sheet={{
-        isPresented: sheet !== "none",
-        onChanged: (presented: boolean) => { if (!presented) setSheet("none") },
-        content: sheetContent,
-      }}
+      sheet={sheetPresentation}
     >
       {closing ? (
         <VStack

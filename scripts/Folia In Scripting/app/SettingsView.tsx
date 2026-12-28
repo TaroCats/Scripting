@@ -22,6 +22,7 @@ import {
   VStack,
   useEffect,
   useMemo,
+  useObservable,
   useState,
 } from "scripting"
 import { currentCacheEntries, type CacheEntryInfo } from "./cacheStats"
@@ -116,6 +117,8 @@ const EMPTY_CACHE_ENTRIES: Record<CacheCategory, CacheEntryInfo[]> = {
 
 export type SettingsViewProps = {
   settings: Settings
+  /** Host-owned session that keeps tab/draft/test state across sheet-content rebuilds. */
+  session?: SettingsSheetSession
   /** Only the play/pause flag is needed (wake-lock decision). A primitive keeps the sheet
    * element stable across the engine's 500 ms playback-state ticks. */
   isPlaying: boolean
@@ -205,6 +208,54 @@ function connectionDraft(s: Settings): ConnectionDraft {
   }
 }
 
+/**
+ * Sheet-local state that must survive the host rebuilding `sheet.content` on parent renders.
+ * The player owns one session object for the lifetime of the screen and passes it down;
+ * SettingsView reads/writes through it, so even a full remount restores the exact tab/state.
+ */
+export type SettingsSheetSession = {
+  tabIndex: number
+  /** Controlled TabView selection, owned by Scripting's JS runtime (not SwiftUI @State). */
+  tabSelection: Observable<number> | null
+  draft: ConnectionDraft | null
+  testState: TestState | null
+  cleanupResult: string | null
+  cacheRefreshed: boolean
+}
+
+export function createSettingsSheetSession(): SettingsSheetSession {
+  return {
+    tabIndex: 0, tabSelection: null, draft: null, testState: null, cleanupResult: null,
+    cacheRefreshed: false,
+  }
+}
+
+export function resetSettingsSheetSession(session: SettingsSheetSession) {
+  session.tabSelection?.setValue(0)
+  session.tabIndex = 0
+  session.draft = null
+  session.testState = null
+  session.cleanupResult = null
+  session.cacheRefreshed = false
+}
+
+/** useState-shaped accessor backed by the host-owned session object. */
+function useSessionState<T>(
+  session: SettingsSheetSession,
+  key: "tabIndex" | "draft" | "testState" | "cleanupResult",
+  initial: T,
+): [T, (next: T | ((prev: T) => T)) => void] {
+  const store = session as unknown as Record<string, unknown>
+  const [value, setValue] = useState<T>(() => (store[key] as T | undefined) ?? initial)
+  const update = (next: T | ((prev: T) => T)) => {
+    const base = (store[key] as T | undefined) ?? initial
+    const resolved = typeof next === "function" ? (next as (prev: T) => T)(base) : next
+    store[key] = resolved
+    setValue(resolved)
+  }
+  return [value, update]
+}
+
 /** Option tables for the native preference pickers. Values match the Web stores exactly. */
 const VISUALIZER_BACKGROUND_OPTIONS: { value: string; label: string }[] = [
   { value: "common", label: "通用" },
@@ -242,8 +293,29 @@ const LYRIC_QUALITY_OPTIONS: { value: WebPreferences["lyricRenderQuality"]; labe
   { value: "ultra", label: "极高" },
 ]
 
+/**
+ * Stable sheet entry point. The host passes a source whose identity never changes, so the
+ * `sheet.content` view is not reconstructed when settings / cache / playback state updates.
+ * Rebuilding that content used to remount SettingsView and reset `tabIndex` back to tab 0
+ * every time a button changed a setting. Updates flow through the subscription instead and
+ * re-render SettingsView in place, preserving its tab, connection draft and test result.
+ */
+export type SettingsSheetSource = {
+  get: () => SettingsViewProps
+  subscribe: (listener: (value: SettingsViewProps) => void) => () => void
+}
+
+export function SettingsSheet(props: { source: SettingsSheetSource; session: SettingsSheetSession }) {
+  const [live, setLive] = useState<SettingsViewProps>(() => props.source.get())
+  useEffect(() => props.source.subscribe(setLive), [props.source])
+  return <SettingsView {...live} session={props.session} />
+}
+
+const FALLBACK_SESSION = createSettingsSheetSession()
+
 export function SettingsView(props: SettingsViewProps) {
   const s = props.settings
+  const session = props.session ?? FALLBACK_SESSION
   // loadSettings() already normalises this, but the sheet may also receive freshly committed
   // settings that bypassed it. Normalising again here guarantees every Picker has a valid value
   // and no dirty type can reach the WebView injection script.
@@ -253,7 +325,7 @@ export function SettingsView(props: SettingsViewProps) {
   }
   // Local, uncommitted connection edits. Initialised from persisted settings on mount; the sheet
   // is recreated whenever it is opened, so a discarded edit never leaks back in later.
-  const [draft, setDraft] = useState<ConnectionDraft>(() => connectionDraft(s))
+  const [draft, setDraft] = useSessionState<ConnectionDraft>(session, "draft", connectionDraft(s))
   const edited: Settings = { ...s, ...draft }
   function setField<K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) {
     setDraft((prev) => ({ ...prev, [key]: value }))
@@ -273,7 +345,7 @@ export function SettingsView(props: SettingsViewProps) {
 
   // Result of the one-tap web-asset janitor. Kept local to the sheet so the confirmation is
   // visible right under the button; no global state needs to change for a file cleanup.
-  const [cleanupResult, setCleanupResult] = useState<string | null>(null)
+  const [cleanupResult, setCleanupResult] = useSessionState<string | null>(session, "cleanupResult", null)
   const runCleanupWebAssets = () => {
     try {
       const result = props.onCleanupWebAssets()
@@ -293,7 +365,7 @@ export function SettingsView(props: SettingsViewProps) {
 
   // Connection test result is bound to the exact config that was tested. Any edit to the
   // address/TLS/credentials invalidates it, so "保存" stays disabled until the new config passes.
-  const [testState, setTestState] = useState<TestState | null>(null)
+  const [testState, setTestState] = useSessionState<TestState | null>(session, "testState", null)
   const [testing, setTesting] = useState(false)
   const signature = connectionSignature(edited)
   const tested = testState != null && testState.ok && testState.signature === signature
@@ -323,6 +395,8 @@ export function SettingsView(props: SettingsViewProps) {
   // Ask the background stats store for a fresh (JSON-backed) snapshot whenever the sheet
   // opens. The result is published to engine.cacheUsage and flows back through props.
   useEffect(() => {
+    if (session.cacheRefreshed) return
+    session.cacheRefreshed = true
     try {
       props.onRefreshCache()
     } catch (error) {
@@ -337,7 +411,17 @@ export function SettingsView(props: SettingsViewProps) {
     props.onSettings({ ...s, mediaCacheLimitGb: gb })
     props.onCacheLimit(gb)
   }
-  const [tabIndex, setTabIndex] = useState(0)
+  // `tabIndex` + `onTabIndexChanged` is an uncontrolled SwiftUI @State in Scripting's TabView
+  // bridge: every host view rebuild resets that @State to the initial tab. Bind the controlled
+  // `selection={Observable}` API instead — the Observable lives in the JS runtime and keeps the
+  // user's tab across any sheet/content rebuild. Mirror it into the session so a remount restores
+  // the same tab.
+  const tabSelection = useObservable<number>(session.tabIndex)
+  session.tabSelection = tabSelection
+  const tabIndex = tabSelection.value
+  useEffect(() => {
+    session.tabIndex = tabSelection.value
+  }, [tabSelection.value])
   const confirmClose = async () => {
     const confirmed = await Dialog.confirm({
       title: "关闭 Folia？",
@@ -350,8 +434,7 @@ export function SettingsView(props: SettingsViewProps) {
   return (
     <NavigationStack background="#09090b" toolbarVerticalBehavior="automatic" toolbarVerticalCompressionBehavior="prefersToolbarItems">
       <TabView
-        tabIndex={tabIndex}
-        onTabIndexChanged={setTabIndex}
+        selection={tabSelection}
         navigationTitle="设置"
         navigationBarTitleDisplayMode="inline"
         toolbar={
@@ -370,7 +453,7 @@ export function SettingsView(props: SettingsViewProps) {
         }
       >
 
-        <Tab title="通用" systemImage="gearshape">
+        <Tab title="通用" systemImage="gearshape" value={0}>
           <Form>
         <Section
           header={<Text font="footnote" foregroundStyle="secondaryLabel">运行</Text>}
@@ -499,7 +582,7 @@ export function SettingsView(props: SettingsViewProps) {
           </Form>
         </Tab>
 
-        <Tab title="音源" systemImage="music.note.list">
+        <Tab title="音源" systemImage="music.note.list" value={1}>
           <Form>
         <Section
           header={<Text font="footnote" foregroundStyle="secondaryLabel">音乐库</Text>}
@@ -648,7 +731,7 @@ export function SettingsView(props: SettingsViewProps) {
           </Form>
         </Tab>
 
-        <Tab title="网页" systemImage="globe">
+        <Tab title="网页" systemImage="globe" value={2}>
           <Form>
         <Section
           header={<Text font="footnote" foregroundStyle="secondaryLabel">网页</Text>}
@@ -747,7 +830,7 @@ export function SettingsView(props: SettingsViewProps) {
           </Form>
         </Tab>
 
-        <Tab title="支持" systemImage="questionmark.circle">
+        <Tab title="支持" systemImage="questionmark.circle" value={3}>
           <Form>
         <Section
           header={<Text font="footnote" foregroundStyle="secondaryLabel">日志（{props.logCount} 条）</Text>}
