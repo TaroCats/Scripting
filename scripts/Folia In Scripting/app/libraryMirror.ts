@@ -361,7 +361,10 @@ function streamTempName(url: string, range?: string): string {
  * buffering. Both file-backed blob entries (current) and legacy base64 entries are supported.
  */
 async function cachedStreamResult(trackId: string, range?: string): Promise<MirrorResult | null> {
-  const bare = trackId.indexOf("navidrome:") === 0 ? trackId.slice("navidrome:".length) : trackId
+  const bare =
+    trackId.indexOf("navidrome:") === 0 || trackId.indexOf("lemon:") === 0
+      ? trackId.slice(trackId.indexOf(":") + 1)
+      : trackId
   if (!bare) return null
   let cached
   try {

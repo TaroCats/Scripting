@@ -34,7 +34,9 @@ export type LibrarySource = "navidrome" | "lemon"
 /** "navidrome:<id>" -> "<id>"; library rows and cache keys use the bare id. */
 function bareId(id: string): string {
   const raw = typeof id === "string" ? id : ""
-  return raw.indexOf("navidrome:") === 0 ? raw.slice("navidrome:".length) : raw
+  return raw.indexOf("navidrome:") === 0 || raw.indexOf("lemon:") === 0
+    ? raw.slice(raw.indexOf(":") + 1)
+    : raw
 }
 
 /** Accept either a raw id or an "audio_<id>" cache key. */

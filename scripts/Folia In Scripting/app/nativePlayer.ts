@@ -461,6 +461,13 @@ export function isCacheDownloading(id: string): boolean {
   return cacheControllers.has(String(id || ""))
 }
 
+/** Strip playback-source prefixes (`navidrome:`, `lemon:`) so cache keys always use the raw song id. */
+function bareAudioId(id: string): string {
+  const raw = typeof id === "string" ? id : ""
+  if (raw.startsWith("navidrome:") || raw.startsWith("lemon:")) return raw.slice(raw.indexOf(":") + 1)
+  return raw
+}
+
 /**
  * Download one track's full audio into the app-owned cache under `audio_<id>` — the exact key the
  * settings sheet reads and the native queue row uses for its "本地" badge. Streams the body so the
@@ -473,7 +480,7 @@ export function cacheAudioTrack(
   src: string,
   onProgress?: (loaded: number, total: number) => void,
 ): Promise<boolean> {
-  const key = String(id || "")
+  const key = bareAudioId(id)
   const url = String(src || "")
   if (!key || !/^https?:\/\//i.test(url)) return Promise.resolve(false)
 
@@ -1091,9 +1098,8 @@ function playableAudioFileFor(filePath: string, mime: string, srcHint: string | 
  */
 function cachedAudioFileFor(id: string, srcHint?: string): string | null {
   if (!mediaCacheEnabled) return null
-  const raw = typeof id === "string" ? id : ""
-  // The page addresses Navidrome songs as `navidrome:<id>`; the cache key is the raw id.
-  const bare = raw.indexOf("navidrome:") === 0 ? raw.slice("navidrome:".length) : raw
+  // The page addresses library songs as `navidrome:<id>` or `lemon:<id>`; the cache key is the raw id.
+  const bare = bareAudioId(id)
   if (!bare) return null
   const key = "audio_" + bare
   try {
