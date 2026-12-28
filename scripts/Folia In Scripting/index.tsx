@@ -2,7 +2,7 @@
  * Entry point: deep-link settings, page presentation and script lifetime.
  * All player behaviour lives in ./app/*; all persistence in ./shared/*.
  */
-import { Device, Navigation, Script, useState } from "scripting"
+import { Device, Navigation, Script, useEffect, useState } from "scripting"
 import { installAppLog } from "./app/appLog"
 import { PlayerView } from "./app/PlayerView"
 
@@ -11,6 +11,7 @@ import { PlayerView } from "./app/PlayerView"
 installAppLog()
 import { configureRemoteCommands } from "./app/nowPlaying"
 import { playerRuntime } from "./app/playerRuntime"
+import { onRemoteSettings, syncSettingsWithCloud } from "./shared/cloudSettings"
 import { loadSettings, normalizeUrl, saveSettings } from "./shared/storage"
 import type { Settings } from "./shared/types"
 
@@ -30,6 +31,14 @@ function RootView() {
     saveSettings(next)
     setSettings(next)
   }
+
+  // Reconcile with the iCloud shared-data store after the listener is installed, so a
+  // restore from another device updates both the UI and the native engine in place.
+  useEffect(() => {
+    const unsubscribe = onRemoteSettings(next => setSettings(next))
+    void syncSettingsWithCloud()
+    return unsubscribe
+  }, [])
 
   const dismiss = Navigation.useDismiss()
 

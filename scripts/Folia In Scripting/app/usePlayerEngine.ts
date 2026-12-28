@@ -5,6 +5,7 @@
  * survives a re-render or talks to a native host lives here.
  */
 import { useEffect, useRef, useState, Widget } from "scripting"
+import { onRemoteSettings } from "../shared/cloudSettings"
 import {
   clearPendingCommands,
   clearResumeSnapshot,
@@ -874,6 +875,15 @@ export function usePlayerEngine(settings: Settings) {
     setBootStage("page")
     void open()
   }
+
+  // When iCloud restores settings from another device, re-run the app-owned library load and
+  // WebView boot so the new server/account/UI preferences take effect immediately. Local edits
+  // go through their own reload path, so this only fires for remote cloud pulls.
+  useEffect(() => {
+    return onRemoteSettings(() => {
+      if (!closed.current && booted.current) reload()
+    })
+  }, [])
 
   /**
    * Push the app-owned interface preferences into the page's localStorage (fields without a

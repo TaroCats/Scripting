@@ -26,6 +26,13 @@ import {
   useState,
 } from "scripting"
 import { currentCacheEntries, type CacheEntryInfo } from "./cacheStats"
+import {
+  cloudSettingsStatus,
+  connectCloudSettingsStore,
+  pullSettingsFromCloud,
+  setCloudStoreId,
+  type CloudSettingsStatus,
+} from "../shared/cloudSettings"
 import { hostOnly } from "../shared/storage"
 import { normalizeWebPreferences } from "../shared/webPreferences"
 import type { CacheCategory, CacheUsage, DeviceHingeContext, Settings, TransportAction, WebPreferences } from "../shared/types"
@@ -46,6 +53,85 @@ function formatCachedAt(timestamp: number): string {
   if (Number.isNaN(d.getTime())) return "—"
   const pad = (n: number) => (n < 10 ? "0" + n : String(n))
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** iCloud shared-data connection and sync controls for settings. */
+function CloudSettingsSection() {
+  const [status, setStatus] = useState<CloudSettingsStatus>({
+    icloudEnabled: false,
+    storeId: null,
+    storeName: null,
+    permission: null,
+    isOwner: false,
+    lastSyncedAt: 0,
+    lastError: null,
+  })
+  const [working, setWorking] = useState(false)
+
+  useEffect(() => {
+    void cloudSettingsStatus().then(setStatus)
+  }, [])
+
+  const refresh = async () => setStatus(await cloudSettingsStatus())
+  const connect = async () => {
+    setWorking(true)
+    try {
+      await connectCloudSettingsStore()
+    } catch (error) {
+      console.error("Folia settings: iCloud connect failed", error)
+    } finally {
+      setWorking(false)
+      await refresh()
+    }
+  }
+  const syncNow = async () => {
+    setWorking(true)
+    try {
+      await pullSettingsFromCloud(true)
+    } catch (error) {
+      console.error("Folia settings: iCloud sync failed", error)
+    } finally {
+      setWorking(false)
+      await refresh()
+    }
+  }
+  const disconnect = () => {
+    setCloudStoreId(null)
+    void refresh()
+  }
+
+  const summary = !status.icloudEnabled
+    ? "iCloud 未启用，请在系统设置中登录 iCloud。"
+    : status.storeId == null
+      ? "尚未连接，配置仅保存在本设备。"
+      : `${status.storeName ?? "已连接数据源"}${status.permission ? " · " + status.permission : ""} · 最近同步 ${formatCachedAt(status.lastSyncedAt)}`
+
+  return (
+    <Section
+      header={<Text font="footnote" foregroundStyle="secondaryLabel">iCloud 配置同步</Text>}
+      footer={
+        <Text font="footnote" foregroundStyle="secondaryLabel">
+          配置保存在 iCloud 共享数据源中，重装脚本或更换设备后自动恢复。{status.lastError ? ` 最近错误：${status.lastError}` : ""}
+        </Text>
+      }
+    >
+      <VStack spacing={4} alignment="leading">
+        <Text font="footnote" foregroundStyle="secondaryLabel">{summary}</Text>
+      </VStack>
+      <HStack spacing={8}>
+        <Button title={status.storeId ? "更换数据源" : "连接 iCloud"} action={() => void connect()} />
+        {status.storeId ? (
+          <>
+            <Button title="立即同步" action={() => void syncNow()} />
+            <Button title="断开" role="destructive" action={disconnect} />
+          </>
+        ) : null}
+      </HStack>
+      {working ? (
+        <Text font="footnote" foregroundStyle="secondaryLabel">同步中…</Text>
+      ) : null}
+    </Section>
+  )
 }
 
 /** A shortened cache key for display: keep a readable prefix and a distinguishable tail. */
@@ -455,6 +541,7 @@ export function SettingsView(props: SettingsViewProps) {
 
         <Tab title="通用" systemImage="gearshape" value={0}>
           <Form>
+        <CloudSettingsSection />
         <Section
           header={<Text font="footnote" foregroundStyle="secondaryLabel">运行</Text>}
           footer={

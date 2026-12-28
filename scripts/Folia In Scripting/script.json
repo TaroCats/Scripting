@@ -16,7 +16,7 @@
     "zh": "Folia In Scripting"
   },
   "color": "#1F5BC6",
-  "permissions": null,
+  "permissions": ["cloudSharedData"],
   "author": null,
   "contributors": [],
   "intentInputTypes": [],
