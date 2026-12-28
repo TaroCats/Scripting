@@ -517,7 +517,10 @@ export function cacheAudioTrack(
       }
       if (controller.signal.aborted) return false
 
-      const mime = String(response.headers.get("content-type") ?? "audio/mpeg")
+      // Normalise the descriptor MIME with the source URL's extension when the server sends a
+      // generic type (e.g. application/octet-stream), so cachedAudioFileFor() can pick the right
+      // container extension for the offline copy even when no srcHint is available later.
+      const mime = audioMimeFor(String(response.headers.get("content-type") ?? "audio/mpeg"), url)
       // Persist the streamed file as a file-backed blob: the descriptor JSON stays tiny and the
       // bytes are never read back as one consolidated string.
       const cacheEvents = await cachePutBlobFileAsync("audio_" + key, tempPath, loaded, mime, false)
@@ -929,6 +932,43 @@ function loadSource(
   })
 }
 
+const playableCacheCopies = new Map<string, { path: string; ext: string }>()
+
+/** Sniff an audio container from the first bytes of a cached blob when its MIME is generic. */
+function sniffAudioExtension(bytes: Uint8Array): string | null {
+  if (bytes.length < 4) return null
+  const tag = (offset: number, length: number): string => {
+    let out = ""
+    for (let i = offset; i < Math.min(offset + length, bytes.length); i++) {
+      out += String.fromCharCode(bytes[i])
+    }
+    return out
+  }
+  if (tag(0, 4) === "fLaC") return ".flac"
+  if (tag(0, 4) === "OggS") return ".ogg"
+  if (tag(4, 4) === "ftyp") return ".m4a"
+  if (tag(0, 4) === "RIFF" && tag(8, 4) === "WAVE") return ".wav"
+  if (tag(0, 4) === "FORM" && (tag(8, 4) === "AIFF" || tag(8, 4) === "AIFC")) return ".aiff"
+  if (bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0) return ".aac"
+  if (tag(0, 3) === "ID3" || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0)) return ".mp3"
+  return null
+}
+
+/** Canonical MIME for a cached blob, derived from the response type or the stream URL extension. */
+function audioMimeFor(mime: string, srcHint?: string): string {
+  const ext = audioExtensionFor(mime, srcHint)
+  const byExt: Record<string, string> = {
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+    ".aac": "audio/aac",
+    ".flac": "audio/flac",
+    ".wav": "audio/wav",
+    ".ogg": "audio/ogg",
+    ".aiff": "audio/aiff",
+  }
+  return byExt[ext] ?? mime
+}
+
 /**
  * Map a cached track's recorded MIME type to a file extension AVPlayer can sniff.
  *
@@ -939,7 +979,7 @@ function loadSource(
  * narrowed further by the original stream URL when the MIME is generic — makes those same bytes
  * playable offline.
  */
-function audioExtensionFor(mime: string, srcHint?: string): string {
+function audioExtensionFor(mime: string, srcHint?: string, header?: Uint8Array): string {
   const normalized = String(mime || "").split(";")[0].trim().toLowerCase()
   const direct: Record<string, string> = {
     "audio/mpeg": ".mp3",
@@ -978,6 +1018,10 @@ function audioExtensionFor(mime: string, srcHint?: string): string {
   if (normalized.indexOf("flac") >= 0) return ".flac"
   if (normalized.indexOf("wav") >= 0) return ".wav"
   if (normalized.indexOf("ogg") >= 0 || normalized.indexOf("opus") >= 0) return ".ogg"
+  if (header != null) {
+    const sniffed = sniffAudioExtension(header)
+    if (sniffed != null) return sniffed
+  }
   if (srcHint) {
     try {
       const path = String(srcHint).split("?")[0].split("#")[0]
@@ -995,12 +1039,37 @@ function audioExtensionFor(mime: string, srcHint?: string): string {
 }
 
 /**
+ * AVPlayer needs a local file whose extension matches its audio container. File-backed cache blobs
+ * are stored as `.blob` for cache bookkeeping, so prepare a stable playable copy with the real
+ * container extension (sniffed from the file header when the descriptor MIME is generic).
+ */
+function playableAudioFileFor(filePath: string, mime: string, srcHint: string | undefined, bare: string): string {
+  const knownExt = /\.(mp3|m4a|aac|flac|wav|ogg|aiff|aif|caf)$/i.exec(filePath)?.[1]?.toLowerCase()
+  if (knownExt) return filePath
+  const bytes = FileManager.readAsBytesSync(filePath)
+  const ext = audioExtensionFor(mime, srcHint, bytes)
+  const cached = playableCacheCopies.get(filePath)
+  if (cached != null && cached.ext === ext) {
+    try {
+      if (FileManager.existsSync(cached.path)) return cached.path
+    } catch {}
+  }
+  const safeName = bare.replace(/[^a-zA-Z0-9._-]/g, "_")
+  const playPath = FileManager.temporaryDirectory + "/folia-cache-" + safeName + ext
+  FileManager.writeAsBytesSync(playPath, bytes)
+  playableCacheCopies.set(filePath, { path: playPath, ext })
+  console.log("Folia cache play: prepared " + ext + " copy for " + bare)
+  return playPath
+}
+
+/**
  * Resolve a playable local file for a track from the app-owned audio cache.
  *
  * The cache is written by `cacheAudioTrack` under `audio_<id>` (raw id, matching the native queue
- * and the "本地" badge). On a hit the base64 blob is decoded to a temp file and handed to AVPlayer,
- * so an already-cached song plays back from disk (offline, no stream request). This is the native
- * playback side of the cache — the web build never reads audio bytes in app mode.
+ * and the "本地" badge). On a hit the cached file is resolved to a temp file with the real audio
+ * container extension and handed to AVPlayer, so an already-cached song plays back from disk
+ * (offline, no stream request). This is the native playback side of the cache — the web build
+ * never reads audio bytes in app mode.
  *
  * Returns null (caller falls back to the network `src`) on a miss, when caching is disabled, or on
  * any read/decode/write failure: a torn or oversized cache entry must never break playback.
@@ -1022,8 +1091,9 @@ function cachedAudioFileFor(id: string, srcHint?: string): string | null {
     if (entry.file) {
       try {
         if (FileManager.existsSync(entry.file)) {
-          console.log("Folia cache play: HIT " + key + " file=" + entry.file)
-          return entry.file
+          const playPath = playableAudioFileFor(entry.file, entry.mime || "", srcHint, bare)
+          console.log("Folia cache play: HIT " + key + " file=" + playPath)
+          return playPath
         }
       } catch (error) {
         console.log("Folia cache play: FILE CHECK FAILED " + key + " " + String(error))
