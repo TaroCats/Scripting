@@ -830,6 +830,8 @@ export function refreshNativeNowPlaying(): void {
 
 /** Poll tick counter: while paused, only emit every 4th tick (~2 s) instead of every 500 ms. */
 let pollTick = 0
+/** Last poll-time state signature; skip Now Playing + WebView IPC when nothing audible changed. */
+let lastPollSignature = ""
 
 /**
  * A widget intent that could not reach the ScriptSession handler queues a pending command in
@@ -864,6 +866,19 @@ function startPolling(): void {
     // transitions themselves emit immediately via onTimeControlStatusChanged, so the UI and the
     // lock-screen panel still flip at once. A slow tick keeps state mirrors / keep-alive honest.
     if (!nativeIsPlaying() && pollTick % 4 !== 0) return
+    // Event-driven dedupe: only push when the visible playback state changed (position at 1 s
+    // granularity). Keeps the progress bar smooth while avoiding ~2 redundant bridge messages
+    // and Now Playing writes per second during playback or when paused.
+    const playing = nativeIsPlaying()
+    const position = Math.floor(safePlayerNumber(() => player!.currentTime))
+    const duration = Math.floor(safePlayerNumber(() => player!.duration))
+    const artwork = playbackArtworkIdentity()
+    const signature = [
+      String(playing), String(position), String(duration), meta.id, meta.title, meta.artist,
+      meta.album, artwork, String(queueController != null),
+    ].join("|")
+    if (signature === lastPollSignature) return
+    lastPollSignature = signature
     emit("state")
   }, 500)
 }

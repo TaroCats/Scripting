@@ -20,6 +20,7 @@
  * means those call sites need zero changes — they just point at an origin-local mirror.
  */
 import { loadSettings } from "../shared/storage"
+import { Path } from "scripting"
 import {
   getStreamUrl,
   mirrorCoverArtUrl,
@@ -30,12 +31,17 @@ import {
 import { readLemonConfig, type LemonConfig } from "./lemonClient"
 import { loadLemonCached } from "./lemonLibrary"
 import { loadCachedTracks } from "./navidromeLibrary"
+import { cacheBlobFilePath, cacheGetAsync } from "./cacheStore"
 
 export type MirrorResult =
   | { kind: "json"; body: string }
   | {
       kind: "binary"
-      body: any
+      body?: any
+      /** File-backed body: streamed from disk without buffering the whole song in memory. */
+      filePath?: string
+      /** Byte offset inside `filePath` when a 206 Range slice was prepared from a local cache. */
+      byteOffset?: number
       contentType: string
       status?: number
       contentLength?: number
@@ -314,11 +320,107 @@ function cachedRandomSongs(
 }
 
 /**
+ * Resolve a `Range: bytes=start-end` header against a known total length.
+ * Returns null when the header is absent/unparseable, or `{ invalid: true }` for 416.
+ */
+function parseByteRange(range: string | undefined, total: number): { start: number; end: number } | { invalid: true } | null {
+  if (!range || total <= 0) return null
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(range.trim())
+  if (match == null) return { invalid: true }
+  const [, rawStart, rawEnd] = match
+  let start: number
+  let end: number
+  if (rawStart === "") {
+    const suffix = Number(rawEnd)
+    if (!Number.isFinite(suffix) || suffix <= 0) return { invalid: true }
+    start = Math.max(0, total - suffix)
+    end = total - 1
+  } else {
+    start = Number(rawStart)
+    end = rawEnd === "" ? total - 1 : Math.min(Number(rawEnd), total - 1)
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= total) return { invalid: true }
+  }
+  return { start, end }
+}
+
+let streamTempSeq = 0
+
+/** Short unique hash used to name a per-request temp file (concurrent ranges must not collide). */
+function streamTempName(url: string, range?: string): string {
+  const basis = `${url}|${range ?? ""}|${++streamTempSeq}`
+  let hash = 2166136261
+  for (let i = 0; i < basis.length; i++) {
+    hash ^= basis.charCodeAt(i)
+    hash = Math.imul(hash, 16777619) >>> 0
+  }
+  return "folia-mirror-" + hash.toString(36) + ".part"
+}
+
+/**
+ * Serve a cached song straight from the app-owned audio cache: zero network, zero full-file
+ * buffering. Both file-backed blob entries (current) and legacy base64 entries are supported.
+ */
+async function cachedStreamResult(trackId: string, range?: string): Promise<MirrorResult | null> {
+  const bare = trackId.indexOf("navidrome:") === 0 ? trackId.slice("navidrome:".length) : trackId
+  if (!bare) return null
+  let cached
+  try {
+    cached = await cacheGetAsync("audio_" + bare)
+  } catch (error) {
+    console.log("Folia mirror: cache lookup failed " + String(error))
+    return null
+  }
+  if (!cached.found || cached.kind !== "blob") return null
+  const contentType = cached.mime || "audio/mpeg"
+  if (cached.file) {
+    if (!FileManager.existsSync(cached.file)) return null
+    const total = FileManager.statSync(cached.file).size
+    const parsed = parseByteRange(range, total)
+    if (parsed != null && "invalid" in parsed) {
+      return { kind: "error", status: 416, body: "bytes */" + total }
+    }
+    const slice = parsed != null && !("invalid" in parsed) ? parsed : null
+    const start = slice ? slice.start : 0
+    const end = slice ? slice.end : total - 1
+    const partial = slice != null
+    return {
+      kind: "binary",
+      filePath: cached.file,
+      byteOffset: start,
+      contentType,
+      status: partial ? 206 : 200,
+      contentLength: Math.max(0, end - start + 1),
+      contentRange: partial ? `bytes ${start}-${end}/${total}` : undefined,
+    }
+  }
+  const data = Data.fromBase64String(cached.base64 || "")
+  if (data == null || data.length === 0) return null
+  const parsed = parseByteRange(range, data.length)
+  if (parsed != null && "invalid" in parsed) {
+    return { kind: "error", status: 416, body: "bytes */" + data.length }
+  }
+  const rangeSlice = parsed != null && !("invalid" in parsed) ? parsed : null
+  const start = rangeSlice ? rangeSlice.start : 0
+  const end = rangeSlice ? rangeSlice.end : data.length - 1
+  const slice = rangeSlice ? data.slice(start, end + 1) : data
+  return {
+    kind: "binary",
+    body: slice,
+    contentType,
+    status: rangeSlice ? 206 : 200,
+    contentLength: slice.length,
+    contentRange: rangeSlice ? `bytes ${start}-${end}/${data.length}` : undefined,
+  }
+}
+
+/**
  * Proxy an upstream binary (audio / cover) through the app so no real URL reaches the page.
  * A large library makes the page request many covers/streams at once; give each upstream fetch a
  * generous deadline so a slow server under concurrent load does not fail a batch of tiles.
+ * Audio streams are written chunk-by-chunk to a temp file and returned as a `FileEntity` path,
+ * so a 30 MB song never becomes a 30 MB in-memory `Data` object.
  */
-async function proxyBinary(url: string, range?: string): Promise<MirrorResult> {
+async function proxyBinary(url: string, range?: string, streamToFile = false): Promise<MirrorResult> {
   try {
     const response = await fetch(url, {
       timeout: 300,
@@ -328,14 +430,47 @@ async function proxyBinary(url: string, range?: string): Promise<MirrorResult> {
     if (!response.ok && response.status !== 206) {
       return { kind: "error", status: 502, body: "upstream HTTP " + response.status }
     }
+    const contentType = response.headers.get("content-type") || "application/octet-stream"
+    const contentRange = response.headers.get("content-range") ?? undefined
+    if (streamToFile) {
+      const tempPath = Path.join(FileManager.temporaryDirectory, streamTempName(url, range))
+      const writer = FileEntity.openNewForWriting(tempPath)
+      const reader = response.dataStream.getReader()
+      let written = 0
+      try {
+        while (true) {
+          const chunk = await reader.read()
+          if (chunk.done) break
+          if (chunk.value != null && chunk.value.length > 0) {
+            writer.write(chunk.value)
+            written += chunk.value.length
+          }
+        }
+        writer.close()
+      } catch (error) {
+        try { writer.close() } catch {}
+        try { FileManager.removeSync(tempPath) } catch {}
+        throw error
+      } finally {
+        reader.releaseLock()
+      }
+      return {
+        kind: "binary",
+        filePath: tempPath,
+        contentType,
+        status: response.status,
+        contentLength: written,
+        contentRange,
+      }
+    }
     const buffer = await response.arrayBuffer()
     return {
       kind: "binary",
       body: Data.fromArrayBuffer(buffer),
-      contentType: response.headers.get("content-type") || "application/octet-stream",
+      contentType,
       status: response.status,
       contentLength: buffer.byteLength,
-      contentRange: response.headers.get("content-range") ?? undefined,
+      contentRange,
     }
   } catch (error) {
     return { kind: "error", status: 502, body: "upstream failed: " + String(error) }
@@ -372,7 +507,9 @@ async function handleSubsonic(
   if (endpoint === "stream") {
     const id = params.id || ""
     if (!id) return failed("missing id")
-    return proxyBinary(getStreamUrl(config, id), range)
+    const cached = await cachedStreamResult(id, range)
+    if (cached != null) return cached
+    return proxyBinary(getStreamUrl(config, id), range, true)
   }
   if (endpoint === "getCoverArt") {
     const id = params.id || ""

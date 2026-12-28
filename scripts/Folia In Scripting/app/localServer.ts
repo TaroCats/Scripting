@@ -185,21 +185,23 @@ function contentTypeFor(path: string): string {
   return "application/octet-stream"
 }
 
-function fileResponse(filePath: string): HttpResponse | null {
+function fileResponse(filePath: string, req: HttpRequest, assetVersion: string): HttpResponse | null {
   if (!FileManager.existsSync(filePath)) return null
-  const data = Data.fromFile(filePath)
-  if (data == null) return null
+  const entity = FileEntity.openForReading(filePath)
+  // Only versioned `/assets/*` URLs are immutable: prepare-scripting-web.mjs keeps stable file
+  // names (remoteResource sync never deletes files) and appends `?v=<build stamp>`. A rebuilt
+  // bundle therefore gets a new URL while an unchanged one is reused from WKWebView's disk cache.
+  const versionedAsset = assetVersion !== "" && filePath.indexOf("/assets/") >= 0
+    && targetQueryParams(req.target).some((q) => q.key === "v" && q.value === assetVersion)
   return HttpResponse.raw(200, "OK", {
     headers: {
       "Content-Type": contentTypeFor(filePath),
       "Access-Control-Allow-Origin": "*",
-      // The local shell is same-origin and re-read from disk on every request. `no-store`
-      // (not `no-cache`) is deliberate: WKWebView may still reuse a previously fetched
-      // module/document from its own in-memory cache, and only `no-store` guarantees a
-      // rebuilt bundle is fetched again on the next load.
-      "Cache-Control": "no-store",
+      // Documents, runtime-config.js and unversioned assets stay `no-store` so a rebuilt
+      // bundle is always picked up; hashed-asset URLs with a matching build stamp are immutable.
+      "Cache-Control": versionedAsset ? "public, max-age=31536000, immutable" : "no-store",
     },
-    body: data,
+    body: entity,
   })
 }
 
@@ -240,6 +242,13 @@ export function startLocalServer(): LocalServer {
   const server = new HttpServer()
   const root = webRoot()
   const indexHtmlPath = Path.join(root, "index.html")
+  let assetVersion = ""
+  try {
+    const stampPath = Path.join(root, "assets", "build-stamp.txt")
+    if (FileManager.existsSync(stampPath)) assetVersion = FileManager.readAsStringSync(stampPath).trim()
+  } catch (error) {
+    console.log("Folia: asset build stamp read failed " + String(error))
+  }
 
   // Static files via middleware: resolve req.path inside web/ and return the
   // file with an explicit MIME type. `/api/*` is left alone for the handlers
@@ -307,6 +316,16 @@ export function startLocalServer(): LocalServer {
             }
           }
           const partial = result.status === 206 && Boolean(result.contentRange)
+          let body: Data | FileEntity | undefined = result.body
+          if (result.filePath) {
+            try {
+              const entity = FileEntity.openForReading(result.filePath)
+              if (result.byteOffset && result.byteOffset > 0) entity.seek(result.byteOffset)
+              body = entity
+            } catch (error) {
+              return jsonResponse(502, JSON.stringify({ error: "stream file unavailable", detail: String(error) }))
+            }
+          }
           const headers: Record<string, string> = {
             "Content-Type": result.contentType,
             "Access-Control-Allow-Origin": "*",
@@ -317,7 +336,7 @@ export function startLocalServer(): LocalServer {
           if (partial) headers["Content-Range"] = result.contentRange!
           return HttpResponse.raw(partial ? 206 : 200, partial ? "Partial Content" : "OK", {
             headers,
-            body: result.body,
+            body,
           })
         }
         if (result.kind === "error") return jsonResponse(result.status, result.body)
@@ -342,7 +361,7 @@ export function startLocalServer(): LocalServer {
     const clean = rel.replace(/^\/+/, "")
     if (clean === "") return null
     const filePath = Path.join(root, clean)
-    const response = fileResponse(filePath)
+    const response = fileResponse(filePath, req, assetVersion)
     if (response != null) return response
     // A missing asset must not fall through to the SPA index.html: that would be
     // served as text/html and WKWebView would silently refuse to execute the ES

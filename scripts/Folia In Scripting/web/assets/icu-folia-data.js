@@ -1,4 +1,4 @@
-import{t as e}from"./main.js";var t=e({DICT_FREQS:()=>r,DICT_TOTAL:()=>i,DICT_WORDS:()=>n}),n=`1号店
+import{n as e}from"./rolldown-runtime.js?v=c8e41f4c5fee";var t=e({DICT_FREQS:()=>r,DICT_TOTAL:()=>i,DICT_WORDS:()=>n}),n=`1号店
 4S店
 4s店
 AA制
