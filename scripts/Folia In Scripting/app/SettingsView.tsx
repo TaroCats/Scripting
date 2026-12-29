@@ -2,6 +2,7 @@
 import {
   Button,
   DefaultToolbarItem,
+  DisclosureGroup,
   Form,
   HStack,
   Image,
@@ -27,15 +28,278 @@ import {
 } from "scripting"
 import { currentCacheEntries, type CacheEntryInfo } from "./cacheStats"
 import {
-  cloudSettingsStatus,
   connectCloudSettingsStore,
+  cloudSettingsStatus,
   pullSettingsFromCloud,
   setCloudStoreId,
   type CloudSettingsStatus,
+  uploadSettingsToCloud,
 } from "../shared/cloudSettings"
 import { hostOnly } from "../shared/storage"
 import { normalizeWebPreferences } from "../shared/webPreferences"
 import type { CacheCategory, CacheUsage, DeviceHingeContext, Settings, TransportAction, WebPreferences } from "../shared/types"
+import {
+  getOnlineSources,
+  importOnlineSourceFromUrl,
+  importOnlineSourceScript,
+  onlineSourceFormatLabel,
+  removeOnlineSource,
+  setOnlineSourceEnabled,
+  subscribeOnlineSources,
+} from "./onlineSourceStore"
+import {
+  getSourceProbeStatus,
+  runSourceProbeRound,
+  type ProbePublicBySource,
+} from "./onlineSourceProbe"
+import type { OnlineSourceFormat } from "./onlineSourceRuntime"
+
+/** 自定义在线音源（.js 插件）导入与管理。 */
+function OnlineSourcesSection() {
+  const [, forceUpdate] = useState(0)
+  const [probe, setProbe] = useState<ProbePublicBySource>(() => getSourceProbeStatus())
+  const [url, setUrl] = useState("")
+  const [format, setFormat] = useState<OnlineSourceFormat>("unknown")
+  const [importBusy, setImportBusy] = useState(false)
+  const [probeBusy, setProbeBusy] = useState(false)
+  const [message, setMessage] = useState("")
+  const [expandedProbeId, setExpandedProbeId] = useState<string | null>(null)
+
+  useEffect(() => subscribeOnlineSources(() => forceUpdate(v => v + 1)), [])
+  const items = getOnlineSources().items
+
+  const refreshProbe = () => setProbe(getSourceProbeStatus())
+
+  const confirmDeleteOnlineSource = async (item: { id: string; meta: { name?: string } }) => {
+    const ok = await Dialog.confirm({
+      title: "删除插件",
+      message: `确认删除「${item.meta.name || item.id}」？此操作会移除对应的 .js 文件。`,
+      confirmLabel: "删除",
+    })
+    if (ok) removeOnlineSource(item.id)
+  }
+
+  const expectedFormat = () => (format === "unknown" ? undefined : format)
+
+  const pickScript = async () => {
+    setImportBusy(true)
+    setMessage("")
+    try {
+      const files = await DocumentPicker.pickFiles({ types: ["com.netscape.javascript-source"] })
+      const file = files?.[0]
+      if (!file) return
+      const script = FileManager.readAsStringSync(file)
+      const item = importOnlineSourceScript(script, { expectedFormat: expectedFormat() })
+      setMessage(`已导入：${item.meta.name || item.id}（${onlineSourceFormatLabel(item.meta.format)}）`)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setImportBusy(false)
+    }
+  }
+
+  const importUrl = async () => {
+    const target = url.trim()
+    if (!target) return
+    setImportBusy(true)
+    setMessage("")
+    try {
+      const items = await importOnlineSourceFromUrl(target, { expectedFormat: expectedFormat() })
+      setUrl("")
+      setMessage(`已导入 ${items.length} 个音源插件：${items.map(i => i.meta.name || i.id).join("、")}`)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setImportBusy(false)
+    }
+  }
+
+  const runProbe = async (id: string) => {
+    setProbeBusy(true)
+    setMessage("")
+    try {
+      const result = await runSourceProbeRound({ reason: "manual", sourceIds: [id] })
+      refreshProbe()
+      if (result.skipped) setMessage("检测正在进行中，请稍候")
+      else setMessage(result.ok ? `检测完成：${result.okCount || 0}/${result.total || 0} 个平台可用` : (result.error || "检测失败"))
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setProbeBusy(false)
+    }
+  }
+
+  const runProbeAll = async () => {
+    setProbeBusy(true)
+    setMessage("")
+    try {
+      const result = await runSourceProbeRound({ reason: "manual" })
+      refreshProbe()
+      if (result.skipped) setMessage("检测正在进行中，请稍候")
+      else setMessage(result.ok ? `检测完成：${result.okCount || 0}/${result.total || 0} 个平台可用` : (result.error || "检测失败"))
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setProbeBusy(false)
+    }
+  }
+
+  const probeLevelLabel = (level: string) => {
+    switch (level) {
+      case "ok": return "有效"
+      case "down": return "连续失败"
+      case "fail": return "失败"
+      case "watch": return "观察"
+      default: return "未检测"
+    }
+  }
+
+  return (
+    <>
+    <Section
+      header={<Text font="footnote" foregroundStyle="secondaryLabel">插件类型</Text>}
+      footer={
+        <Text font="footnote" foregroundStyle="secondaryLabel">
+          支持落雪 LX、澜音 CeruMusic、MusicFree / BakaMusic 的 .js 音源插件；「自动识别」按脚本内容匹配，也可指定格式校验。
+        </Text>
+      }
+    >
+      <Picker
+        title="导入格式"
+        value={format}
+        onChanged={(value: string) => setFormat(value as OnlineSourceFormat)}
+      >
+        <Text tag="unknown">自动识别</Text>
+        <Text tag="lx">落雪 LX</Text>
+        <Text tag="ceru">澜音 CeruMusic</Text>
+        <Text tag="musicfree">MusicFree / BakaMusic</Text>
+      </Picker>
+    </Section>
+
+    <Section
+      header={<Text font="footnote" foregroundStyle="secondaryLabel">本地导入</Text>}
+      footer={
+        <Text font="footnote" foregroundStyle="secondaryLabel">
+          从文件选择 .js 音源脚本，导入后由 APP 业务层加载并保存在本地。
+        </Text>
+      }
+    >
+      <HStack spacing={12}>
+        <Button title={importBusy ? "导入中…" : "从本地导入 .js 插件"} action={() => { void pickScript() }} disabled={importBusy} />
+      </HStack>
+    </Section>
+
+    <Section
+      header={<Text font="footnote" foregroundStyle="secondaryLabel">在线导入</Text>}
+      footer={
+        <Text font="footnote" foregroundStyle="secondaryLabel">
+          可填写单个 .js 插件地址，或 MusicFree 插件清单 JSON 地址批量导入。
+        </Text>
+      }
+    >
+      <TextField
+        title="插件地址"
+        value={url}
+        onChanged={setUrl}
+        prompt="https://example.com/plugin.js 或插件清单 JSON"
+        keyboardType="URL"
+        autocorrectionDisabled
+      />
+      <Button title={importBusy ? "导入中…" : "从在线地址导入"} action={() => { void importUrl() }} disabled={importBusy || !url.trim()} />
+    </Section>
+
+    <Section
+      header={<Text font="footnote" foregroundStyle="secondaryLabel">
+         已安装插件（{items.length}）{probe.meta.lastRunAt ? ` · 最近检测 ${probe.meta.lastRunAt.slice(11, 19)}：${probe.meta.lastOk ?? 0}/${probe.meta.lastTotal ?? 0} 平台有效` : ""}
+      </Text>}
+    >
+      <HStack spacing={12}>
+        <Button
+          title={probeBusy ? "检测中…" : "检测全部"}
+          action={() => { void runProbeAll() }}
+          disabled={probeBusy || items.length === 0}
+        />
+      </HStack>
+      {message ? <Text font="footnote" foregroundStyle="secondaryLabel">{message}</Text> : null}
+      {items.map(item => (
+        <VStack
+          key={item.id}
+          alignment="leading"
+          spacing={4}
+          trailingSwipeActions={{
+            allowsFullSwipe: false,
+            actions: [
+              <Button
+                title="检测"
+                action={() => { if (!probeBusy && item.enabled) void runProbe(item.id) }}
+              />,
+              <Button
+                title="删除插件"
+                action={() => void confirmDeleteOnlineSource(item)}
+              />,
+            ],
+          }}
+        >
+          <HStack spacing={12}>
+            <VStack alignment="leading" spacing={2}>
+              <Text font="body">{item.meta.name || item.id}</Text>
+              <Text font="caption" foregroundStyle="secondaryLabel">
+                {onlineSourceFormatLabel(item.meta.format)}{item.meta.version ? ` · v${item.meta.version}` : ""}
+              </Text>
+            </VStack>
+            <Spacer />
+            <Toggle
+              value={item.enabled}
+              onChanged={(value) => setOnlineSourceEnabled(item.id, value)}
+            />
+          </HStack>
+          <DisclosureGroup
+            title="检测面板"
+            isExpanded={expandedProbeId === item.id}
+            onChanged={(value) => setExpandedProbeId(value ? item.id : null)}
+          >
+            <VStack alignment="leading" spacing={4}>
+              {(() => {
+                const entry = probe.sources[item.id]
+                if (!entry || !entry.platforms.length) {
+                  return <Text font="caption" foregroundStyle="secondaryLabel">尚未检测</Text>
+                }
+                return (
+                  <VStack alignment="leading" spacing={2}>
+                    <Text font="caption" foregroundStyle="secondaryLabel">
+                      {entry.okCount}/{entry.total} 个平台有效
+                    </Text>
+                    {entry.platforms.map(cell => (
+                      <Text key={cell.id} font="caption" foregroundStyle={cell.level === "ok" ? "green" : (cell.level === "down" || cell.level === "fail" ? "red" : "orange")}>
+                        {cell.label} · {probeLevelLabel(cell.level)}{cell.sampleCount > 0 ? ` · ${cell.avgMs || cell.lastMs} ms · ${cell.okCount}/${cell.sampleCount} 成功` : ""}{cell.lastError ? ` · ${cell.lastError}` : ""}
+                      </Text>
+                    ))}
+                  </VStack>
+                )
+              })()}
+            </VStack>
+          </DisclosureGroup>
+          {(() => {
+            const entry = probe.sources[item.id]
+            if (!entry || !entry.platforms.length) return null
+            return entry.platforms.some(cell => cell.level === "down") ? (
+              <Text font="caption" foregroundStyle="secondaryLabel">检测：{entry.okCount}/{entry.total} 平台有效（详情见检测面板）</Text>
+            ) : null
+          })()}
+          {item.error ? <Text font="caption" foregroundStyle="red">{item.error}</Text> : null}
+        </VStack>
+        ))}
+    </Section>
+    <Section footer={
+      <Text font="footnote" foregroundStyle="secondaryLabel">
+        插件文件保存在 App 文档目录 folia-online-sources/，可在「文件」App 中直接查看或增删 .js 文件，列表自动遍历该文件夹。
+      </Text>
+    }>
+      <Text font="caption" foregroundStyle="secondaryLabel">文件夹：folia-online-sources/</Text>
+    </Section>
+    </>
+  )
+}
 
 /** Human-readable byte size for the cache rows. */
 function formatBytes(bytes: number): string {
@@ -59,6 +323,9 @@ function formatCachedAt(timestamp: number): string {
 function CloudSettingsSection() {
   const [status, setStatus] = useState<CloudSettingsStatus>({
     icloudEnabled: false,
+    connected: false,
+    authorized: false,
+    authorizationHint: null,
     storeId: null,
     storeName: null,
     permission: null,
@@ -67,22 +334,32 @@ function CloudSettingsSection() {
     lastError: null,
   })
   const [working, setWorking] = useState(false)
+  const [storeIdInput, setStoreIdInput] = useState("")
+  const [errorText, setErrorText] = useState("")
 
   useEffect(() => {
     void cloudSettingsStatus().then(setStatus)
   }, [])
 
   const refresh = async () => setStatus(await cloudSettingsStatus())
-  const connect = async () => {
+  const connectStore = async () => {
     setWorking(true)
+    setErrorText("")
     try {
-      await connectCloudSettingsStore()
+      await connectCloudSettingsStore(storeIdInput)
     } catch (error) {
+      setErrorText(error instanceof Error ? error.message : String(error))
       console.error("Folia settings: iCloud connect failed", error)
     } finally {
       setWorking(false)
       await refresh()
     }
+  }
+  const disconnectStore = () => {
+    setCloudStoreId(null)
+    setStoreIdInput("")
+    setErrorText("")
+    void refresh()
   }
   const syncNow = async () => {
     setWorking(true)
@@ -95,15 +372,24 @@ function CloudSettingsSection() {
       await refresh()
     }
   }
-  const disconnect = () => {
-    setCloudStoreId(null)
-    void refresh()
+  const uploadNow = async () => {
+    setWorking(true)
+    try {
+      await uploadSettingsToCloud()
+    } catch (error) {
+      console.error("Folia settings: iCloud upload failed", error)
+    } finally {
+      setWorking(false)
+      await refresh()
+    }
   }
-
+  const canSync = status.icloudEnabled && status.connected && status.authorized && !working
   const summary = !status.icloudEnabled
     ? "iCloud 未启用，请在系统设置中登录 iCloud。"
-    : status.storeId == null
-      ? "尚未连接，配置仅保存在本设备。"
+    : !status.connected
+      ? status.authorizationHint ?? "尚未创建 iCloud 数据源。"
+    : !status.authorized
+      ? status.authorizationHint ?? "尚未授权 iCloud 共享数据访问。"
       : `${status.storeName ?? "已连接数据源"}${status.permission ? " · " + status.permission : ""} · 最近同步 ${formatCachedAt(status.lastSyncedAt)}`
 
   return (
@@ -111,22 +397,33 @@ function CloudSettingsSection() {
       header={<Text font="footnote" foregroundStyle="secondaryLabel">iCloud 配置同步</Text>}
       footer={
         <Text font="footnote" foregroundStyle="secondaryLabel">
-          配置保存在 iCloud 共享数据源中，重装脚本或更换设备后自动恢复。{status.lastError ? ` 最近错误：${status.lastError}` : ""}
+          在 Scripting → 设置 → iCloud Shared Data 中创建或获取数据源 UUID 后填入下方，连接后设置自动写入并跨设备同步。
+          {status.authorizationHint ? ` ${status.authorizationHint}` : ""}
+          {status.lastError ? ` 最近错误：${status.lastError}` : ""}
         </Text>
       }
     >
       <VStack spacing={4} alignment="leading">
         <Text font="footnote" foregroundStyle="secondaryLabel">{summary}</Text>
       </VStack>
+      <TextField
+        title="数据源 UUID"
+        onChanged={setStoreIdInput}
+        value={storeIdInput}
+        prompt="粘贴 iCloud 共享数据源 UUID"
+        autocorrectionDisabled
+      />
       <HStack spacing={8}>
-        <Button title={status.storeId ? "更换数据源" : "连接 iCloud"} action={() => void connect()} />
-        {status.storeId ? (
-          <>
-            <Button title="立即同步" action={() => void syncNow()} />
-            <Button title="断开" role="destructive" action={disconnect} />
-          </>
+        {status.connected ? (
+          <Button title="断开" action={disconnectStore} disabled={working} />
         ) : null}
+        <Button title="连接数据源" action={() => void connectStore()} disabled={working || !status.icloudEnabled || !storeIdInput.trim()} />
+        <Button title="同步" action={() => void syncNow()} disabled={!canSync} />
+        <Button title="上传" action={() => void uploadNow()} disabled={!canSync} />
       </HStack>
+      {errorText ? (
+        <Text font="footnote" foregroundStyle="red">{errorText}</Text>
+      ) : null}
       {working ? (
         <Text font="footnote" foregroundStyle="secondaryLabel">同步中…</Text>
       ) : null}
@@ -936,6 +1233,12 @@ export function SettingsView(props: SettingsViewProps) {
             action={() => Safari.openURL("https://github.com/chthollyphile/folia-major/releases/latest")}
           />
         </Section>
+          </Form>
+        </Tab>
+
+        <Tab title="插件" systemImage="puzzlepiece.extension" value={4}>
+          <Form>
+            <OnlineSourcesSection />
           </Form>
         </Tab>
 

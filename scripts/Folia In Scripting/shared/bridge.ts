@@ -559,6 +559,41 @@ export const BRIDGE_CACHE = String.raw`
 `;
 
 /** The complete documentStart script: full-screen prelude + transport + media sampler + session. */
+/** Web UI façade for App-owned online source plugins (LX / CeruMusic / MusicFree / BakaMusic). */
+const BRIDGE_ONLINE_SOURCES = `
+  if (!window.__foliaOnlineSources) {
+    window.__foliaOnlineSources = {
+      async list() {
+        const r = await fetch('/api/online-sources?action=list', { cache: 'no-store' });
+        return r.ok ? r.json() : { sources: [], descriptors: [] };
+      },
+      async search(keyword, options) {
+        const o = options || {};
+        const q = new URLSearchParams({ action: 'search', keyword: String(keyword || ''), page: String(o.page || 1), limit: String(o.limit || 30) });
+        if (o.sourceId) q.set('sourceId', String(o.sourceId));
+        if (o.sourceKey) q.set('sourceKey', String(o.sourceKey));
+        const r = await fetch('/api/online-sources?' + q.toString(), { cache: 'no-store' });
+        return r.ok ? r.json() : { list: [], allPage: 1, total: 0 };
+      },
+      async request(action, sourceId, info, sourceKey) {
+        const r = await fetch('/api/online-sources?action=request', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, sourceId, info, sourceKey })
+        });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'online source request failed');
+        return data;
+      },
+      async resolveUrl(sourceId, info, sourceKey) {
+        const data = await this.request('musicUrl', sourceId, info, sourceKey);
+        return data.url;
+      }
+    };
+  }
+`;
+
+/** The complete documentStart script: full-screen prelude + transport + media sampler + session. */
 export function bridgeScript(): string {
   return (
     "(function () {\n" +
@@ -571,6 +606,7 @@ export function bridgeScript(): string {
     BRIDGE_NATIVE +
     BRIDGE_PAGE_VIEW +
     BRIDGE_CACHE +
+    BRIDGE_ONLINE_SOURCES +
     "})();\n"
   )
 }

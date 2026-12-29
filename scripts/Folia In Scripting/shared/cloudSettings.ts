@@ -11,7 +11,9 @@ import { Device } from "scripting"
 import { DEFAULT_SETTINGS, KEY_SETTINGS, normalizeSettings } from "./settingsNormalize"
 import { type Settings } from "./types"
 
-/** Local pointer to the CloudSharedData store UUID chosen in Settings. */
+/** Script name from script.json; the default name of the one-time iCloud store. */
+const AUTO_STORE_NAME = "Folia In Scripting"
+/** UUID of the script's iCloud store, obtained once from the foreground create/connect flow. */
 const KEY_STORE_ID = "folia.cloudSettingsStoreId"
 /** Local timestamp of the newest local or cloud-synced settings state. */
 const KEY_STAMP = "folia.cloudSettingsStamp"
@@ -24,11 +26,13 @@ const DOCUMENT_VERSION = 1
 
 /** Caps a store call so a stalled network never blocks startup or UI. */
 const STORE_TIMEOUT = 15000
+/** First upload may also create the CloudKit store and sync it; allow more time than reads. */
+const PUT_TIMEOUT = 60000
 const RETRY_AFTER_FAILURE = 60 * 1000
 const RETRY_AFTER_OFFLINE = 5 * 60 * 1000
 const PUSH_DEBOUNCE_MS = 800
 /** A native put that has been hanging longer than this is presumed dead. */
-const ACTIVE_WRITE_STALE = 60 * 1000
+const ACTIVE_WRITE_STALE = 90 * 1000
 
 type CloudSettingsDocument = {
   version: number
@@ -38,6 +42,12 @@ type CloudSettingsDocument = {
 
 export type CloudSettingsStatus = {
   icloudEnabled: boolean
+  /** True once the script's iCloud store has been created/connected. */
+  connected: boolean
+  /** True only when CloudSharedData access has been granted for the automatic store. */
+  authorized: boolean
+  /** Shown in Settings when iCloud is unavailable or authorization is missing. */
+  authorizationHint: string | null
   storeId: string | null
   storeName: string | null
   permission: "readOnly" | "readWrite" | null
@@ -93,7 +103,16 @@ function readFailureAt(): number {
 function recordFailure(error: unknown): void {
   const message = String(error)
   lastError = message
-  const isOffline = /网络不可用|network|offline|not connected|no connection|internet connection/i.test(message)
+  const isOffline = /网络不可用|network|offline|not connected|no connection|internet connection|timed out/i.test(message)
+  if (isStoreNotFound()) {
+    // The saved store was removed or never created; stop retrying writes until reconnected.
+    try { Storage.remove(KEY_STORE_ID) } catch { /* ignore */ }
+    cachedStore = null
+    cachedStoreId = null
+    if (unsubscribeChange) { unsubscribeChange(); unsubscribeChange = null }
+    console.warn("Folia cloud settings: store missing, reconnect required")
+    return
+  }
   try {
     Storage.set(KEY_FAILED_AT, { at: Date.now(), offline: isOffline })
   } catch {
@@ -127,18 +146,21 @@ function recentFailure(): boolean {
   }
 }
 
+/** UUID of the script's iCloud store, or null before it has been created/connected. */
 export function getCloudStoreId(): string | null {
   try {
     const id = Storage.get<string>(KEY_STORE_ID)
-    return typeof id === "string" && id.trim() !== "" ? id.trim() : null
+    if (typeof id === "string" && id.trim() !== "") return id.trim()
   } catch {
-    return null
+    // Ignore local Storage errors; the store is not connected yet.
   }
+  return null
 }
 
+/** Override the store id; null disconnects the iCloud store. */
 export function setCloudStoreId(id: string | null): void {
   const next = id == null ? null : id.trim()
-  if (next === getCloudStoreId()) return
+  if (next === (Storage.get<string>(KEY_STORE_ID) ?? null)) return
   try {
     if (next == null) Storage.remove(KEY_STORE_ID)
     else Storage.set(KEY_STORE_ID, next)
@@ -152,13 +174,11 @@ export function setCloudStoreId(id: string | null): void {
   cachedStore = null
   cachedStoreId = null
   clearFailure()
-  if (next != null) {
-    void startObserving()
-    void syncSettingsWithCloud()
-  }
+  void startObserving()
+  void syncSettingsWithCloud()
 }
 
-/** The CloudSharedData store, or null when iCloud or a store id is unavailable. */
+/** The CloudSharedData store, or null when iCloud is unavailable. */
 export function cloudSettingsStore(): CloudSharedData | null {
   try {
     if (!FileManager.isiCloudEnabled) return null
@@ -173,6 +193,31 @@ export function cloudSettingsStore(): CloudSharedData | null {
     console.error("Folia cloud settings: store unavailable", error)
     return null
   }
+}
+
+/** Authorize the script's iCloud store without a UI picker; `requestAccess` is only a consent prompt. */
+async function ensureStoreAccess(store: CloudSharedData): Promise<boolean> {
+  const status = await attempt(store.accessStatus(), "store.accessStatus()")
+  if (!status.ok) return false
+  if (status.value === "denied") {
+    recordFailure(new Error("iCloud 共享数据源访问被拒绝"))
+    return false
+  }
+  if (status.value === "notDetermined") {
+    const granted = await attempt(store.requestAccess(), "store.requestAccess()")
+    if (!granted.ok) {
+      return false
+    }
+    if (!granted.value) {
+      recordFailure(new Error("iCloud 共享数据源授权失败"))
+      return false
+    }
+  }
+  return true
+}
+
+function isStoreNotFound(): boolean {
+  return /STORE_NOT_FOUND|store not found|未找到共享数据存储|数据源不存在/i.test(lastError ?? "")
 }
 
 /** Register a callback fired when a newer cloud document replaces local settings. */
@@ -216,7 +261,7 @@ export function scheduleSettingsCloudPush(): void {
 
 type Attempt<T> = { ok: true; value: T } | { ok: false }
 
-function attempt<T>(promise: Promise<T>, label: string): Promise<Attempt<T>> {
+function attempt<T>(promise: Promise<T>, label: string, timeoutMs = STORE_TIMEOUT): Promise<Attempt<T>> {
   return new Promise<Attempt<T>>(resolve => {
     let done = false
     const timer = setTimeout(() => {
@@ -225,7 +270,7 @@ function attempt<T>(promise: Promise<T>, label: string): Promise<Attempt<T>> {
       console.warn(`Folia cloud settings: ${label} timed out`)
       recordFailure(new Error(`${label} timed out`))
       resolve({ ok: false })
-    }, STORE_TIMEOUT)
+    }, timeoutMs)
     promise.then(
       value => {
         if (done) return
@@ -257,6 +302,7 @@ async function writeCloudDocument(force: boolean): Promise<SyncOutcome> {
   if (!force && (networkOnline === false || recentFailure())) return "failed"
   const store = cloudSettingsStore()
   if (!store) return "failed"
+  if (!(await ensureStoreAccess(store))) return "failed"
   // A timed-out put is still running inside CloudKit; wait for it instead of stacking another.
   if (activeWrite && Date.now() - activeWriteAt < ACTIVE_WRITE_STALE) {
     recordFailure(new Error("previous store write still in flight"))
@@ -276,7 +322,7 @@ async function writeCloudDocument(force: boolean): Promise<SyncOutcome> {
     })
     .catch(() => {}) // attempt() already reports the rejection.
 
-  const result = await attempt(native.then(() => true), "store.put(settings)")
+  const result = await attempt(native.then(() => true), "store.put(settings)", PUT_TIMEOUT)
   if (!result.ok) return "failed"
   writeStamp(doc.updatedAt)
   clearFailure()
@@ -291,8 +337,12 @@ export async function pullSettingsFromCloud(force = false): Promise<SyncOutcome>
   if (!force && (networkOnline === false || recentFailure())) return "failed"
   const store = cloudSettingsStore()
   if (!store) return "failed"
+  if (!(await ensureStoreAccess(store))) return "failed"
   const entry = await attempt(store.get(DOCUMENT_KEY), "store.get(settings)")
-  if (!entry.ok) return "failed"
+  if (!entry.ok) {
+    recordFailure(new Error(lastError || "STORE_NOT_FOUND"))
+    return "failed"
+  }
   clearFailure()
   const remote = entry.value?.value as Partial<CloudSettingsDocument> | undefined
   if (!remote || typeof remote !== "object" || !remote.settings || typeof remote.settings !== "object") {
@@ -343,6 +393,7 @@ export async function startObserving(): Promise<void> {
   const store = cloudSettingsStore()
   if (!store) return
   if (unsubscribeChange) return
+  if (!(await ensureStoreAccess(store))) return
   try {
     unsubscribeChange = store.onChange(() => {
       void pullSettingsFromCloud()
@@ -365,12 +416,18 @@ async function runSync(): Promise<SyncOutcome> {
   startNetworkMonitoring()
   const store = cloudSettingsStore()
   if (!store) return "none"
+  if (!(await ensureStoreAccess(store))) return "failed"
   await startObserving()
   if (recentFailure()) return "none"
   // First check the remote so a newly installed device restores its settings before
   // anything else writes; otherwise push the local copy into an empty store.
   const entry = await attempt(store.get(DOCUMENT_KEY), "store.get(settings)")
-  if (!entry.ok) return "failed"
+  if (!entry.ok) {
+    // A missing store can no longer be created implicitly: disconnect and let the user
+    // recreate it once through the foreground picker.
+    recordFailure(new Error(lastError || "STORE_NOT_FOUND"))
+    return "failed"
+  }
   clearFailure()
   const remote = entry.value?.value as Partial<CloudSettingsDocument> | undefined
   if (remote?.settings && typeof remote.settings === "object") {
@@ -389,11 +446,27 @@ async function runSync(): Promise<SyncOutcome> {
   return outcome
 }
 
+/** Force-upload the local settings snapshot to the automatic iCloud store. */
+export async function uploadSettingsToCloud(): Promise<SyncOutcome> {
+  const store = cloudSettingsStore()
+  if (!store || !(await ensureStoreAccess(store))) {
+    throw new Error(lastError || "iCloud 共享数据源未授权")
+  }
+  const outcome = await pushSettingsToCloud(true)
+  if (outcome === "failed") {
+    throw new Error(lastError || "上传配置失败")
+  }
+  return outcome
+}
+
 /** Read status for the Settings UI without blocking on CloudKit. */
 export async function cloudSettingsStatus(): Promise<CloudSettingsStatus> {
   const storeId = getCloudStoreId()
   const base: CloudSettingsStatus = {
     icloudEnabled: false,
+    connected: false,
+    authorized: false,
+    authorizationHint: null,
     storeId,
     storeName: null,
     permission: null,
@@ -404,33 +477,82 @@ export async function cloudSettingsStatus(): Promise<CloudSettingsStatus> {
   try {
     base.icloudEnabled = FileManager.isiCloudEnabled
   } catch {
+    base.authorizationHint = "无法读取 iCloud 状态。"
     return base
   }
-  if (!storeId) return base
+  if (!base.icloudEnabled) {
+    base.authorizationHint = "iCloud 未启用，请在系统设置中登录 iCloud。"
+    return base
+  }
+  if (!storeId) {
+    base.authorizationHint = "尚未创建脚本同名 iCloud 数据源，点「创建数据源」完成一次性授权后自动同步。"
+    return base
+  }
+  const info = await CloudSharedData.storeInfo(storeId).catch(() => null)
+  if (info == null) {
+    setCloudStoreId(null)
+    base.storeId = null
+    base.authorizationHint = "iCloud 数据源不存在或已删除，点「创建数据源」重新建立。"
+    return base
+  }
+  base.connected = true
+  base.storeName = info.name || AUTO_STORE_NAME
+  base.permission = info.permission
+  base.isOwner = info.isOwner
+  const store = cloudSettingsStore()
+  if (!store) {
+    base.authorizationHint = "无法打开脚本同名 iCloud 数据源。"
+    return base
+  }
   try {
-    const info = await CloudSharedData.storeInfo(storeId)
-    if (info) {
-      base.storeName = info.name
-      base.permission = info.permission
-      base.isOwner = info.isOwner
+    const access = await store.accessStatus()
+    base.authorized = access === "granted"
+    if (access === "denied") {
+      base.authorizationHint = "iCloud 共享数据访问被拒绝，请在 Scripting 设置中允许访问后重试。"
+    } else if (access === "notDetermined") {
+      base.authorizationHint = "尚未授权 iCloud 共享数据访问，请在 Scripting 前台窗口打开设置页完成授权。"
     }
   } catch (error) {
     base.lastError = String(error)
+    base.authorizationHint = "无法读取 iCloud 授权状态，请检查网络与 Scripting 的 iCloud 权限。"
   }
   return base
 }
 
 /**
- * Present the system store picker to connect or create a settings store.
- * Returns the connected store summary, or null when cancelled.
+ * Connect an existing iCloud shared data store by UUID (no picker).
+ * Scripting requires a host-registered store UUID; paste the UUID from
+ * Scripting → Settings → iCloud Shared Data or an accepted invitation.
  */
-export async function connectCloudSettingsStore(): Promise<CloudSharedData.StoreSummary | null> {
-  const selected = await CloudSharedData.presentStorePicker({
-    prompt: "选择用于同步 Folia 配置项的 iCloud 共享数据源",
-    defaultName: "Folia 设置",
-    currentStoreId: getCloudStoreId() ?? undefined,
+export async function connectCloudSettingsStore(storeId?: string): Promise<CloudSharedData.StoreSummary | null> {
+  if (!FileManager.isiCloudEnabled) {
+    throw new Error("iCloud 未启用，请在系统设置中登录 iCloud。")
+  }
+  const existing = getCloudStoreId()
+  if (existing != null) {
+    const info = await CloudSharedData.storeInfo(existing).catch(() => null)
+    if (info != null) {
+      return info
+    }
+    setCloudStoreId(null)
+  }
+  const uuid = typeof storeId === "string" ? storeId.trim() : ""
+  if (!uuid) return null
+  if (!/^[0-9a-fA-F-]{8,}$/.test(uuid)) {
+    throw new Error("请输入有效的 iCloud 共享数据源 UUID。")
+  }
+  const info = await CloudSharedData.storeInfo(uuid).catch(() => null)
+  if (!info) {
+    throw new Error("未找到该 UUID 对应的 iCloud 共享数据源，请检查后重试。")
+  }
+  setCloudStoreId(uuid)
+  return info
+}
+
+/** Called on foreground launch; when a UUID is already saved, syncs automatically without any UI. */
+export function autoConnectCloudSettingsStore(): void {
+  if (getCloudStoreId() == null) return
+  void syncSettingsWithCloud().catch(error => {
+    console.warn("Folia cloud settings: automatic sync failed", String(error))
   })
-  if (selected == null) return null
-  setCloudStoreId(selected.id)
-  return selected
 }

@@ -9,9 +9,15 @@ import { PlayerView } from "./app/PlayerView"
 // Start capturing console output before any subsystem logs, so the settings log view sees the
 // full startup sequence (server, bridges, session, page).
 installAppLog()
+import { startSourceProbeScheduler, stopSourceProbeScheduler } from "./app/onlineSourceProbe"
+import { disposeOnlineSourceRuntimes } from "./app/onlineSourceStore"
 import { configureRemoteCommands } from "./app/nowPlaying"
 import { playerRuntime } from "./app/playerRuntime"
-import { onRemoteSettings, syncSettingsWithCloud } from "./shared/cloudSettings"
+import {
+  autoConnectCloudSettingsStore,
+  onRemoteSettings,
+  syncSettingsWithCloud,
+} from "./shared/cloudSettings"
 import { loadSettings, normalizeUrl, saveSettings } from "./shared/storage"
 import type { Settings } from "./shared/types"
 
@@ -36,6 +42,9 @@ function RootView() {
   // restore from another device updates both the UI and the native engine in place.
   useEffect(() => {
     const unsubscribe = onRemoteSettings(next => setSettings(next))
+    // One-time foreground creation/connection of the script's iCloud store. On later launches
+    // the saved UUID is reused and syncSettingsWithCloud runs without any UI.
+    autoConnectCloudSettingsStore()
     void syncSettingsWithCloud()
     return unsubscribe
   }, [])
@@ -64,6 +73,7 @@ function RootView() {
 
 async function main() {
   configureRemoteCommands()
+  startSourceProbeScheduler()
 
   Script.onResume(() => {
     // Widget / URL-scheme re-entry. Only meaningful once the player engine has booted.
@@ -85,6 +95,8 @@ async function main() {
   })
 
   if (playerRuntime.shutdown != null) await playerRuntime.shutdown()
+  stopSourceProbeScheduler()
+  disposeOnlineSourceRuntimes()
   Script.exit()
 }
 

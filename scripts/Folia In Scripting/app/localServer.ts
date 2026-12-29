@@ -20,6 +20,21 @@ import { currentCacheUsage, ensureCacheStats } from "./cacheStats"
 import { handleMirrorEndpoint } from "./libraryMirror"
 import { readLyricMirrorBody, writeLyricMirrorBody } from "./lyricCache"
 import {
+  getOnlineSources,
+  importOnlineSourceFromUrl,
+  importOnlineSourceScript,
+  listOnlineSourceDescriptors,
+  removeOnlineSource,
+  requestOnlineSource,
+  searchOnlineSources,
+  setOnlineSourceEnabled,
+} from "./onlineSourceStore"
+import {
+  getSourceProbeStatus,
+  runSourceProbeRound,
+  updateProbeScheduleConfig,
+} from "./onlineSourceProbe"
+import {
   cacheClearAsync,
   cacheClearAllAsync,
   cacheDeleteAsync,
@@ -396,6 +411,89 @@ export function startLocalServer(): LocalServer {
       return jsonResponse(502, JSON.stringify({ error: String(error) }))
     } finally {
       clearTimeout(timer)
+    }
+  })
+
+  // Custom online sources (.js plugins): LX Music / CeruMusic / MusicFree / BakaMusic.
+  // The Web UI only calls this API; all script loading and network access happen in the App.
+  server.registerAsyncHandler("/api/online-sources", async (req: HttpRequest) => {
+    const action = req.queryParams.find((q) => q.key === "action")?.value || "list"
+    const decodeBody = (): Record<string, any> => {
+      try {
+        const raw = req.body ? req.body.toDecodedString("utf8") : ""
+        return raw ? JSON.parse(raw) : {}
+      } catch { return {} }
+    }
+    try {
+      if (req.method === "GET") {
+        if (action === "list") {
+          return jsonResponse(200, JSON.stringify({
+            sources: getOnlineSources().items,
+            descriptors: listOnlineSourceDescriptors(),
+            probe: getSourceProbeStatus(),
+          }))
+        }
+        if (action === "probe-status") {
+          return jsonResponse(200, JSON.stringify(getSourceProbeStatus()))
+        }
+        if (action === "search") {
+          const keyword = req.queryParams.find((q) => q.key === "keyword")?.value || ""
+          const sourceId = req.queryParams.find((q) => q.key === "sourceId")?.value || undefined
+          const sourceKey = req.queryParams.find((q) => q.key === "sourceKey")?.value || undefined
+          const page = Number(req.queryParams.find((q) => q.key === "page")?.value || 1)
+          const limit = Number(req.queryParams.find((q) => q.key === "limit")?.value || 30)
+          return jsonResponse(200, JSON.stringify(await searchOnlineSources(keyword, { sourceId, sourceKey, page, limit })))
+        }
+        return jsonResponse(400, JSON.stringify({ error: "unknown action" }))
+      }
+      if (req.method !== "POST") return jsonResponse(405, JSON.stringify({ error: "method not allowed" }))
+      const body = decodeBody()
+      if (action === "import") {
+        const item = importOnlineSourceScript(String(body.script || ""), {
+          name: body.name ? String(body.name) : undefined,
+          enabled: body.enabled !== false,
+        })
+        return jsonResponse(200, JSON.stringify({ item }))
+      }
+      if (action === "import-url") {
+        const items = await importOnlineSourceFromUrl(String(body.url || ""))
+        return jsonResponse(200, JSON.stringify({ items }))
+      }
+      if (action === "enable") {
+        setOnlineSourceEnabled(String(body.id || ""), body.enabled !== false)
+        return jsonResponse(200, JSON.stringify({ ok: true }))
+      }
+      if (action === "delete") {
+        removeOnlineSource(String(body.id || ""))
+        return jsonResponse(200, JSON.stringify({ ok: true }))
+      }
+      if (action === "probe") {
+        const id = String(body.id || "").trim()
+        return jsonResponse(200, JSON.stringify(await runSourceProbeRound({ reason: "manual", sourceIds: id ? [id] : [] })))
+      }
+      if (action === "probe-all") {
+        return jsonResponse(200, JSON.stringify(await runSourceProbeRound({ reason: "manual" })))
+      }
+      if (action === "probe-status") {
+        return jsonResponse(200, JSON.stringify(getSourceProbeStatus()))
+      }
+      if (action === "probe-config") {
+        return jsonResponse(200, JSON.stringify(updateProbeScheduleConfig(body)))
+      }
+      if (action === "request") {
+        const result = await requestOnlineSource(
+          body.action === "lyric" || body.action === "pic" ? body.action : "musicUrl",
+          String(body.sourceId || ""),
+          body.info && typeof body.info === "object" ? body.info : {},
+          body.sourceKey ? String(body.sourceKey) : undefined,
+        )
+        const url = typeof result === "string" ? result : result?.url || result?.lyric || ""
+        return jsonResponse(200, JSON.stringify({ result, url }))
+      }
+      return jsonResponse(400, JSON.stringify({ error: "unknown action" }))
+    } catch (error) {
+      console.warn("[OnlineSource] API 失败", action, error)
+      return jsonResponse(400, JSON.stringify({ error: error instanceof Error ? error.message : String(error) }))
     }
   })
 
