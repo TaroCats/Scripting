@@ -13,6 +13,7 @@ import type { Settings } from "../shared/types"
 import {
   getStreamUrl,
   mirrorFetchJson,
+  mirrorCoverArtUrl,
   toTrack as subsonicSongToTrack,
   type NativeNavidromeTrack,
 } from "./navidromeClient"
@@ -109,65 +110,132 @@ async function lemonFetch(
 export async function lemonDeleteLibraryFiles(config: LemonConfig, filePaths: string[]): Promise<boolean> {
     const paths = filePaths.map((path) => String(path || "")).filter(Boolean)
     if (!paths.length) return false
-    const result = await lemonFetch(config, "/library/delete-files", {
+    const result = await lemonFetch(config, "/api/v1/library/delete-files", {
         method: "POST",
         body: { filePaths: paths },
     })
     return result != null
 }
 
-/** 把外部音源歌曲交给柠檬音乐自身的下载队列处理（非 APP 本地缓存）。 */
-export async function lemonAddDownloadTask(config: LemonConfig, song: {
-    name: string
-    singer: string
-    album?: string
-    source: string
-    songId: string
-    img?: string
-    interval?: string
-    duration?: number | string
-    quality?: string
-    types?: string[]
-    qualitys?: string[]
-    raw?: Record<string, unknown>
-}): Promise<unknown> {
-    const raw = song.raw || {}
-    const quality = song.quality || "320k"
-    const task = {
-        name: song.name,
-        singer: song.singer,
-        source: song.source,
-        album: song.album || "",
-        interval: song.interval || "",
-        quality,
-        songId: song.songId,
-        hash: String(raw.hash || ""),
-        songmid: String(raw.songmid || ""),
-        strMediaMid: String(raw.strMediaMid || ""),
-        copyrightId: String(raw.copyrightId || ""),
-        albumAudioId: String(raw.albumAudioId || ""),
-        duration: song.duration ?? raw.duration ?? "",
-        musicId: String(raw.musicId || ""),
-        rid: String(raw.rid || ""),
-        dcTargetId: String(raw.dcTargetId || ""),
-        albumId: String(raw.albumId || raw.albumMid || ""),
-        albumMid: String(raw.albumMid || raw.albumId || ""),
-        albummid: String(raw.albummid || raw.albumMid || ""),
-        id: song.songId,
-        img: song.img || String(raw.img || raw.picUrl || ""),
-        picUrl: String(raw.picUrl || raw.img || ""),
-        types: song.types || (Array.isArray(raw.types) ? raw.types.map(String) : []),
-        qualitys: song.qualitys || (Array.isArray(raw.qualitys) ? raw.qualitys.map(String) : []),
-        qualityPolicy: "",
-        preferredQuality: quality,
+/** A valid Bearer token, logging in (or refreshing) when needed. */
+
+/**
+ * 触发柠檬音乐服务端的云端下载：把 Subsonic search3 返回的在线歌曲扩展字段还原为
+ * 柠檬主体 downloadTasks 的任务对象，交给柠檬自己的在线音源在服务端拉流入库。
+ */
+export async function lemonAddCloudDownloadTask(config: LemonConfig, song: Record<string, unknown>, selectedQuality?: string): Promise<unknown> {
+    const str = (key: string): string => String(song[key] ?? "").trim()
+    let source = str("source")
+    let songId = str("songId")
+    // 柠檬服务端未输出扩展字段时，从 Subsonic 在线歌曲的 `path`（online/<source>:<songId>）
+    // 或 `ol-<base64url(source:songId)>` id 还原真实平台与歌曲 id。
+    if (!source || !songId) {
+        let key = str("path")
+        if (key.startsWith("online/")) key = key.slice("online/".length)
+        else {
+            const id = str("id")
+            if (id.startsWith("ol-")) {
+                try {
+                    const b64 = id.slice(3).replace(/-/g, "+").replace(/_/g, "/")
+                    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4)
+                    key = Data.fromBase64String(padded)?.toDecodedString("utf8") || ""
+                } catch {}
+            }
+        }
+        const colon = key.indexOf(":")
+        if (colon > 0) {
+            if (!source) source = key.slice(0, colon)
+            if (!songId) songId = key.slice(colon + 1)
+        }
     }
-    return lemonFetch(config, "/download/add", {
+    if (!source || source === "local" || !songId) {
+        // 本地库歌曲没有 source / songId（已存在于柠檬云端音乐库，无需云端下载）。
+        const id = str("id")
+        if (!id.startsWith("ol-")) return { ok: true, skipped: "local" }
+        // 在线歌曲但无法从 Subsonic child 还原时，直接用柠檬自己的 /api/v1/search 取原始音源条目。
+        const keyword = str("title") || str("name")
+        const artist = str("artist") || str("singer")
+        console.log("Folia lemon: cloud download fallback search " + keyword + " id=" + id + " path=" + str("path"))
+        let found: Record<string, unknown> | null = null
+        for (const candidateSource of ["wy", "kg", "kw", "tx", "mg"]) {
+            try {
+                const res = await lemonFetch(config, `/api/v1/search?keyword=${encodeURIComponent(keyword)}&source=${candidateSource}&limit=30`)
+                const list = Array.isArray(res?.data?.list) ? res.data.list : []
+                found = list.find((item: any) => {
+                    if (String(item?.name || item?.title || "").trim() !== keyword.trim()) return false
+                    if (artist && String(item?.singer || item?.artist || "").trim() !== artist.trim()) return false
+                    return true
+                }) || null
+                if (found) break
+            } catch {}
+        }
+        if (!found) throw new Error("未能在柠檬在线音源中找到该歌曲，无法发起云端下载")
+        return lemonAddCloudDownloadTask(config, { ...found, title: keyword, artist, album: str("album") }, selectedQuality)
+    }
+    let types = Array.isArray(song.types) ? song.types : []
+    if (!types.length) {
+        const suffix = str("suffix")
+        const bitRate = Number(song.bitRate) || 0
+        const q = suffix === "flac" ? "flac" : (bitRate >= 300 || suffix === "mp3" ? "320k" : "128k")
+        const size = Number(song.size) || 0
+        types = [{ type: q, format: suffix || "mp3", ...(size > 0 ? { size: (size / 1048576).toFixed(1) + "MB" } : {}) }]
+    }
+    const qualitys = Array.isArray(song.qualitys)
+        ? song.qualitys.map(String)
+        : types.map((item: any) => String(item?.type || "")).filter(Boolean)
+    const preferred = selectedQuality || (qualitys.includes("flac") ? "flac" : (qualitys.includes("320k") ? "320k" : (qualitys[0] || "320k")))
+    const img = str("img") || str("picUrl") || (str("coverArt") ? mirrorCoverArtUrl(config, str("coverArt")) : "")
+    const task = {
+        name: str("title") || "未命名",
+        singer: str("artist") || "未知歌手",
+        source,
+        album: str("album"),
+        albumArtist: str("albumArtist") || str("artist"),
+        year: str("year"),
+        genre: str("genre"),
+        comment: str("comment"),
+        desc: str("desc"),
+        publishTime: str("publishTime"),
+        interval: str("interval"),
+        quality: preferred,
+        songId,
+        hash: str("hash"),
+        songmid: str("songmid"),
+        strMediaMid: str("strMediaMid"),
+        copyrightId: str("copyrightId"),
+        albumAudioId: str("albumAudioId"),
+        duration: str("duration"),
+        musicId: str("musicId"),
+        rid: str("rid"),
+        dcTargetId: str("dcTargetId"),
+        albumId: str("rawAlbumId") || str("albumMid") || str("albummid"),
+        albumMid: str("albumMid") || str("rawAlbumId"),
+        albummid: str("albummid") || str("albumMid") || str("rawAlbumId"),
+        id: songId,
+        img,
+        picUrl: str("picUrl") || img,
+        types,
+        qualitys,
+        qualityPolicy: "none",
+        qualityFloor: "",
+        preferredQuality: preferred,
+        autoCascade: false,
+        deferExistAsk: false,
+        batchId: "",
+        listName: "",
+        replacePath: "",
+        forceOverwrite: false,
+    }
+    const result = await lemonFetch(config, "/api/v1/download/add", {
         method: "POST",
         body: { tasks: [task] },
     })
+    if (!result || (result as any).error) {
+        throw new Error((result as any)?.error || "柠檬云端下载请求失败")
+    }
+    return result
 }
 
-/** A valid Bearer token, logging in (or refreshing) when needed. */
 async function lemonToken(config: LemonConfig, force = false): Promise<string | null> {
   const k = key(config)
   const existing = authByServer[k]
