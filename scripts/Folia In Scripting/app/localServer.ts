@@ -309,6 +309,15 @@ export function startLocalServer(): LocalServer {
         const cachedLyricBody = await offMain(() => readLyricMirrorBody(lyricTrackId))
         if (cachedLyricBody) return jsonNoStoreResponse(200, cachedLyricBody)
       }
+      if (lyricTrackId.startsWith("plugin:")) {
+        try {
+          const { pluginLyricForId } = require("./pluginQueue") as { pluginLyricForId: (id: string) => Promise<string | null> }
+          const pluginLyric = await pluginLyricForId(lyricTrackId)
+          if (pluginLyric) return jsonNoStoreResponse(200, pluginLyric)
+        } catch (error) {
+          console.log("Folia mirror plugin lyric failed", String(error))
+        }
+      }
       try {
         const result = await handleMirrorEndpoint(
           endpoint,

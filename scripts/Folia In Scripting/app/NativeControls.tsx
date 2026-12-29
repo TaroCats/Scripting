@@ -37,6 +37,7 @@ import { FALLBACK_ACCENT } from "../theme";
 import type { PlaybackState } from "../shared/types";
 import { presentLyricMatch } from "./LyricMatchView";
 import { getCurrentLemonTrack } from "./lemonQueue";
+import { onlineLyricPlugins } from "./onlineSourceLyric";
 import {
   cyclePlayMode,
   getPlayMode,
@@ -341,8 +342,8 @@ export function NativeControls() {
   stateRef.current = state;
   const tint = accent.length > 0 ? accent : FALLBACK_ACCENT;
   const onLyricsPage = pageView === "player";
-  // The lyric-match sheet only exists for the Lemon backend. The bar never reads settings on
-  // its own, so the persisted library type is sampled once on mount.
+  // The lyric-match sheet serves Lemon and installed online source plugins. The bar never reads
+  // settings on its own, so the persisted library type is sampled once on mount.
   const [lemonLibrary, setLemonLibrary] = useState(false);
 
   useEffect(() => {
@@ -357,7 +358,7 @@ export function NativeControls() {
 
   // The queue is the runtime truth: a Lemon track playing means the Lemon backend is live even
   // when the settings read above failed, so the entry is shown from either signal.
-  const showLyricMatch = lemonLibrary || getCurrentLemonTrack() != null;
+  const showLyricMatch = lemonLibrary || getCurrentLemonTrack() != null || onlineLyricPlugins().length > 0;
 
   // Cover identity: only trust the cached artwork when it belongs to the current
   // track. `readArtwork().url` is the remote URL the cache was built from — if it

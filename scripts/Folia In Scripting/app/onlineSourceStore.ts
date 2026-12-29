@@ -314,7 +314,7 @@ export async function searchOnlineSources(
         if (!key) continue
         try {
             const result = await runtime.search(key, keyword, page, limit)
-            list.push(...result.list)
+            for (const song of result.list) list.push({ ...song, pluginId: runtime.id })
         } catch (error) {
             console.warn(`[OnlineSource] 搜索失败 ${runtime.id}/${key}:`, error)
         }

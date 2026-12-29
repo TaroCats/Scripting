@@ -492,6 +492,18 @@ export async function handleMirrorEndpoint(
   params: Record<string, string>,
   range?: string,
 ): Promise<MirrorResult> {
+  // Plugin-queue covers are raw third-party URLs (some plain http, blocked by ATS in UIImage),
+  // so proxy them through the local mirror like the Navidrome/Lemon covers.
+  if (endpoint === "getCoverArt" && typeof params.id === "string" && params.id.startsWith("plugin:")) {
+    try {
+      const { pluginCoverUrl } = require("./pluginQueue") as { pluginCoverUrl: (id: string) => string }
+      const cover = pluginCoverUrl(params.id)
+      if (cover) return proxyBinary(cover)
+    } catch (error) {
+      console.log("Folia mirror plugin cover failed", String(error))
+    }
+    return failed("plugin cover unavailable", 404)
+  }
   const settings = loadSettings()
   const isLemon = settings.musicLibraryType === "lemon"
   const config = isLemon ? readLemonConfig(settings) : readNavidromeConfig(settings)

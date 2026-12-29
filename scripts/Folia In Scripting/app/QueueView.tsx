@@ -1,23 +1,25 @@
 /**
  * Native play-queue sheet.
  *
- * All four header controls (search / shuffle / repeat / close) are round icon buttons in the
- * same Folia visual language as the Web panel: a pure SF-symbol glyph, no text label, a subtle
- * glass fill, and an accent-tinted active state. The header is a sibling of the List, not part
- * of it, so it stays put while only the rows scroll.
+ * Tabs:
+ *   0 音源队列 — the app-owned source library queue (Navidrome / Lemon)
+ *   1 插件队列 — songs imported from the search tab (Lemon / online source plugins)
+ *   2 搜索     — Lemon / plugin API search with play and download actions
+ *   3 已缓存   — cached songs across both queues
  *
- * Cache state is deliberately split: the row's THREE-STATE cache button (idle / downloading /
- * cached) owns its own progress state inside QueueRow, so a progress tick re-renders exactly one
- * row instead of the whole 1700-row list. The parent only recomputes the cached-id set when the
- * queue or a completed download changes it.
+ * Both queues are merged and pushed to Web as one `appQueue`, so Web displays and plays them
+ * through the same native bridge. The header title carries the combined queue count, not a
+ * footer row.
  */
 import {
   Button,
   HStack,
   Image,
   List,
+  Menu,
   NavigationStack,
   ProgressView,
+  Picker,
   Spacer,
   Tab,
   TabView,
@@ -36,13 +38,33 @@ import {
 import type { QueueSnapshot, QueueTrack } from "../shared/types"
 import {
   cacheAudioTrack,
+  bareAudioId,
   cancelCacheDownload,
   getPlayMode,
   setPlayMode,
   type PlayMode,
 } from "./nativePlayer"
 import { isLemonQueueActive, resolveLemonTrackStreamUrl } from "./lemonQueue"
+import { loadLemonCached } from "./lemonLibrary"
 import { useNetworkOffline } from "./networkStatus"
+import {
+  addPluginQueueTracks,
+  cachePluginTrack,
+  clearPluginQueue,
+  getPluginQueueSnapshot,
+  playPluginQueueById,
+  pluginQueueCount,
+  pluginTrackFromSong,
+  removePluginQueueTrack,
+  subscribePluginQueue,
+  type PluginQueueTrack,
+} from "./pluginQueue"
+import { getOnlineSources, listOnlineSourceDescriptors, searchOnlineSources } from "./onlineSourceStore"
+import { lemonAddDownloadTask, lemonDeleteLibraryFiles, lemonPlayUrl, readLemonConfig } from "./lemonClient"
+import { mirrorFetchJson } from "./navidromeClient"
+import { loadSettings } from "../shared/storage"
+import { cacheDeleteAsync } from "./cacheStore"
+import { removeOnlineSource } from "./onlineSourceStore"
 
 export type QueueViewProps = {
   queue: QueueSnapshot | null
@@ -50,12 +72,6 @@ export type QueueViewProps = {
   onDone: () => void
 }
 
-/**
- * Rows rendered per page. The native List already recycles off-screen cells, but the JS bridge
- * still has to build a VirtualNode tree for every child we hand it. With ~1700 songs that is a
- * large up-front cost, so we only materialise one page at a time and append the next as the user
- * reaches a sentinel row. Keep this modest: it bounds the per-render JS tree size.
- */
 const PAGE_SIZE = 60
 
 type QueueRowProps = {
@@ -65,18 +81,51 @@ type QueueRowProps = {
   isCached: boolean
   offline: boolean
   onPlay: (index: number) => void
-  /** Download finished successfully — report the key so the parent can update the badge incrementally. */
   onCached: (key: string) => void
+  onRemove: (item: QueueTrack) => void
 }
 
-/**
- * One queue row with its own cache button. Progress lives HERE (not in the parent), so the
- * periodic progress ticks re-render only this row. The three states share one 36px button slot:
- *   idle        -> download glyph, tap starts the download
- *   downloading -> circular progress ring + cancel glyph, tap cancels in place (no % text —
- *                  it would cover the glyph in the middle of the ring)
- *   cached      -> a static "本地" rounded-rectangle badge
- */
+/** 列队/搜索行统一的「更多」下拉：播放、缓存，以及柠檬/插件音源可执行的危险移除。 */
+function RowMoreMenu(props: {
+  isCached: boolean
+  downloading: boolean
+  playable: boolean
+  onPlay: () => void
+  onCache: () => void
+  onAddToLemon?: () => void
+  onRemove?: () => void
+}) {
+  return (
+    <HStack spacing={8}>
+      {props.isCached ? (
+        <ZStack frame={{ width: 40, height: 22 }} background={{ style: "rgba(255,255,255,0.16)", shape: { type: "rect", cornerRadius: 6 } }}>
+          <Text font="caption2" foregroundStyle="white">本地</Text>
+        </ZStack>
+      ) : null}
+      <Menu
+        label={
+          <ZStack frame={{ width: 36, height: 36 }} background={{ style: "rgba(255,255,255,0.10)", shape: "circle" }}>
+            {props.downloading ? (
+              <ProgressView progressViewStyle="circular" />
+            ) : (
+              <Image systemName="ellipsis.circle" foregroundStyle="white" font="body" />
+            )}
+          </ZStack>
+        }
+      >
+        <Button title="播放" action={props.onPlay} disabled={!props.playable} />
+        <Button title="缓存" action={props.onCache} disabled={!props.playable} />
+        {props.onAddToLemon ? (
+          <Button title="加入柠檬列表" action={props.onAddToLemon} />
+        ) : null}
+        {props.onRemove ? (
+          <Button title="移除" role="destructive" action={props.onRemove} />
+        ) : null}
+      </Menu>
+    </HStack>
+  )
+}
+
 function QueueRow(props: QueueRowProps) {
   const [download, setDownload] = useState<{ loaded: number; total: number } | null>(null)
   const lastProgressAt = useRef(0)
@@ -89,9 +138,6 @@ function QueueRow(props: QueueRowProps) {
     setDownload({ loaded: 0, total: 0 })
     lastProgressAt.current = 0
     void (async () => {
-      // A Lemon snapshot's streamUrl was hydrated from the in-memory auth token before the first
-      // login (empty token), so a manual download must ask for a fresh ticket — exactly like
-      // playAt() does. Navidrome rows hold the complete getStreamUrl() URL already.
       const fresh = isLemonQueueActive() ? await resolveLemonTrackStreamUrl(id) : ""
       const src = fresh || item.streamUrl || ""
       if (!src) {
@@ -100,92 +146,158 @@ function QueueRow(props: QueueRowProps) {
         return
       }
       const ok = await cacheAudioTrack(id, src, (loaded, total) => {
-        // Throttle to ~7 updates/sec. Combined with per-row state this keeps a long list smooth.
         const now = Date.now()
         if (now - lastProgressAt.current < 150) return
         lastProgressAt.current = now
         setDownload({ loaded, total })
       })
       setDownload(null)
-      if (ok) props.onCached("audio_" + id)
+      if (ok) props.onCached("audio_" + bareAudioId(id))
     })().catch((error) => {
       console.log("Folia queue: cache download failed " + String(error))
       setDownload(null)
     })
   }
 
-  const stopCache = () => {
-    cancelCacheDownload(item.id)
-    setDownload(null)
-  }
-
   return (
     <HStack spacing={10} opacity={blocked ? 0.4 : 1}>
-      {/* Play target and cache control are siblings, never nested Buttons — a nested Button would
-          be swallowed by the row tap and reintroduce the old misfire. */}
-      <Button
-        action={() => props.onPlay(props.index)}
-        buttonStyle="plain"
-        accessibilityLabel="播放"
-        disabled={blocked}
-      >
-        <HStack spacing={10}>
-          <Image
-            systemName={isCurrent ? "waveform" : "music.note"}
-            foregroundStyle={isCurrent ? "tintColor" : "secondaryLabel"}
-          />
-          <VStack alignment="leading" spacing={2}>
-            <Text
-              font="body"
-              fontWeight={isCurrent ? "semibold" : "regular"}
-              foregroundStyle={isCurrent ? "tintColor" : "label"}
-            >
+      <Button action={() => props.onPlay(props.index)} disabled={blocked}>
+        <HStack spacing={10} frame={{ maxWidth: "infinity", alignment: "leading" }}>
+          <Image systemName={isCurrent ? "waveform" : "music.note"} foregroundStyle={isCurrent ? "tintColor" : "secondaryLabel"} />
+          <VStack alignment="leading" spacing={2} frame={{ maxWidth: "infinity", alignment: "leading" }}>
+            <Text font="body" fontWeight={isCurrent ? "semibold" : "regular"} foregroundStyle={isCurrent ? "tintColor" : "label"} lineLimit={1}>
               {item.title || "未命名"}
             </Text>
-            <Text font="caption" foregroundStyle="secondaryLabel">
+            <Text font="caption" foregroundStyle="secondaryLabel" lineLimit={1}>
               {[item.artist, item.album].filter(Boolean).join(" — ") || "未知歌手"}
             </Text>
           </VStack>
         </HStack>
       </Button>
       <Spacer />
-      {props.isCached ? (
-        // Cached: a small rounded-rectangle "本地" badge, matching the Folia glass look.
-        <ZStack
-          frame={{ width: 40, height: 22 }}
-          background={{
-            style: "rgba(255,255,255,0.16)",
-            shape: { type: "rect", cornerRadius: 6 },
-          }}
-        >
-          <Text font="caption2" foregroundStyle="white">本地</Text>
-        </ZStack>
-      ) : download != null ? (
-        // Downloading: circular ring outside, a cancel glyph in the middle. NO percent text.
-        <Button action={stopCache} buttonStyle="plain" accessibilityLabel="取消缓存">
-          <ZStack
-            frame={{ width: 36, height: 36 }}
-            background={{ style: "rgba(255,255,255,0.16)", shape: "circle" }}
-          >
-            <ProgressView
-              value={download.total > 0 ? Math.min(download.loaded, download.total) : undefined}
-              total={download.total > 0 ? download.total : undefined}
-              progressViewStyle="circular"
-            />
-            <Image systemName="xmark" foregroundStyle="white" font="caption2" />
-          </ZStack>
-        </Button>
-      ) : (
-        // Not cached: round download button in the same 36px language as the header.
-        <Button action={startCache} buttonStyle="plain" accessibilityLabel="缓存歌曲" disabled={blocked}>
-          <ZStack
-            frame={{ width: 36, height: 36 }}
-            background={{ style: "rgba(255,255,255,0.10)", shape: "circle" }}
-          >
-            <Image systemName="arrow.down.to.line" foregroundStyle="white" font="body" />
-          </ZStack>
-        </Button>
-      )}
+      <RowMoreMenu
+        isCached={props.isCached}
+        downloading={download != null}
+        playable={!blocked}
+        onPlay={() => props.onPlay(props.index)}
+        onCache={startCache}
+        onRemove={isLemonQueueActive() ? () => props.onRemove(item) : undefined}
+      />
+    </HStack>
+  )
+}
+
+type SearchResult = {
+  key: string
+  title: string
+  artist: string
+  album: string
+  artwork: string
+  duration: number
+  target: PluginQueueTrack
+}
+
+function SearchResultRow(props: {
+  item: SearchResult
+  isCached: boolean
+  offline: boolean
+  onPlay: () => void
+  onCached: (key: string) => void
+  onAddToLemon?: () => void
+}) {
+  const [download, setDownload] = useState<{ loaded: number; total: number } | null>(null)
+  const blocked = props.offline && !props.isCached
+
+  const startCache = () => {
+    setDownload({ loaded: 0, total: 0 })
+    void (async () => {
+      const ok = await cachePluginTrack(props.item.target.id)
+      setDownload(null)
+      if (ok) props.onCached("audio_" + props.item.target.id)
+    })().catch((error) => {
+      console.log("Folia search: cache failed", String(error))
+      setDownload(null)
+    })
+  }
+
+  return (
+    <HStack spacing={10} opacity={blocked ? 0.4 : 1}>
+      <Button action={props.onPlay} disabled={blocked}>
+        <HStack spacing={10} frame={{ maxWidth: "infinity", alignment: "leading" }}>
+          <Image systemName="music.note" foregroundStyle="secondaryLabel" />
+          <VStack alignment="leading" spacing={2} frame={{ maxWidth: "infinity", alignment: "leading" }}>
+            <Text font="body" foregroundStyle="label" lineLimit={1}>{props.item.title || "未命名"}</Text>
+            <Text font="caption" foregroundStyle="secondaryLabel" lineLimit={1}>
+              {[props.item.artist, props.item.album].filter(Boolean).join(" — ") || "未知歌手"}
+            </Text>
+          </VStack>
+        </HStack>
+      </Button>
+      <Spacer />
+      <RowMoreMenu
+        isCached={props.isCached}
+        downloading={download != null}
+        playable={!blocked}
+        onPlay={props.onPlay}
+        onCache={startCache}
+        onAddToLemon={props.onAddToLemon}
+      />
+    </HStack>
+  )
+}
+
+type PluginRowProps = {
+  item: PluginQueueTrack
+  index: number
+  isCurrent: boolean
+  isCached: boolean
+  offline: boolean
+  onPlay: (index: number) => void
+  onCached: (key: string) => void
+  onRemove: (item: PluginQueueTrack) => void
+}
+
+function PluginRow(props: PluginRowProps) {
+  const [download, setDownload] = useState<{ loaded: number; total: number } | null>(null)
+  const blocked = props.offline && !props.isCached
+  const startCache = () => {
+    setDownload({ loaded: 0, total: 0 })
+    void (async () => {
+      const ok = await cachePluginTrack(props.item.id)
+      setDownload(null)
+      if (ok) props.onCached("audio_" + props.item.id)
+    })().catch((error) => {
+      console.log("Folia plugin queue: cache failed", String(error))
+      setDownload(null)
+    })
+  }
+  return (
+    <HStack
+      spacing={10}
+      opacity={blocked ? 0.4 : 1}
+    >
+      <Button action={() => props.onPlay(props.index)} disabled={blocked}>
+        <HStack spacing={10} frame={{ maxWidth: "infinity", alignment: "leading" }}>
+          <Image systemName={props.isCurrent ? "waveform" : "music.note"} foregroundStyle={props.isCurrent ? "tintColor" : "secondaryLabel"} />
+          <VStack alignment="leading" spacing={2} frame={{ maxWidth: "infinity", alignment: "leading" }}>
+            <Text font="body" fontWeight={props.isCurrent ? "semibold" : "regular"} foregroundStyle={props.isCurrent ? "tintColor" : "label"} lineLimit={1}>
+              {props.item.title || "未命名"}
+            </Text>
+            <Text font="caption" foregroundStyle="secondaryLabel" lineLimit={1}>
+              {[props.item.artist, props.item.album].filter(Boolean).join(" — ") || "未知歌手"}
+            </Text>
+          </VStack>
+        </HStack>
+      </Button>
+      <Spacer />
+      <RowMoreMenu
+        isCached={props.isCached}
+        downloading={download != null}
+        playable={!blocked}
+        onPlay={() => props.onPlay(props.index)}
+        onCache={startCache}
+        onRemove={props.item.pluginId ? () => props.onRemove(props.item) : undefined}
+      />
     </HStack>
   )
 }
@@ -193,163 +305,384 @@ function QueueRow(props: QueueRowProps) {
 export function QueueView(props: QueueViewProps) {
   const tracks = props.queue?.tracks ?? []
   const currentId = props.queue?.currentId ?? ""
-  const [query, setQuery] = useState("")
-  const [searchOpen, setSearchOpen] = useState(false)
   const [mode, setMode] = useState<PlayMode>(() => getPlayMode())
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const tabSelection = useObservable<number>(0)
   const activeTab = tabSelection.value
   const offline = useNetworkOffline()
 
-  // Stable callbacks behind refs: the sheet is memoised in PlayerView, but its inline handlers
-  // are rebuilt whenever engine.queue changes. Holding them in refs keeps each QueueRow's props
-  // referentially stable so a current-index change only flips the highlighted rows.
+  const [pluginRevision, setPluginRevision] = useState(0)
+  useEffect(() => subscribePluginQueue(() => setPluginRevision((v) => v + 1)), [])
+  const pluginTracks = useMemo(() => getPluginQueueSnapshot().tracks as PluginQueueTrack[], [pluginRevision])
+  const pluginCurrentId = useMemo(() => getPluginQueueSnapshot().currentId, [pluginRevision])
+  const totalCount = tracks.length + pluginTracks.length
+
   const playRef = useRef(props.onPlayIndex)
   playRef.current = props.onPlayIndex
   const onPlay = useMemo(() => (index: number) => playRef.current(index), [])
 
-  // The "本地" badge now comes from the persisted flag carried on each queue row
-  // (`audioCachedAt`, written into the source library JSON by nativePlayer). The sheet no longer
-  // scans media_cache on open — the queue is generated straight from the catalogue cache. A tiny
-  // local override set gives immediate feedback for a download that just completed; the queue
-  // module refreshes the snapshot from the library JSON once the flag is persisted.
   const [downloadedKeys, setDownloadedKeys] = useState<Set<string>>(() => new Set())
   const cachedKeys = useMemo(() => {
     const keys = new Set<string>()
     for (const item of tracks) {
-      if (item.audioCachedAt && item.audioCachedAt > 0) keys.add("audio_" + item.id)
+      if (item.audioCachedAt && item.audioCachedAt > 0) keys.add("audio_" + bareAudioId(item.id))
     }
     for (const key of downloadedKeys) keys.add(key)
     return keys
   }, [tracks, downloadedKeys])
-
   const handleCached = useMemo(
     () => (key: string) => setDownloadedKeys((prev) => (prev.has(key) ? prev : new Set(prev).add(key))),
     [],
   )
 
-  // Keep the ORIGINAL queue index on every row. Tapping a filtered row must play that exact
-  // song in the app-owned queue, not the song at the same position in the unfiltered list.
-  // Memoised on [tracks, keyword]: both queue modules now reuse the tracks array on a current
-  // index change, so typing a search or skipping a song no longer re-maps the whole 2000-row list.
-  const keyword = query.trim().toLowerCase()
-  const filterVisible = (onlyCached: boolean) => tracks
-    .map((item, index) => ({ item, index }))
-    .filter(({ item }) => {
-      if (onlyCached && !cachedKeys.has("audio_" + item.id)) return false
-      if (!keyword) return true
-      return [item.title, item.artist, item.album]
-        .some((field) => (field || "").toLowerCase().includes(keyword))
-    })
-  const visibleAll = useMemo(() => filterVisible(false), [tracks, keyword, cachedKeys])
-  const visibleCached = useMemo(() => filterVisible(true), [tracks, keyword, cachedKeys])
+  // Search tab state: Lemon / plugin API search with play & download.
+  const pluginChoices = useMemo(
+    () => getOnlineSources().items.filter(item => item.enabled && item.meta.format !== "unknown")
+      .map(item => ({ id: "plugin:" + item.id, title: "插件 · " + (item.meta.name || item.id) })),
+    [pluginRevision],
+  )
+  const searchTargets = useMemo(
+    () => [{ id: "lemon", title: "柠檬音乐" }, ...pluginChoices],
+    [pluginChoices],
+  )
+  const [searchTarget, setSearchTarget] = useState("lemon")
+  const [searchPlatform, setSearchPlatform] = useState("")
+  const [searchText, setSearchText] = useState("")
+  const [searchResults, setSearchResults] = useState<SearchResult[]>([])
+  const [searching, setSearching] = useState(false)
+  const [searchMessage, setSearchMessage] = useState("")
 
-  // Reset the window whenever the filter or the underlying queue changes, so a fresh search or a
-  // rebuilt queue always starts from page one instead of inheriting a deep scroll offset.
+  /** 插件搜索时按所选插件动态列出平台（酷狗/酷我/QQ/网易/咪咕等）。 */
+  const pluginPlatforms = useMemo(() => {
+    if (!searchTarget.startsWith("plugin:")) return [] as Array<{ id: string; title: string }>
+    const pluginId = searchTarget.slice("plugin:".length)
+    const descriptor = listOnlineSourceDescriptors().find(item => item.id === pluginId)
+    if (!descriptor) return [] as Array<{ id: string; title: string }>
+    return Object.entries(descriptor.sources).map(([key, source]) => ({
+      id: key,
+      title: source.name || key,
+    }))
+  }, [searchTarget, pluginRevision])
+
+  useEffect(() => {
+    setSearchPlatform(pluginPlatforms[0]?.id || "")
+    setSearchResults([])
+  }, [searchTarget, pluginPlatforms])
+
+  const runSearch = async () => {
+    const keyword = searchText.trim()
+    if (!keyword) { setSearchResults([]); setSearchMessage("请输入关键词"); return }
+    setSearching(true)
+    setSearchMessage("")
+    setSearchResults([])
+    try {
+      if (searchTarget === "lemon") {
+        const config = readLemonConfig(loadSettings())
+        if (!config) { setSearchMessage("柠檬音乐未配置或未启用"); return }
+        const envelope = await mirrorFetchJson(config, "search3", {
+          query: keyword, songCount: 30, songOffset: 0, albumCount: 0, albumOffset: 0,
+        })
+        const songs = Array.isArray(envelope?.searchResult3?.song) ? envelope.searchResult3.song : []
+        const rows: SearchResult[] = songs.map((song: any) => {
+          const id = String(song.id || "")
+          return {
+            key: "lemon:" + id,
+            title: String(song.title || ""),
+            artist: String(song.artist || ""),
+            album: String(song.album || ""),
+            artwork: song.coverArt ? `/api/mirror/rest/getCoverArt?id=${encodeURIComponent(String(song.coverArt))}&size=300` : "",
+            duration: Number(song.duration) || 0,
+            target: {
+              id: "lemon:" + id,
+              title: String(song.title || ""),
+              artist: String(song.artist || ""),
+              album: String(song.album || ""),
+              artwork: "",
+              duration: Number(song.duration) || 0,
+              streamUrl: "",
+              navidromeId: "lemon:" + id,
+              pluginId: "lemon",
+              platform: "lemon",
+              raw: song,
+            },
+          }
+        })
+        setSearchResults(rows)
+        setSearchMessage(rows.length ? "" : "没有找到歌曲")
+      } else {
+        const pluginId = searchTarget.slice("plugin:".length)
+        const result = await searchOnlineSources(keyword, {
+          sourceId: pluginId,
+          sourceKey: searchPlatform || undefined,
+          page: 1,
+          limit: 30,
+        })
+        const rows: SearchResult[] = result.list.map(song => {
+          const target = pluginTrackFromSong(song)
+          return {
+            key: target.id,
+            title: target.title,
+            artist: target.artist,
+            album: target.album,
+            artwork: target.artwork,
+            duration: target.duration,
+            target,
+          }
+        })
+        setSearchResults(rows)
+        setSearchMessage(rows.length ? "" : "没有找到歌曲")
+      }
+    } catch (error) {
+      setSearchMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setSearching(false)
+    }
+  }
+
+  const playSearchResult = (result: SearchResult) => {
+    addPluginQueueTracks([result.target])
+    const pluginQueue = getPluginQueueSnapshot()
+    const index = pluginQueue.tracks.findIndex(item => item.id === result.target.id)
+    if (index >= 0) void playPluginQueueById(result.target.id)
+  }
+
+  /** 危险移除：二次确认后清理本地缓存、插件队列，并按音源调用柠檬 API 或本地插件列表移除。 */
+  const removeTrack = async (target: QueueTrack | PluginQueueTrack) => {
+    const pluginId = (target as PluginQueueTrack).pluginId || ""
+    const raw = (target as PluginQueueTrack).raw
+    const isLemon = pluginId === "lemon" || (!pluginId && isLemonQueueActive())
+    const pluginName = !isLemon && pluginId
+      ? (getOnlineSources().items.find(item => item.id === pluginId)?.meta.name || pluginId)
+      : ""
+    const ok = await Dialog.confirm({
+      title: "移除",
+      message: isLemon
+        ? `确认从柠檬音乐移除「${target.title}」并清理本地缓存？此操作不可撤销。`
+        : `确认从本地插件列表移除「${pluginName}」并清理「${target.title}」的本地缓存？此操作不可撤销。`,
+      confirmLabel: "移除",
+    })
+    if (!ok) return
+    try {
+      const settings = loadSettings()
+      if (isLemon) {
+        const cfg = readLemonConfig(settings)
+        const bare = bareAudioId(target.id)
+        const path = String(raw?.path || raw?.filePath || (cfg ? loadLemonCached(cfg)?.tracks.find(track => track.id === bare)?.filePath || "" : ""))
+        if (cfg && path) await lemonDeleteLibraryFiles(cfg, [path])
+      } else if (pluginId) {
+        removeOnlineSource(pluginId)
+      }
+      await cacheDeleteAsync("audio_" + bareAudioId(target.id))
+      removePluginQueueTrack(target.id)
+      setPluginRevision((value) => value + 1)
+    } catch (error) {
+      console.log("Folia queue: remove failed", String(error))
+      setSearchMessage(error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  /** 插件搜索结果加入柠檬音乐自身的下载列表（由柠檬主体下载，非 APP 本地缓存）。 */
+  const addSearchToLemon = async (result: SearchResult) => {
+    const cfg = readLemonConfig(loadSettings())
+    if (!cfg) {
+      setSearchMessage("请先启用柠檬音源并填写服务地址、账号和密码")
+      return
+    }
+    const target = result.target
+    const raw = target.raw || {}
+    const source = target.platform || String(raw.source || raw.sourceKey || "kg")
+    const qualitys = Array.isArray(target.qualitys) ? target.qualitys.map(String) : []
+    const songId = String(raw.songId || raw.songmid || raw.hash || raw.copyrightId || target.id.split("|").pop() || "")
+    if (!songId) {
+      setSearchMessage("该歌曲缺少柠檬下载所需的标识")
+      return
+    }
+    try {
+      await lemonAddDownloadTask(cfg, {
+        name: target.title,
+        singer: target.artist,
+        album: target.album,
+        source,
+        songId,
+        img: target.artwork,
+        interval: String(raw.interval || ""),
+        duration: target.duration,
+        quality: qualitys.includes("320k") ? "320k" : (qualitys[0] || "128k"),
+        types: qualitys,
+        qualitys,
+        raw: target.raw,
+      })
+      setSearchMessage(`已加入柠檬列表：${target.title}`)
+    } catch (error) {
+      console.log("Folia search: add to lemon failed", String(error))
+      setSearchMessage(error instanceof Error ? error.message : String(error))
+    }
+  }
+
   useEffect(() => {
     setVisibleCount(PAGE_SIZE)
-  }, [keyword, tracks.length, activeTab])
-
-  const shuffleOn = mode === "shuffle"
-  const repeatOneOn = mode === "repeatOne"
+  }, [tracks.length, pluginTracks.length, activeTab, searchMessage])
 
   const changeMode = (next: PlayMode) => {
     setPlayMode(next)
     setMode(next)
   }
 
-  // The search glyph toggles an inline field (collapsed by default so the header stays compact,
-  // matching the Web panel's icon-only button row). Closing search clears the filter.
-  const toggleSearch = () => {
-    if (searchOpen) setQuery("")
-    setSearchOpen(!searchOpen)
+  const queueContent = (onlyCached: boolean) => {
+    const visible = tracks
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => !onlyCached || cachedKeys.has("audio_" + bareAudioId(item.id)))
+    const visiblePlugin = pluginTracks
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => !onlyCached || cachedKeys.has("audio_" + item.id))
+    const pageItems = visible.slice(0, visibleCount)
+    const pluginPageItems = onlyCached ? visiblePlugin.slice(0, Math.max(0, visibleCount - pageItems.length)) : []
+    const combined = visible.length + visiblePlugin.length
+    const shown = pageItems.length + pluginPageItems.length
+    const hasMore = combined > shown
+    const loadMore = () => setVisibleCount((n) => Math.min(n + PAGE_SIZE, combined))
+
+    return (
+      <VStack spacing={0} frame={{ maxWidth: "infinity", maxHeight: "infinity" }} preferredColorScheme="dark" scrollEdgeEffectHidden>
+        {offline ? (
+          <VStack spacing={10} padding={{ horizontal: 16, vertical: 10 }}>
+            <Text font="caption2" foregroundStyle="secondaryLabel">无网络：未缓存的歌曲已禁用</Text>
+          </VStack>
+        ) : null}
+        <List>
+          {combined === 0 ? (
+            <HStack spacing={8} padding={{ horizontal: 12, vertical: 10 }}>
+              <Image systemName={onlyCached ? "checkmark.circle" : "music.note.list"} foregroundStyle="secondaryLabel" />
+              <Text font="footnote" foregroundStyle="secondaryLabel">
+                {onlyCached ? "没有已缓存的歌曲" : "队列尚未同步。请打开 Folia 并开始播放，队列会自动出现在这里。"}
+              </Text>
+            </HStack>
+          ) : (
+            [
+              ...pageItems.map(({ item, index }) => (
+                <QueueRow
+                  key={item.id + "#" + index}
+                  item={item}
+                  index={index}
+                  isCurrent={item.id === currentId}
+                  isCached={cachedKeys.has("audio_" + bareAudioId(item.id))}
+                  offline={offline}
+                  onPlay={onPlay}
+                  onCached={handleCached}
+                  onRemove={(item) => { void removeTrack(item) }}
+                />
+              )),
+              ...pluginPageItems.map(({ item, index }) => (
+                <PluginRow
+                  key={item.id + "#" + index}
+                  item={item}
+                  index={index}
+                  isCurrent={item.id === pluginCurrentId}
+                  isCached={cachedKeys.has("audio_" + item.id)}
+                  offline={offline}
+                  onPlay={(i) => void playPluginQueueById(pluginTracks[i].id)}
+                  onCached={handleCached}
+                  onRemove={(entry) => { void removeTrack(entry) }}
+                />
+              )),
+              hasMore ? (
+                <HStack key={"__load-more__#" + visibleCount} onAppear={loadMore} spacing={8} padding={{ horizontal: 12, vertical: 14 }}>
+                  <ProgressView progressViewStyle="circular" />
+                  <Text font="footnote" foregroundStyle="secondaryLabel">加载更多</Text>
+                </HStack>
+              ) : null,
+            ]
+          )}
+        </List>
+      </VStack>
+    )
   }
 
-  const queueContent = (onlyCached: boolean) => {
-    // Only materialise a bounded page of VirtualNodes. Native List recycles the off-screen cells;
-    // this caps the JS-side tree so rebuilding on each progress tick / state change stays cheap.
-    const visible = onlyCached ? visibleCached : visibleAll
-    const pageItems = visible.slice(0, visibleCount)
-    const hasMore = visible.length > visibleCount
-    const loadMore = () => setVisibleCount((n) => Math.min(n + PAGE_SIZE, visible.length))
-
-    return <VStack
-      spacing={0}
-      frame={{ maxWidth: "infinity", maxHeight: "infinity" }}
-      preferredColorScheme="dark"
-      scrollEdgeEffectHidden
-    >
-      <VStack spacing={10} padding={{ horizontal: 16, vertical: 10 }}>
-        {offline ? (
-          <Text font="caption2" foregroundStyle="secondaryLabel">无网络：未缓存的歌曲已禁用</Text>
+  const pluginContent = () => (
+    <VStack spacing={0} frame={{ maxWidth: "infinity", maxHeight: "infinity" }} preferredColorScheme="dark" scrollEdgeEffectHidden>
+      <HStack spacing={12} padding={{ horizontal: 16, vertical: 10 }}>
+        <Text font="caption2" foregroundStyle="secondaryLabel">来自「搜索」导入的柠檬 / 插件歌曲，统一同步到 Web 播放</Text>
+        <Spacer />
+        {pluginTracks.length > 0 ? (
+          <Button title="清空" action={clearPluginQueue} />
         ) : null}
-
-        {searchOpen ? (
-          <TextField
-            label={<Image systemName="magnifyingglass" foregroundStyle="secondaryLabel" />}
-            value={query}
-            onChanged={setQuery}
-            prompt="搜索标题 / 歌手 / 专辑"
-            autocorrectionDisabled
-          />
-        ) : null}
-      </VStack>
-
+      </HStack>
       <List>
-        {visible.length === 0 ? (
+        {pluginTracks.length === 0 ? (
           <HStack spacing={8} padding={{ horizontal: 12, vertical: 10 }}>
-            <Image
-              systemName={keyword ? "magnifyingglass" : onlyCached ? "checkmark.circle" : "music.note.list"}
-              foregroundStyle="secondaryLabel"
-            />
-            <Text font="footnote" foregroundStyle="secondaryLabel">
-              {keyword
-                ? "没有匹配的歌曲"
-                : onlyCached
-                  ? "没有已缓存的歌曲"
-                  : "队列尚未同步。请打开 Folia 并开始播放，队列会自动出现在这里。"}
-            </Text>
+            <Image systemName="puzzlepiece.extension" foregroundStyle="secondaryLabel" />
+            <Text font="footnote" foregroundStyle="secondaryLabel">插件队列为空，请在「搜索」标签检索并播放歌曲。</Text>
           </HStack>
-        ) : (
-          [
-            ...pageItems.map(({ item, index }) => (
-              <QueueRow
-                key={item.id + "#" + index}
-                item={item}
-                index={index}
-                isCurrent={item.id === currentId}
-                isCached={cachedKeys.has("audio_" + item.id)}
-                offline={offline}
-                onPlay={onPlay}
-                onCached={handleCached}
-              />
-            )),
-            hasMore ? (
-              // Sentinel row: appearing on screen loads the next page. Native List keeps only
-              // visible cells alive, so scrolling never builds more than a page ahead.
-              <HStack
-                key={"__load-more__#" + visibleCount}
-                onAppear={loadMore}
-                spacing={8}
-                padding={{ horizontal: 12, vertical: 14 }}
-              >
-                <ProgressView progressViewStyle="circular" />
-                <Text font="footnote" foregroundStyle="secondaryLabel">
-                  加载更多 · 已显示 {visibleCount}/{visible.length} 首
-                </Text>
-              </HStack>
-            ) : (
-              <HStack key="__end__" padding={{ horizontal: 12, vertical: 14 }}>
-                <Text font="footnote" foregroundStyle="secondaryLabel">
-                  已显示全部 {visible.length} 首
-                </Text>
-              </HStack>
-            ),
-          ]
-        )}
+        ) : pluginTracks.map((item, index) => (
+          <PluginRow
+            key={item.id + "#" + index}
+            item={item}
+            index={index}
+            isCurrent={item.id === pluginCurrentId}
+            isCached={cachedKeys.has("audio_" + item.id)}
+            offline={offline}
+            onPlay={(i) => void playPluginQueueById(pluginTracks[i].id)}
+            onCached={handleCached}
+            onRemove={(entry) => { void removeTrack(entry) }}
+          />
+        ))}
       </List>
     </VStack>
-  }
+  )
+
+  const searchContent = () => (
+    <VStack spacing={0} frame={{ maxWidth: "infinity", maxHeight: "infinity" }} preferredColorScheme="dark" scrollEdgeEffectHidden>
+      <VStack spacing={10} padding={{ horizontal: 16, vertical: 10 }}>
+        <TextField
+          label={<Image systemName="magnifyingglass" foregroundStyle="secondaryLabel" />}
+          value={searchText}
+          onChanged={setSearchText}
+          prompt="搜索柠檬 / 插件歌曲"
+          autocorrectionDisabled
+        />
+        <HStack spacing={10}>
+          <Text font="caption2" foregroundStyle="secondaryLabel">音源</Text>
+          <Spacer />
+          <Picker title="音源" value={searchTarget} onChanged={(value: string) => setSearchTarget(value)}>
+            {searchTargets.map((entry) => (
+              <Text key={entry.id} tag={entry.id}>{entry.title}</Text>
+            ))}
+          </Picker>
+        </HStack>
+        {pluginPlatforms.length > 0 ? (
+          <HStack spacing={10}>
+            <Text font="caption2" foregroundStyle="secondaryLabel">平台</Text>
+            <Spacer />
+            <Picker title="平台" value={searchPlatform} onChanged={(value: string) => setSearchPlatform(value)}>
+              {pluginPlatforms.map((entry) => (
+                <Text key={entry.id} tag={entry.id}>{entry.title}</Text>
+              ))}
+            </Picker>
+          </HStack>
+        ) : null}
+        <HStack spacing={10}>
+          <Button title={searching ? "搜索中…" : "搜索"} action={() => { void runSearch() }} disabled={searching} />
+          <Spacer />
+          {searchMessage.length > 0 ? (
+            <Text font="caption2" foregroundStyle="secondaryLabel" lineLimit={1}>{searchMessage}</Text>
+          ) : null}
+        </HStack>
+      </VStack>
+      <List>
+        {searchResults.map((result) => (
+          <SearchResultRow
+            key={result.key}
+            item={result}
+            isCached={cachedKeys.has("audio_" + result.target.id)}
+            offline={offline}
+            onPlay={() => playSearchResult(result)}
+            onCached={handleCached}
+            onAddToLemon={searchTarget.startsWith("plugin:") && readLemonConfig(loadSettings()) ? () => { void addSearchToLemon(result) } : undefined}
+          />
+        ))}
+      </List>
+    </VStack>
+  )
 
   return (
     <NavigationStack
@@ -359,18 +692,10 @@ export function QueueView(props: QueueViewProps) {
     >
       <TabView
         selection={tabSelection}
-        navigationTitle="播放队列"
+        navigationTitle={`播放列队（${totalCount}）`}
         navigationBarTitleDisplayMode="inline"
         toolbar={
           <Toolbar>
-            <ToolbarItem placement="topBarTrailing" axisBehavior="verticalPreferred">
-              <Button action={toggleSearch} accessibilityLabel="搜索">
-                <Image
-                  systemName="magnifyingglass"
-                  foregroundStyle={searchOpen ? "tintColor" : "white"}
-                />
-              </Button>
-            </ToolbarItem>
             <ToolbarItem placement="topBarTrailing" axisBehavior="verticalPreferred">
               <Button action={props.onDone} accessibilityLabel="关闭">
                 <Image systemName="xmark" foregroundStyle="white" />
@@ -379,11 +704,17 @@ export function QueueView(props: QueueViewProps) {
           </Toolbar>
         }
       >
-        <Tab title="队列" systemImage="music.note.list" value={0}>
+        <Tab title="列表" systemImage="list.bullet" value={0}>
           {queueContent(false)}
         </Tab>
-        <Tab title="已缓存" systemImage="checkmark.circle" value={1}>
+        <Tab title="插件" systemImage="puzzlepiece.extension" value={1}>
+          {pluginContent()}
+        </Tab>
+        <Tab title="本地" systemImage="arrow.down.to.line" value={2}>
           {queueContent(true)}
+        </Tab>
+        <Tab title="搜索" systemImage="magnifyingglass" value={3}>
+          {searchContent()}
         </Tab>
       </TabView>
     </NavigationStack>

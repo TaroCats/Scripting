@@ -40,8 +40,11 @@ import {
   type LemonTrack,
 } from "./lemonClient"
 import { getCurrentLemonTrack } from "./lemonQueue"
+import { getCurrentPluginQueueTrack } from "./pluginQueue"
+import { onlineLyricPlugins, searchOnlineSourceLyrics, type OnlineLyricCandidate } from "./onlineSourceLyric"
 import { deleteWebMatchOverride, writeLyricMirrorLyric } from "./lyricCache"
-import { refreshLyricsPanel } from "./nativePlayer"
+import { nowPlayingTrackId, refreshLyricsPanel } from "./nativePlayer"
+import { readQueue } from "../shared/storage"
 
 /** The two sources Lemon's own lyric picker offers. */
 const SOURCES: { id: string; label: string }[] = [
@@ -63,27 +66,56 @@ export function LyricMatchView() {
       return null
     }
   })
-  const [track] = useState<LemonTrack | null>(() => {
-    try {
-      return getCurrentLemonTrack()
-    } catch (error) {
-      console.log("Folia lyric match: current track read failed " + String(error))
-      return null
-    }
-  })
-  const [source, setSource] = useState<string>(SOURCES[0].id)
+    const [track] = useState<{ id: string; title: string; artist: string; album?: string } | null>(() => {
+      try {
+        // 音源队列的 currentIndex 在切到插件队列后仍停留在上一首，必须以 AVPlayer 实际加载的 id 为准。
+        const loadedId = nowPlayingTrackId()
+        if (loadedId.startsWith("plugin:")) return getCurrentPluginQueueTrack()
+        return getCurrentLemonTrack() ?? (loadedId ? getCurrentPluginQueueTrack() : null)
+      } catch (error) {
+        console.log("Folia lyric match: current track read failed " + String(error))
+        return null
+      }
+    })
+    const [plugins] = useState(() => onlineLyricPlugins())
+    const allSources = [
+      ...SOURCES,
+      ...plugins.map(entry => ({ id: `plugin:${entry.id}`, label: `插件 · ${entry.name}` })),
+    ]
+    const [source, setSource] = useState<string>(() => allSources[0]?.id ?? SOURCES[0].id)
   // The search fields start from the playing track but stay editable: a wrong tag is exactly the
   // case this sheet exists for, so the user can retype the title / artist before searching.
   const [title, setTitle] = useState<string>(() => track?.title ?? "")
   const [artist, setArtist] = useState<string>(() => track?.artist ?? "")
-  const [candidates, setCandidates] = useState<LemonLyricCandidate[]>([])
+    const [candidates, setCandidates] = useState<LemonLyricCandidate[]>([])
+    const [pluginCandidates, setPluginCandidates] = useState<OnlineLyricCandidate[]>([])
   const [loading, setLoading] = useState(false)
   const [applyingKey, setApplyingKey] = useState("")
   const [appliedKey, setAppliedKey] = useState("")
   const [message, setMessage] = useState("")
 
-  const search = async (nextSource: string) => {
-    if (config == null || track == null) return
+    const search = async (nextSource: string) => {
+      if (nextSource.startsWith("plugin:")) {
+        setCandidates([])
+        setPluginCandidates([])
+        const pluginId = nextSource.slice("plugin:".length)
+        setLoading(true)
+        setMessage("")
+        setAppliedKey("")
+        try {
+          const found = await searchOnlineSourceLyrics(pluginId, title.trim(), artist.trim(), track?.album || "")
+          setPluginCandidates(found)
+          setMessage(found.length === 0 ? "该插件没有找到可用歌词" : "")
+        } catch (error) {
+          setPluginCandidates([])
+          setMessage(error instanceof Error ? error.message : String(error))
+        } finally {
+          setLoading(false)
+        }
+        return
+      }
+      if (config == null || track == null) return
+      setPluginCandidates([])
     const nextTitle = title.trim()
     const nextArtist = artist.trim()
     if (nextTitle.length === 0 && nextArtist.length === 0) {
@@ -110,7 +142,10 @@ export function LyricMatchView() {
   }
 
   const apply = async (candidate: LemonLyricCandidate) => {
-    if (config == null || track == null || applyingKey.length > 0) return
+    if (config == null || track == null || nowPlayingTrackId().startsWith("plugin:") || getCurrentLemonTrack() == null || applyingKey.length > 0) {
+      setMessage("当前播放的不是柠檬音乐歌曲，无法写入柠檬歌词，请选择插件歌词源")
+      return
+    }
     setApplyingKey(candidate.key)
     setMessage("")
     const applied = await lemonLyricMatchApply(config, candidate.raw, candidate.source || source, false)
@@ -130,6 +165,37 @@ export function LyricMatchView() {
     setAppliedKey(candidate.key)
     setMessage("已应用，歌词已刷新")
     refreshLyricsPanel()
+  }
+
+  const applyPlugin = async (candidate: OnlineLyricCandidate) => {
+    if (applyingKey.length > 0) return
+    setApplyingKey(candidate.key)
+    setMessage("")
+    try {
+      const currentId = track?.id || readQueue()?.currentId || ""
+      if (!currentId) {
+        setMessage("当前没有正在播放的歌曲，无法应用匹配结果")
+        return
+      }
+      const written = await writeLyricMirrorLyric(
+        currentId,
+        artist.trim() || candidate.singer,
+        title.trim() || candidate.name,
+        candidate.lyric,
+      )
+      if (!written) {
+        setMessage("写入应用缓存失败")
+        return
+      }
+      await deleteWebMatchOverride(currentId)
+      setAppliedKey(candidate.key)
+      setMessage("已应用，歌词已刷新")
+      refreshLyricsPanel()
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setApplyingKey("")
+    }
   }
 
   // Re-run the search whenever the source changes (and once on mount).
@@ -183,13 +249,13 @@ export function LyricMatchView() {
             />
             {track == null ? (
               <Text font="caption2" foregroundStyle="secondaryLabel" lineLimit={2}>
-                当前没有正在播放的柠檬音乐歌曲，无法应用匹配结果。
+                当前没有正在播放的歌曲，无法应用匹配结果。
               </Text>
             ) : null}
           </VStack>
 
           <HStack spacing={8}>
-            {SOURCES.map((entry) => (
+            {allSources.map((entry) => (
               <Button
                 key={entry.id}
                 action={() => { setSource(entry.id) }}
@@ -223,14 +289,44 @@ export function LyricMatchView() {
             </Text>
           ) : null}
 
-          {config == null ? (
-            <Text font="footnote" foregroundStyle="secondaryLabel">
-              柠檬音乐未配置或未启用，无法匹配歌词。
-            </Text>
-          ) : null}
+            {!source.startsWith("plugin:") && config == null ? (
+              <Text font="footnote" foregroundStyle="secondaryLabel">
+                柠檬音乐未配置或未启用，无法匹配歌词。
+              </Text>
+            ) : null}
         </VStack>
 
         <List>
+          {pluginCandidates.map((candidate) => (
+            <Button
+              key={candidate.key}
+              action={() => { void applyPlugin(candidate) }}
+              buttonStyle="plain"
+              accessibilityLabel={"使用 " + candidate.name + " 的歌词"}
+            >
+              <HStack spacing={10} padding={{ horizontal: 12, vertical: 10 }}>
+                <VStack
+                  spacing={2}
+                  alignment="leading"
+                  frame={{ minWidth: 0, maxWidth: "infinity", alignment: "leading" }}
+                >
+                  <Text font="footnote" fontWeight="medium" foregroundStyle="white" lineLimit={1}>
+                    {candidate.name.length > 0 ? candidate.name : "（无标题）"}
+                  </Text>
+                  <Text font="caption2" foregroundStyle="secondaryLabel" lineLimit={1}>
+                    {[candidate.singer, candidate.album].filter((part) => part.length > 0).join(" · ")}
+                  </Text>
+                  <Text font="caption2" foregroundStyle="secondaryLabel" opacity={0.6} lineLimit={1}>
+                    {sourceLabel(candidate.source)} · 插件歌词
+                  </Text>
+                </VStack>
+                {applyingKey === candidate.key ? <ProgressView progressViewStyle="circular" /> : null}
+                {appliedKey === candidate.key ? (
+                  <Image systemName="checkmark.circle.fill" foregroundStyle="tintColor" font="body" />
+                ) : null}
+              </HStack>
+            </Button>
+          ))}
           {candidates.map((candidate) => (
             <Button
               key={candidate.key}

@@ -405,6 +405,11 @@ function playbackArtworkIdentity(): string {
   return "/api/mirror/rest/getCoverArt?id=" + encodeURIComponent(id) + "&size=600"
 }
 
+/** 当前 AVPlayer 真正加载的歌曲 id，用于区分柠檬/音源队列与插件队列的当前行。 */
+export function nowPlayingTrackId(): string {
+  return player == null ? "" : String(meta.id || "")
+}
+
 function currentPlaybackState(): PlaybackState {
   // Owns the audio even when AVPlayer momentarily refuses to hand back its properties: the
   // title/meta are set from the load command, so the panel and clock can still be published.
@@ -462,7 +467,7 @@ export function isCacheDownloading(id: string): boolean {
 }
 
 /** Strip playback-source prefixes (`navidrome:`, `lemon:`) so cache keys always use the raw song id. */
-function bareAudioId(id: string): string {
+export function bareAudioId(id: string): string {
   const raw = typeof id === "string" ? id : ""
   if (raw.startsWith("navidrome:") || raw.startsWith("lemon:")) return raw.slice(raw.indexOf(":") + 1)
   return raw
@@ -1440,6 +1445,23 @@ function handleNativeCommandUnsafe(raw: any): void {
       break
     }
     case "playById": {
+      const requestedId = String(command.id ?? "")
+      if (requestedId.startsWith("plugin:")) {
+        try {
+          const pluginQueue = require("./pluginQueue") as {
+            playPluginQueueById: (id: string, options?: { position?: number; autoplay?: boolean }) => boolean
+          }
+          if (pluginQueue.playPluginQueueById(requestedId, {
+            position: Number(command.position) || 0,
+            autoplay: command.autoplay !== false,
+          })) {
+            enterPlayerPage()
+            break
+          }
+        } catch (error) {
+          console.log("Folia native player: plugin playById failed " + String(error))
+        }
+      }
       // A tap from any Navidrome view (album / playlist / search / Lattice poster). The page never
       // knows the app queue's layout - its own list can be a completely different view - so it sends
       // only the song's stable media id. The app-owned queue resolves that id to a row and plays it.
@@ -1740,16 +1762,40 @@ function pageCoverUrl(track: QueueTrack): string {
 }
 
 export function pushAppQueueState(snapshot: QueueSnapshot, currentIndex: number): void {
+  lastSourceQueueSnapshot = snapshot
+  lastSourceQueueCurrentIndex = currentIndex
+  postMergedQueue(-1)
+}
+
+let lastSourceQueueSnapshot: QueueSnapshot | null = null
+let lastSourceQueueCurrentIndex = -1
+
+/** 重新把「音源队列 + 插件队列」统一推送给 Web（插件队列增删改或切歌时调用）。 */
+export function pushMergedAppQueue(pluginIndex = -1): void {
+  postMergedQueue(pluginIndex)
+}
+
+function postMergedQueue(pluginIndex: number): void {
+  const snapshot = lastSourceQueueSnapshot
+  if (snapshot == null) return
   const pageTracks = snapshot.tracks.map((track) => {
     const cover = pageCoverUrl(track)
     if (!cover) return track
     return { ...track, artwork: cover, coverArtUrl: cover }
   })
+  let pluginTracks: QueueTrack[] = []
+  try {
+    const pluginQueue = require("./pluginQueue") as { getPluginQueueTracks: () => QueueTrack[] }
+    pluginTracks = pluginQueue.getPluginQueueTracks()
+  } catch { /* plugin queue not loaded yet */ }
+  const allTracks = [...pageTracks, ...pluginTracks]
+  const activePlugin = pluginIndex >= 0 && pluginIndex < pluginTracks.length ? pluginTracks[pluginIndex] : null
+  const effectiveIndex = activePlugin ? pageTracks.length + pluginIndex : lastSourceQueueCurrentIndex
   lastAppQueuePush = {
     event: "appQueue",
-    tracks: pageTracks,
-    currentId: snapshot.currentId,
-    currentIndex,
+    tracks: allTracks,
+    currentId: activePlugin ? activePlugin.id : snapshot.currentId,
+    currentIndex: effectiveIndex,
     at: snapshot.at,
   }
   post(lastAppQueuePush)

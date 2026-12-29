@@ -105,6 +105,68 @@ async function lemonFetch(
   }
 }
 
+/** 调用柠檬音乐 v1 API 删除曲库文件（用于搜索结果「移除」的危险操作）。 */
+export async function lemonDeleteLibraryFiles(config: LemonConfig, filePaths: string[]): Promise<boolean> {
+    const paths = filePaths.map((path) => String(path || "")).filter(Boolean)
+    if (!paths.length) return false
+    const result = await lemonFetch(config, "/library/delete-files", {
+        method: "POST",
+        body: { filePaths: paths },
+    })
+    return result != null
+}
+
+/** 把外部音源歌曲交给柠檬音乐自身的下载队列处理（非 APP 本地缓存）。 */
+export async function lemonAddDownloadTask(config: LemonConfig, song: {
+    name: string
+    singer: string
+    album?: string
+    source: string
+    songId: string
+    img?: string
+    interval?: string
+    duration?: number | string
+    quality?: string
+    types?: string[]
+    qualitys?: string[]
+    raw?: Record<string, unknown>
+}): Promise<unknown> {
+    const raw = song.raw || {}
+    const quality = song.quality || "320k"
+    const task = {
+        name: song.name,
+        singer: song.singer,
+        source: song.source,
+        album: song.album || "",
+        interval: song.interval || "",
+        quality,
+        songId: song.songId,
+        hash: String(raw.hash || ""),
+        songmid: String(raw.songmid || ""),
+        strMediaMid: String(raw.strMediaMid || ""),
+        copyrightId: String(raw.copyrightId || ""),
+        albumAudioId: String(raw.albumAudioId || ""),
+        duration: song.duration ?? raw.duration ?? "",
+        musicId: String(raw.musicId || ""),
+        rid: String(raw.rid || ""),
+        dcTargetId: String(raw.dcTargetId || ""),
+        albumId: String(raw.albumId || raw.albumMid || ""),
+        albumMid: String(raw.albumMid || raw.albumId || ""),
+        albummid: String(raw.albummid || raw.albumMid || ""),
+        id: song.songId,
+        img: song.img || String(raw.img || raw.picUrl || ""),
+        picUrl: String(raw.picUrl || raw.img || ""),
+        types: song.types || (Array.isArray(raw.types) ? raw.types.map(String) : []),
+        qualitys: song.qualitys || (Array.isArray(raw.qualitys) ? raw.qualitys.map(String) : []),
+        qualityPolicy: "",
+        preferredQuality: quality,
+    }
+    return lemonFetch(config, "/download/add", {
+        method: "POST",
+        body: { tasks: [task] },
+    })
+}
+
 /** A valid Bearer token, logging in (or refreshing) when needed. */
 async function lemonToken(config: LemonConfig, force = false): Promise<string | null> {
   const k = key(config)

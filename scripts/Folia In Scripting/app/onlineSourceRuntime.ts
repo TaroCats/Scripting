@@ -17,6 +17,11 @@ import zlib from "node:zlib"
 import querystring from "node:querystring"
 import url from "node:url"
 
+const lxBuiltinSearch = require("./lxBuiltinSearch.js") as {
+    AVAILABLE_SOURCES: Record<string, unknown>
+    searchMusic: (keyword: string, platform: string, page: number, limit: number) => Promise<{ list?: any[] }>
+}
+
 const META_TAGS = ["name", "description", "version", "author", "homepage", "updateurl", "sourceurl", "url"]
 const SUPPORTED_ACTIONS = ["musicUrl", "lyric", "pic"]
 const SUPPORTED_QUALITYS = ["128k", "320k", "flac", "flac24bit", "hires", "atmos", "atmos_plus", "master"]
@@ -60,6 +65,8 @@ export interface OnlineSong {
     id: string
     source: string
     sourceKey: string
+    /** 所属插件 id，由 store 层补写，便于把搜索结果直接加入插件队列。 */
+    pluginId?: string
     name: string
     singer: string
     album: string
@@ -723,6 +730,83 @@ function mapMusicFreeSearchResult(result: any, sourceKey: string, platformName: 
     }
 }
 
+/** 与 lemon-music server/utils/musicInfo.js buildMusicInfo 一致，保证取链 info 与检测完全一致。 */
+function buildLxMusicInfo(input: Record<string, unknown> = {}, platform: string): Record<string, unknown> {
+    const body = input || {}
+    const pick = (...values: unknown[]): string => {
+        for (const value of values) {
+            if (value != null && value !== "") return String(value)
+        }
+        return ""
+    }
+    const albumMid = pick(body.albumMid, body.albummid, body.albumId)
+    const cover = pick(body.img, body.picUrl)
+    const songId = pick(body.songId, body.songmid, body.hash, body.copyrightId, body.id)
+    const songmid = pick(body.songmid, body.songId, body.hash, body.copyrightId, body.id)
+    return {
+        ...body,
+        source: pick(body.source) || platform,
+        name: body.name || "",
+        singer: body.singer || "",
+        album: body.album || body.albumName || "",
+        albumName: body.albumName || body.album || "",
+        songId,
+        songmid,
+        strMediaMid: pick(body.strMediaMid),
+        hash: pick(body.hash, songId, songmid),
+        copyrightId: pick(body.copyrightId, songId),
+        albumAudioId: body.albumAudioId || "",
+        albumId: pick(body.albumId, albumMid),
+        albumMid,
+        albummid: albumMid,
+        duration: body.duration ?? body.interval ?? "",
+        durationMs: Number(body.durationMs) > 0 ? Math.round(Number(body.durationMs)) : 0,
+        interval: body.interval ?? body.duration ?? "",
+        musicId: pick(body.musicId, songId, songmid),
+        rid: body.rid || "",
+        dcTargetId: body.dcTargetId || "",
+        img: cover,
+        picUrl: cover,
+        types: Array.isArray(body.types) ? body.types : [],
+        qualitys: Array.isArray(body.qualitys) ? body.qualitys : [],
+    }
+}
+
+function mapLxSearchResult(result: any, sourceKey: string, platformName: string, limit = 30, page = 1): OnlineSearchResult {
+    const list = Array.isArray(result?.list) ? result.list : []
+    const mapped: OnlineSong[] = []
+    for (const item of list) {
+        if (!item || typeof item !== "object") continue
+        const body = buildLxMusicInfo(item, sourceKey)
+        const id = String(body.songId || body.songmid || body.hash || body.copyrightId || body.id || "")
+        if (!id) continue
+        const qualitys = Array.isArray(body.types) && body.types.length
+            ? body.types.map(String).filter(Boolean)
+            : ["128k", "320k"]
+        mapped.push({
+            id,
+            source: platformName || sourceKey,
+            sourceKey,
+            name: String(body.name || ""),
+            singer: String(body.singer || ""),
+            album: String(body.album || ""),
+            img: String(body.img || ""),
+            duration: durationToSeconds(body.duration ?? body.interval),
+            interval: String(body.interval || ""),
+            qualitys,
+            raw: body,
+        })
+    }
+    const pageSize = Math.max(1, Number(limit) || 30)
+    const pageNum = Math.max(1, Number(page) || 1)
+    const shortOrEmpty = mapped.length < pageSize
+    return {
+        list: mapped,
+        allPage: shortOrEmpty ? Math.max(1, pageNum) : pageNum + 1,
+        total: shortOrEmpty ? Math.max(0, (pageNum - 1) * pageSize + mapped.length) : pageNum * pageSize + 1,
+    }
+}
+
 function toMusicItem(info: Record<string, unknown>, platformName: string): Record<string, unknown> {
     const music = (info.musicInfo && typeof info.musicInfo === "object" ? info.musicInfo : info) as any
     const base = music.mfItem && typeof music.mfItem === "object" ? music.mfItem : music
@@ -984,6 +1068,17 @@ export function loadOnlineSource(id: string, script: string): OnlineSourceRuntim
                 const result = await plugin.search(keyword, page, limit)
                 const descriptor = sources[source]
                 return mapMusicFreeSearchResult(result, source, descriptor?.name || plugin.platform || "")
+            }
+            const platformName = sources[source]?.name || source
+            // 落雪 LX 插件多数只实现 musicUrl；搜索走与检测一致的内置 LX 搜索。
+            if (lxBuiltinSearch.AVAILABLE_SOURCES[source]) {
+                const result = await lxBuiltinSearch.searchMusic(keyword, source, page, limit)
+                return mapLxSearchResult(result, source, platformName, limit, page)
+            }
+            if (requestHandler) {
+                const result = await requestHandler({ source, action: "search", info: { keyword, page, limit } })
+                if (result && Array.isArray(result.list)) return mapLxSearchResult(result, source, platformName, limit, page)
+                if (result && Array.isArray(result.data)) return mapMusicFreeSearchResult(result, source, platformName, limit, page)
             }
             if (typeof (lxApi as any).search === "function") {
                 const result = await (lxApi as any).search(source, keyword, page, limit)
