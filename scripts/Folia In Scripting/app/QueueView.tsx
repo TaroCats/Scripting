@@ -82,7 +82,7 @@ type QueueRowProps = {
   offline: boolean
   onPlay: (index: number) => void
   onCached: (key: string) => void
-  onRemove: (item: QueueTrack) => void
+  onRemove?: (item: QueueTrack) => void
 }
 
 /** 列队/搜索行统一的「更多」下拉：播放、缓存，以及柠檬/插件音源可执行的危险移除。 */
@@ -198,7 +198,7 @@ function QueueRow(props: QueueRowProps) {
         playable={!blocked}
         onPlay={() => props.onPlay(props.index)}
         onCache={startCache}
-        onRemove={isLemonQueueActive() ? () => props.onRemove(item) : undefined}
+        onRemove={props.onRemove ? () => props.onRemove?.(item) : undefined}
       />
     </HStack>
   )
@@ -339,6 +339,8 @@ export function QueueView(props: QueueViewProps) {
   const onPlay = useMemo(() => (index: number) => playRef.current(index), [])
 
   const [downloadedKeys, setDownloadedKeys] = useState<Set<string>>(() => new Set())
+  const [cacheRevision, setCacheRevision] = useState(0)
+  const [sortOrder, setSortOrder] = useState<"default" | "title" | "artist" | "album">("default")
   const cachedKeys = useMemo(() => {
     const keys = new Set<string>()
     for (const item of tracks) {
@@ -346,9 +348,21 @@ export function QueueView(props: QueueViewProps) {
     }
     for (const key of downloadedKeys) keys.add(key)
     return keys
-  }, [tracks, downloadedKeys])
+  }, [tracks, downloadedKeys, cacheRevision])
   const handleCached = useMemo(
     () => (key: string) => setDownloadedKeys((prev) => (prev.has(key) ? prev : new Set(prev).add(key))),
+    [],
+  )
+  const handleCacheRemoved = useMemo(
+    () => (key: string) => {
+      setDownloadedKeys((prev) => {
+        if (!prev.has(key)) return prev
+        const next = new Set(prev)
+        next.delete(key)
+        return next
+      })
+      setCacheRevision((value) => value + 1)
+    },
     [],
   )
 
@@ -466,8 +480,8 @@ export function QueueView(props: QueueViewProps) {
     if (index >= 0) void playPluginQueueById(result.target.id)
   }
 
-  /** 危险移除：二次确认后清理本地缓存、插件队列，并按音源调用柠檬 API 或本地插件列表移除。 */
-  const removeTrack = async (target: QueueTrack | PluginQueueTrack) => {
+  /** 危险移除：cacheOnly 仅清本地缓存；cloud 调柠檬 API 云端同步移除；plugin 移除本地插件列表。 */
+  const removeTrack = async (target: QueueTrack | PluginQueueTrack, mode: "cacheOnly" | "cloud" | "plugin") => {
     const pluginId = (target as PluginQueueTrack).pluginId || ""
     const raw = (target as PluginQueueTrack).raw
     const isLemon = pluginId === "lemon" || (!pluginId && isLemonQueueActive())
@@ -476,7 +490,9 @@ export function QueueView(props: QueueViewProps) {
       : ""
     const ok = await Dialog.confirm({
       title: "移除",
-      message: isLemon
+      message: mode === "cacheOnly"
+        ? `确认清除「${target.title}」的本地缓存？此操作不可撤销。`
+        : mode === "cloud"
         ? `确认从柠檬音乐移除「${target.title}」并清理本地缓存？此操作不可撤销。`
         : `确认从本地插件列表移除「${pluginName}」并清理「${target.title}」的本地缓存？此操作不可撤销。`,
       confirmLabel: "移除",
@@ -484,17 +500,21 @@ export function QueueView(props: QueueViewProps) {
     if (!ok) return
     try {
       const settings = loadSettings()
-      if (isLemon) {
+      if (mode === "cloud" && isLemon) {
         const cfg = readLemonConfig(settings)
         const bare = bareAudioId(target.id)
         const path = String(raw?.path || raw?.filePath || (cfg ? loadLemonCached(cfg)?.tracks.find(track => track.id === bare)?.filePath || "" : ""))
         if (cfg && path) await lemonDeleteLibraryFiles(cfg, [path])
-      } else if (pluginId) {
+      } else if (mode === "plugin" && pluginId) {
         removeOnlineSource(pluginId)
       }
-      await cacheDeleteAsync("audio_" + bareAudioId(target.id))
-      removePluginQueueTrack(target.id)
-      setPluginRevision((value) => value + 1)
+      const key = "audio_" + bareAudioId(target.id)
+      await cacheDeleteAsync(key)
+      handleCacheRemoved(key)
+      if (mode === "cloud" || mode === "plugin") {
+        removePluginQueueTrack(target.id)
+        setPluginRevision((value) => value + 1)
+      }
     } catch (error) {
       console.log("Folia queue: remove failed", String(error))
       setSearchMessage(error instanceof Error ? error.message : String(error))
@@ -557,9 +577,17 @@ export function QueueView(props: QueueViewProps) {
     const query = (onlyCached ? cachedQuery : listQuery).trim().toLowerCase()
     const matches = (item: { title: string; artist: string; album?: string }) =>
       !query || [item.title, item.artist, item.album].some((text) => (text || "").toLowerCase().includes(query))
-    const visible = tracks
+    const indexed = tracks
       .map((item, index) => ({ item, index }))
       .filter(({ item }) => (!onlyCached || cachedKeys.has("audio_" + bareAudioId(item.id))) && matches(item))
+    const visible = onlyCached || sortOrder === "default"
+      ? indexed
+      : [...indexed].sort((a, b) => {
+          const key = sortOrder === "artist" ? "artist" : sortOrder === "album" ? "album" : "title"
+          const left = String(a.item[key] || "")
+          const right = String(b.item[key] || "")
+          return left.localeCompare(right, "zh-CN")
+        })
     const visiblePlugin = pluginTracks
       .map((item, index) => ({ item, index }))
       .filter(({ item }) => (!onlyCached || cachedKeys.has("audio_" + item.id)) && matches(item))
@@ -603,7 +631,11 @@ export function QueueView(props: QueueViewProps) {
                 offline={offline}
                 onPlay={onPlay}
                 onCached={handleCached}
-                onRemove={(item) => { void removeTrack(item) }}
+                onRemove={onlyCached
+                  ? (item) => { void removeTrack(item, "cacheOnly") }
+                  : isLemonQueueActive()
+                    ? (item) => { void removeTrack(item, "cloud") }
+                    : undefined}
               />
             )),
             ...pluginPageItems.map(({ item, index }) => (
@@ -616,7 +648,7 @@ export function QueueView(props: QueueViewProps) {
                 offline={offline}
                 onPlay={(i) => void playPluginQueueById(pluginTracks[i].id)}
                 onCached={handleCached}
-                onRemove={(entry) => { void removeTrack(entry) }}
+                onRemove={(entry) => { void removeTrack(entry, "cacheOnly") }}
               />
             )),
             hasMore ? (
@@ -661,7 +693,7 @@ export function QueueView(props: QueueViewProps) {
           offline={offline}
           onPlay={(i) => void playPluginQueueById(pluginTracks[i].id)}
           onCached={handleCached}
-          onRemove={(entry) => { void removeTrack(entry) }}
+          onRemove={(entry) => { void removeTrack(entry, "plugin") }}
         />
       ))}
     </List>
@@ -725,6 +757,22 @@ export function QueueView(props: QueueViewProps) {
         navigationBarTitleDisplayMode="inline"
         toolbar={
           <Toolbar>
+            {activeTab === 0 ? (
+              <ToolbarItem placement="topBarTrailing" axisBehavior="verticalPreferred">
+                <Menu
+                  label={
+                    <ZStack frame={{ width: 36, height: 36 }} background={{ style: "rgba(255,255,255,0.10)", shape: "circle" }}>
+                      <Image systemName="arrow.up.arrow.down" foregroundStyle="white" font="body" />
+                    </ZStack>
+                  }
+                >
+                  <Button title="默认顺序" action={() => setSortOrder("default")} />
+                  <Button title="按歌名排序" action={() => setSortOrder("title")} />
+                  <Button title="按歌手排序" action={() => setSortOrder("artist")} />
+                  <Button title="按专辑排序" action={() => setSortOrder("album")} />
+                </Menu>
+              </ToolbarItem>
+            ) : null}
             <ToolbarItem placement="topBarTrailing" axisBehavior="verticalPreferred">
               <Button action={props.onDone} accessibilityLabel="关闭">
                 <Image systemName="xmark" foregroundStyle="white" />
